@@ -26,7 +26,7 @@ writeFileSync(`${out}/index.html`, `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Localist demo</title>
+<title>Locus demo</title>
 <meta name="claude:search" content="Working demo of a phone-first city guide app that plans one day in a new place from your taste at home and what locals rate highest. Browse 789 US cities and thousands of neighborhoods with real places, rank where you have been by comparing two at a time, fly between cities over state borders, get a timed itinerary on a map. People and scores are samples.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
@@ -36,7 +36,7 @@ html,body{height:100%}body{margin:0;overflow:hidden;background:#fff;color:#0f172
 </style>
 </head>
 <body>
-<div id="boot">Localist<br>Unfolding the map…</div>
+<div id="boot">Locus<br>Unfolding the map…</div>
 <div id="root"></div>
 <script>
 {

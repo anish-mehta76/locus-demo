@@ -1,4 +1,4 @@
--- Localist schema. Privacy is enforced here, not just in the app.
+-- Locus schema. Privacy is enforced here, not just in the app.
 create type privacy as enum ('everyone', 'friends', 'me');
 create type trust_level as enum ('low', 'medium', 'high');
 create type bucket as enum ('great', 'fine', 'no');

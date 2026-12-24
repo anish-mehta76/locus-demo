@@ -71,7 +71,7 @@ export const useStore = create<Data & Actions>()(persist((set) => ({
     });
   },
   deleteAccount: () => set(blank),
-}), { name: 'localist-v2', storage: createJSONStorage(() => storage) }));
+}), { name: 'localist-v2' /* the old app name; changing it would drop saved data */, storage: createJSONStorage(() => storage) }));
 export { DEMO_FRIENDS };
 
 /** Every city the saved data mentions. They load before the app opens, so screens can read places directly. */

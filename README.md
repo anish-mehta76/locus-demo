@@ -1,4 +1,4 @@
-# Localist
+# Locus
 
 One good day in a new place, planned from your taste at home and what locals rate highest.
 One Expo codebase for iPhone and web.
