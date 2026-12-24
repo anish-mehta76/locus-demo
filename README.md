@@ -11,7 +11,7 @@ and Shanghai's places are invented; the app says so. To drop the sample people, 
 You need [Git](https://git-scm.com/downloads) and [Node.js 22 or newer](https://nodejs.org).
 
 ```sh
-git clone -b claude/festive-curie-75d6hi https://github.com/anish-mehta76/locals-demo.git
+git clone https://github.com/anish-mehta76/locals-demo.git
 cd locals-demo
 npm install
 npm run web
