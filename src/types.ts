@@ -1,0 +1,26 @@
+export const CATEGORIES = ['food', 'drinks', 'museums', 'landmarks', 'parks', 'movies', 'stage', 'shopping'] as const;
+export type Category = (typeof CATEGORIES)[number];
+export const CATEGORY_LABEL: Record<Category, string> = {
+  food: 'Food', drinks: 'Drinks and nightlife', museums: 'Museums and history', landmarks: 'Landmarks',
+  parks: 'Parks and outdoors', movies: 'Movies', stage: 'Theater and music', shopping: 'Shopping',
+};
+export type Taste = Record<Category, number>;
+export type LatLng = { lat: number; lng: number };
+export type City = LatLng & { id: string; name: string; region: string; startPoints: (LatLng & { id: string; name: string })[] };
+export type Hood = LatLng & { id: string; cityId: string; name: string; radiusKm: number; line: string };
+export type Place = LatLng & {
+  id: string; name: string; category: Category; kind: string; hoodId: string; cityId: string;
+  price: 0 | 1 | 2 | 3 | 4; open: number; close: number; closedDays: number[]; minutes: number; blurb: string; demo: true;
+};
+export type Privacy = 'everyone' | 'friends' | 'me';
+export type User = {
+  id: string; name: string; username: string; homeHood: string; cityId: string; privacy: Privacy;
+  taste: Taste; bio?: string; demo: boolean;
+};
+export type Rating = { userId: string; placeId: string; score: number; tip?: string };
+export type Swipe = 'like' | 'dislike' | 'unseen';
+export type View = 'everyone' | 'locals' | 'friends' | 'person';
+export type TrustLevel = 'low' | 'medium' | 'high';
+export type TrustMap = Record<string, Partial<Record<Category, TrustLevel>>>;
+export type Mode = 'taste' | 'local' | 'mix';
+export type TravelMode = 'walk' | 'transit' | 'car';

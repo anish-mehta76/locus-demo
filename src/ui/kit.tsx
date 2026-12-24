@@ -1,0 +1,160 @@
+import { ChevronLeft, type LucideIcon } from '@/ui/icons';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { router } from 'expo-router';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MOTION, tap } from './motion';
+import { SPACE, useLayout, useTheme } from './theme';
+
+const SIZES = { hero: 46, title: 32, heading: 23, item: 17, body: 16, small: 14 } as const;
+type TProps = { v?: keyof typeof SIZES; color?: string; style?: StyleProp<TextStyle>; children: ReactNode; lines?: number; bold?: boolean; center?: boolean };
+export function T({ v = 'body', color, style, children, lines, bold, center }: TProps) {
+  const t = useTheme();
+  const head = v === 'hero' || v === 'title' || v === 'heading';
+  const size = SIZES[v] * (head ? t.headScale : 1);
+  return (
+    <Text numberOfLines={lines} accessibilityRole={head ? 'header' : undefined} style={[{
+      color: color ?? t.c.ink, fontSize: size, lineHeight: Math.round(size * (head ? 1.04 : 1.4)), letterSpacing: head ? t.headTracking : 0, textAlign: center ? 'center' : undefined,
+      fontFamily: head ? t.font.head : bold ? t.font.bold : v === 'item' ? t.font.medium : t.font.body,
+    }, style]}>{children}</Text>
+  );
+}
+export const Muted = (p: TProps) => { const t = useTheme(); return <T v="small" {...p} color={p.color ?? t.c.muted} />; };
+export const Row = ({ gap = SPACE.s, style, children, wrap }: { gap?: number; style?: StyleProp<ViewStyle>; children: ReactNode; wrap?: boolean }) =>
+  <View style={[{ flexDirection: 'row', alignItems: 'center', gap, flexWrap: wrap ? 'wrap' : 'nowrap' }, style]}>{children}</View>;
+export const Col = ({ gap = SPACE.m, style, children }: { gap?: number; style?: StyleProp<ViewStyle>; children: ReactNode }) => <View style={[{ gap }, style]}>{children}</View>;
+
+type PressProps = { onPress?: () => void; children: ReactNode; style?: StyleProp<ViewStyle>; label?: string; selected?: boolean; disabled?: boolean; role?: 'button' | 'radio' | 'tab' | 'checkbox' | 'link' };
+/** Every tappable thing: 44pt minimum, visible keyboard focus, a small press response. */
+export function Press({ onPress, children, style, label, selected, disabled, role = 'button' }: PressProps) {
+  const t = useTheme();
+  const [focus, setFocus] = useState(false);
+  const checkable = role === 'radio' || role === 'checkbox';
+  return (
+    <Pressable accessibilityRole={role} accessibilityLabel={label} disabled={disabled} accessibilityState={checkable ? { checked: !!selected, disabled } : { selected, disabled }}
+      onPress={() => { tap(); onPress?.(); }}
+      onFocus={(e) => setFocus(Platform.OS === 'web' && !!(e.target as unknown as HTMLElement)?.matches?.(':focus-visible'))} onBlur={() => setFocus(false)}
+      style={({ pressed }) => [{ minHeight: 44, minWidth: 44, justifyContent: 'center', opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }, style,
+        Platform.OS === 'web' && ({ outlineStyle: 'solid', outlineWidth: focus ? 3 : 0, outlineColor: t.c.accent, outlineOffset: 2 } as object)]}>
+      {children}
+    </Pressable>
+  );
+}
+export function Button({ title, onPress, kind = 'main', icon: Icon, disabled, style }: { title: string; onPress?: () => void; kind?: 'main' | 'quiet' | 'plain'; icon?: LucideIcon; disabled?: boolean; style?: StyleProp<ViewStyle> }) {
+  const t = useTheme();
+  const fg = kind === 'main' ? t.c.onAccent : kind === 'plain' ? t.c.accent : t.c.ink;
+  return (
+    <Press onPress={onPress} disabled={disabled} style={[{ minHeight: kind === 'plain' ? 44 : 52, borderRadius: t.pill, paddingHorizontal: kind === 'plain' ? 4 : 20, alignItems: 'center',
+      backgroundColor: kind === 'main' ? t.c.accent : 'transparent', borderWidth: kind === 'quiet' ? 2 : 0, borderColor: t.c.ink }, style]}>
+      <Row gap={8} style={{ justifyContent: 'center' }}>
+        {Icon && <Icon size={19} color={fg} strokeWidth={2.4} />}
+        <T bold color={fg} center style={{ flexShrink: 1 }}>{title}</T>
+      </Row>
+    </Press>
+  );
+}
+export function IconButton({ icon: Icon, label, onPress, size = 48, fill, color, disabled }: { icon: LucideIcon; label: string; onPress?: () => void; size?: number; fill?: string; color?: string; disabled?: boolean }) {
+  const t = useTheme();
+  return <Press label={label} onPress={onPress} disabled={disabled} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', backgroundColor: fill ?? t.c.surface }}><Icon size={size * 0.44} color={color ?? t.c.ink} strokeWidth={2.4} /></Press>;
+}
+export function Chip({ title, on, onPress, role = 'radio' }: { title: string; on?: boolean; onPress?: () => void; role?: 'radio' | 'checkbox' | 'button' }) {
+  const t = useTheme();
+  return (
+    <Press role={role} selected={on} onPress={onPress} style={{ paddingHorizontal: 14, borderRadius: t.pill, backgroundColor: on ? t.c.ink : t.c.surface }}>
+      <T v="small" bold color={on ? t.c.bg : t.c.ink}>{title}</T>
+    </Press>
+  );
+}
+export function Segments<K extends string>({ options, value, onChange, label }: { options: { id: K; title: string }[]; value: K; onChange: (k: K) => void; label: string }) {
+  const t = useTheme();
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{ flexDirection: 'row', backgroundColor: t.c.surface, borderRadius: t.pill, padding: 3 }}>
+      {options.map((o) => (
+        <Press key={o.id} role="radio" selected={o.id === value} onPress={() => onChange(o.id)} style={{ flex: 1, minWidth: 0, alignItems: 'center', borderRadius: Math.max(4, t.pill - 3), backgroundColor: o.id === value ? t.c.ink : 'transparent' }}>
+          <T v="small" bold lines={1} color={o.id === value ? t.c.bg : t.c.muted}>{o.title}</T>
+        </Press>
+      ))}
+    </View>
+  );
+}
+export function Input(p: TextInputProps & { label: string }) {
+  const t = useTheme();
+  return <TextInput accessibilityLabel={p.label} placeholderTextColor={t.c.muted} {...p} style={[{ minHeight: 50, fontSize: 16, fontFamily: t.font.body, color: t.c.ink, backgroundColor: t.c.surface, borderRadius: t.radius, paddingHorizontal: 14, borderWidth: 1, borderColor: t.c.line }, p.style]} />;
+}
+export const Rule = () => { const t = useTheme(); return <View style={{ height: 1, backgroundColor: t.c.line }} />; };
+export function Section({ title, action, children, style }: { title: string; action?: ReactNode; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <View style={[{ gap: SPACE.m }, style]}><Row style={{ justifyContent: 'space-between', minHeight: 30 }}><T v="heading" style={{ flexShrink: 1 }}>{title}</T>{action}</Row>{children}</View>;
+}
+/** Bars fill from the left with a transform, so they never cause layout work. */
+export function Bar({ value, color, height = 8 }: { value: number; color?: string; height?: number }) {
+  const t = useTheme(), still = useReducedMotion();
+  const w = useSharedValue(still ? value : 0);
+  useEffect(() => { w.value = still ? value : withTiming(value, { duration: MOTION.slow, easing: MOTION.out }); }, [value, still, w]);
+  const s = useAnimatedStyle(() => ({ transform: [{ scaleX: Math.max(0.001, w.value) }] }));
+  return <View style={{ height, borderRadius: t.radius ? height : 0, overflow: 'hidden', backgroundColor: t.c.line }}><Animated.View style={[{ height, width: '100%', backgroundColor: color ?? t.c.accent, transformOrigin: 'left' }, s]} /></View>;
+}
+/** Counts to its new value when the rating view changes. */
+export function useCount(target: number) {
+  const still = useReducedMotion();
+  const [n, setN] = useState(target);
+  const from = useRef(target);
+  useEffect(() => {
+    if (still || from.current === target) { from.current = target; setN(target); return; }
+    const start = Date.now(), a = from.current;
+    let id = 0;
+    const step = () => {
+      const k = Math.min(1, (Date.now() - start) / MOTION.slow);
+      const now = a + (target - a) * (1 - (1 - k) ** 3);
+      from.current = now;
+      setN(now);
+      if (k < 1) id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+  }, [target, still]);
+  return n;
+}
+export function Score({ score, count, size = 46 }: { score: number | null; count?: number; size?: number }) {
+  const t = useTheme();
+  const n = useCount(score ?? 0);
+  const hot = score !== null && score >= 8.5;
+  return (
+    <View accessible accessibilityLabel={score === null ? 'Too few ratings' : `Rated ${score.toFixed(1)}${count !== undefined ? ` by ${count}` : ''}`} style={{ alignItems: 'center', gap: 2, width: size + 8 }}>
+      <View style={{ width: size, height: size, borderRadius: t.radius > 10 ? size / 2 : t.radius, alignItems: 'center', justifyContent: 'center', backgroundColor: score === null ? 'transparent' : hot ? t.c.accent : t.c.accentSoft, borderWidth: score === null ? 1.5 : 0, borderColor: t.c.line, borderStyle: 'dashed' }}>
+        <T color={score === null ? t.c.muted : hot ? t.c.onAccent : t.c.ink} style={{ fontFamily: t.font.head, fontSize: size * 0.43 * t.headScale, lineHeight: size * 0.56 }}>{score === null ? '–' : n.toFixed(1)}</T>
+      </View>
+      {count !== undefined && <Muted style={{ fontSize: 13, lineHeight: 16 }} lines={1}>{count === 1 ? '1 rating' : count}</Muted>}
+    </View>
+  );
+}
+export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+  const t = useTheme(), { wide, height } = useLayout(), inset = useSafeAreaInsets(), still = useReducedMotion();
+  return (
+    <Modal visible={open} transparent animationType={still ? 'fade' : wide ? 'fade' : 'slide'} onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: wide ? 'center' : 'flex-end', alignItems: 'center' }}>
+        <Pressable accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} />
+        <View accessibilityViewIsModal style={{ width: '100%', maxWidth: 520, maxHeight: height * 0.86, backgroundColor: t.c.bg, borderTopLeftRadius: t.radius + 8, borderTopRightRadius: t.radius + 8, borderBottomLeftRadius: wide ? t.radius + 8 : 0, borderBottomRightRadius: wide ? t.radius + 8 : 0, paddingTop: 18 }}>
+          <Row style={{ justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 8 }}><T v="heading" style={{ flexShrink: 1 }}>{title}</T><Button kind="plain" title="Close" onPress={onClose} /></Row>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: Math.max(24, inset.bottom + 12), gap: SPACE.m }}>{children}</ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+export function Back({ label = 'Back' }: { label?: string }) {
+  return <View style={{ alignItems: 'flex-start', marginLeft: -6 }}><Press label={label} onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))}><Row gap={2}><ChevronLeft size={22} color={useTheme().c.ink} strokeWidth={2.4} /><T v="small" bold>{label}</T></Row></Press></View>;
+}
+/** Scrolling page with safe areas, a sensible measure and an optional pinned action. */
+export function Page({ children, back, footer, max = 720, top }: { children: ReactNode; back?: boolean; footer?: ReactNode; max?: number; top?: ReactNode }) {
+  const t = useTheme(), inset = useSafeAreaInsets(), { gutter } = useLayout();
+  return (
+    <View style={{ flex: 1, backgroundColor: t.c.bg }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: top ? 0 : inset.top + (back ? 4 : 18), paddingBottom: 48 }}>
+        {top}
+        <View style={{ width: '100%', maxWidth: max + gutter * 2, alignSelf: 'center', paddingHorizontal: gutter, gap: SPACE.xl, paddingTop: top ? SPACE.l : 0 }}>{back && !top && <Back />}{children}</View>
+      </ScrollView>
+      {footer && <View style={{ borderTopWidth: 1, borderColor: t.c.line, backgroundColor: t.c.bg, paddingHorizontal: gutter, paddingTop: 10, paddingBottom: 10 }}><View style={{ width: '100%', maxWidth: max, alignSelf: 'center' }}>{footer}</View></View>}
+    </View>
+  );
+}

@@ -1,0 +1,24 @@
+/** The app's whole icon set. Imported one by one so the other 1,500 stay out of the bundle. */
+export { default as BusFront } from 'lucide-react-native/icons/bus-front';
+export { default as Check } from 'lucide-react-native/icons/check';
+export { default as ChevronLeft } from 'lucide-react-native/icons/chevron-left';
+export { default as ChevronRight } from 'lucide-react-native/icons/chevron-right';
+export { default as Compass } from 'lucide-react-native/icons/compass';
+export { default as ExternalLink } from 'lucide-react-native/icons/external-link';
+export { default as EyeOff } from 'lucide-react-native/icons/eye-off';
+export { default as Footprints } from 'lucide-react-native/icons/footprints';
+export { default as House } from 'lucide-react-native/icons/house';
+export { default as MapPin } from 'lucide-react-native/icons/map-pin';
+export { default as MoreHorizontal } from 'lucide-react-native/icons/ellipsis';
+export { default as Plane } from 'lucide-react-native/icons/plane';
+export { default as Plus } from 'lucide-react-native/icons/plus';
+export { default as Repeat } from 'lucide-react-native/icons/repeat';
+export { default as Route } from 'lucide-react-native/icons/route';
+export { default as Share2 } from 'lucide-react-native/icons/share-2';
+export { default as TrainFront } from 'lucide-react-native/icons/train-front';
+export { default as Trash2 } from 'lucide-react-native/icons/trash-2';
+export { default as Undo2 } from 'lucide-react-native/icons/undo-2';
+export { default as User } from 'lucide-react-native/icons/user';
+export { default as Users } from 'lucide-react-native/icons/users';
+export { default as X } from 'lucide-react-native/icons/x';
+export type { LucideIcon } from 'lucide-react-native';

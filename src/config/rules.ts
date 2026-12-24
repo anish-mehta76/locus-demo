@@ -1,0 +1,58 @@
+/** Every tunable number in the product lives here. */
+export const STATUS_LEVELS = [
+  { id: 'novice', label: 'Novice', min: 0 },
+  { id: 'explorer', label: 'Explorer', min: 0.1 },
+  { id: 'intermediate', label: 'Intermediate', min: 0.3 },
+  { id: 'expert', label: 'Expert', min: 0.55 },
+  { id: 'legend', label: 'Legend', min: 0.85 },
+] as const;
+
+export const ROUTE = {
+  maxLegMinutes: 25,
+  maxTravelShare: 0.2,
+  maxAreas: 3,
+  neighborKm: 5,
+  maxStops: 7,
+  minutesPerStop: 95,
+  maxWait: 45,
+  beamWidth: 12,
+  travelPenaltyPerMin: 1.2,
+  /** How much a place's own score counts against travel, variety and pace. */
+  scoreWeight: 1.8,
+  waitPenaltyPerMin: 0.4,
+  extraAreaPenalty: 14,
+  repeatCategoryPenalty: 14,
+  maxPerCategory: 2,
+  missedMealPenalty: 90,
+  /** Discourages finishing hours before the user asked to. */
+  unusedPenaltyPerMin: 0.35,
+};
+
+export const MEALS = {
+  lunch: { from: 11 * 60 + 30, to: 14 * 60 },
+  dinner: { from: 17 * 60 + 30, to: 20 * 60 + 15 },
+};
+
+export const RATINGS = {
+  /** Fewest ratings before an average is shown. */
+  minCount: { everyone: 3, locals: 3, friends: 1, person: 1 },
+  /** Small samples are pulled toward this score, as if this many people had given it. */
+  priorScore: 7,
+  priorCount: 4,
+  localsShare: 0.75,
+  /** Private ratings join an anonymous average only in groups at least this big. */
+  minPrivateGroup: 3,
+};
+
+export const MATCH = { minOverlap: 5, minCategoryOverlap: 3 };
+
+export const WEIGHTS = {
+  taste: { taste: 0.55, community: 0.12, friends: 0.13, swipes: 0.2 },
+  mix: { taste: 0.3, community: 0.35, friends: 0.15, swipes: 0.2 },
+  local: { taste: 0, community: 0.85, friends: 0, swipes: 0.15 },
+} as const;
+
+export const TRUST = { low: 0.6, medium: 1.2, high: 2.2 } as const;
+/** Dollars per person for the whole day. */
+export const BUDGETS = { low: 60, medium: 160, high: 320 } as const;
+export const PRICE_USD = [0, 15, 32, 65, 120];
