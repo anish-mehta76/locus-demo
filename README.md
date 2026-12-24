@@ -11,8 +11,8 @@ and Shanghai's places are invented; the app says so. To drop the sample people, 
 You need [Git](https://git-scm.com/downloads) and [Node.js 22 or newer](https://nodejs.org).
 
 ```sh
-git clone https://github.com/anish-mehta76/locals-demo.git
-cd locals-demo
+git clone https://github.com/anish-mehta76/locals-demo.git locus-demo
+cd locus-demo
 npm install
 npm run web
 ```
@@ -67,10 +67,10 @@ To rebuild with a newer release (Python with `pandas`, `pyarrow`, `scipy`, `shap
 Set the release name in `overture.py` first.
 
 ```sh
-python ../locals-demo/scripts/places/pull_areas.py
-python ../locals-demo/scripts/places/pull.py
-python ../locals-demo/scripts/places/pull_fame.py
-python ../locals-demo/scripts/places/build.py ../locals-demo/public/data
+python ../locus-demo/scripts/places/pull_areas.py
+python ../locus-demo/scripts/places/pull.py
+python ../locus-demo/scripts/places/pull_fame.py
+python ../locus-demo/scripts/places/build.py ../locus-demo/public/data
 ```
 
 Credits: © OpenStreetMap contributors and the Overture Maps Foundation (places CDLA-Permissive 2.0, city and
