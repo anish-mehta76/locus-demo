@@ -6,12 +6,14 @@ export const CATEGORY_LABEL: Record<Category, string> = {
 };
 export type Taste = Record<Category, number>;
 export type LatLng = { lat: number; lng: number };
-export type City = LatLng & { id: string; name: string; region: string; startPoints: (LatLng & { id: string; name: string })[] };
-export type Hood = LatLng & { id: string; cityId: string; name: string; radiusKm: number; line: string };
+export type City = LatLng & { id: string; name: string; state: string; population: number; hoodCount: number; placeCount: number };
+export type Hood = LatLng & { id: string; cityId: string; name: string; borough?: string; count: number };
 export type Place = LatLng & {
-  id: string; name: string; category: Category; kind: string; hoodId: string; cityId: string;
-  price: 0 | 1 | 2 | 3 | 4; open: number; close: number; closedDays: number[]; minutes: number; blurb: string; demo: true;
+  id: string; name: string; category: Category; kind: string; hoodId: string; cityId: string; address: string;
+  /** Price, hours and visit length are typical for the kind of place, not checked for this one. */
+  price: 0 | 1 | 2 | 3 | 4; open: number; close: number; closedDays: number[]; minutes: number; blurb: string; demo: boolean;
 };
+export type StartPoint = LatLng & { id: string; name: string };
 export type Privacy = 'everyone' | 'friends' | 'me';
 export type User = {
   id: string; name: string; username: string; homeHood: string; cityId: string; privacy: Privacy;

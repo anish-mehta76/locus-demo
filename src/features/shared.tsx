@@ -1,17 +1,17 @@
 import { router } from 'expo-router';
-import { ChevronRight } from '@/ui/icons';
-import { useState, type ReactNode } from 'react';
+import { ChevronRight, Clapperboard, Landmark, MapPin, Mountain, Music, Search, ShoppingBag, Trees, Utensils, Wine, type LucideIcon } from '@/ui/icons';
+import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import Animated, { LinearTransition, useReducedMotion } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
-import { DEMO_USERS, hood } from '@/data';
+import { city, hood, searchCities, stateName } from '@/data';
+import { FRIENDS } from '@/data/people';
 import { canSee, rank, viewScore, type ViewScore } from '@/logic/ratings';
 import { statusFor } from '@/logic/status';
 import { useStore, useViewLabel, useWorld } from '@/store';
-import { CATEGORIES, CATEGORY_LABEL, type Category, type Place, type Taste, type View as RatingView } from '@/types';
-import { Art } from '@/ui/art';
+import { CATEGORIES, CATEGORY_LABEL, type Category, type City, type Hood, type Place, type Taste, type View as RatingView } from '@/types';
 import type { Pin } from '@/ui/city-map';
-import { Bar, Button, Chip, Col, Muted, Press, Row, Score, Segments, Sheet, T } from '@/ui/kit';
+import { Bar, Button, Chip, Col, Input, Muted, Press, Row, Score, Segments, Sheet, T } from '@/ui/kit';
 import { MOTION } from '@/ui/motion';
 import { SPACE, useTheme } from '@/ui/theme';
 
@@ -19,8 +19,8 @@ import { SPACE, useTheme } from '@/ui/theme';
 export function ViewSwitcher({ cityId }: { cityId?: string }) {
   const v = useStore((s) => s.view), set = useStore((s) => s.set), world = useWorld();
   const [pick, setPick] = useState(false);
-  const person = world.users.get(v.personId ?? '');
-  const friends = [...world.friendIds].map((id) => world.users.get(id)!);
+  const person = world.user(v.personId ?? '');
+  const friends = [...world.friendIds].map((id) => world.user(id)!);
   return (
     <Col gap={8}>
       <Segments label="Whose ratings" value={v.view} onChange={(view: RatingView) => (view === 'person' ? setPick(true) : set({ view: { ...v, view } }))}
@@ -36,11 +36,11 @@ export function ViewSwitcher({ cityId }: { cityId?: string }) {
   );
 }
 export function FriendLine({ id, note }: { id: string; note?: string }) {
-  const t = useTheme(), u = DEMO_USERS.find((x) => x.id === id)!;
+  const t = useTheme(), u = FRIENDS.find((x) => x.id === id)!;
   return <Row gap={12} style={{ minHeight: 56, flex: 1 }}><Avatar id={id} /><View style={{ flex: 1 }}><T v="item">{u.name}</T><Muted lines={1}>{note ?? `${hood(u.homeHood).name}. ${u.bio}`}</Muted></View><ChevronRight size={18} color={t.c.muted} /></Row>;
 }
 export function Avatar({ id, size = 44 }: { id: string; size?: number }) {
-  const t = useTheme(), name = DEMO_USERS.find((u) => u.id === id)?.name ?? '?';
+  const t = useTheme(), name = FRIENDS.find((u) => u.id === id)?.name ?? '?';
   const fills = [t.art.hot, t.art.mid, t.art.sun, t.art.near, t.art.far], n = [...id].reduce((s, c) => s + c.charCodeAt(0), 0) % 5;
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: fills[n], alignItems: 'center', justifyContent: 'center' }}><T color={n === 2 || n === 4 ? t.art.dark : t.art.light} style={{ fontFamily: t.font.head, fontSize: size * 0.46, lineHeight: size * 0.6 }}>{name[0]}</T></View>;
 }
@@ -57,8 +57,8 @@ export function PlaceRow({ place, score, n, onPress, right, note }: { place: Pla
   return (
     <Press label={`${place.name}, ${place.kind}, ${hood(place.hoodId).name}`} onPress={onPress ?? (() => openPlace(place.id))}>
       <Row gap={12} style={{ paddingVertical: 8 }}>
-        <View style={{ width: 62, height: 62, borderRadius: Math.min(t.radius, 14), overflow: 'hidden' }}><Art category={place.category} kind={place.kind} seed={place.id} height={62} /></View>
-        <View style={{ flex: 1 }}><T v="item" lines={2}>{n ? `${n}. ` : ''}{place.name}</T><Muted lines={2}>{note ?? `${place.kind[0].toUpperCase()}${place.kind.slice(1)}, ${hood(place.hoodId).name}${place.price ? `, ${'$'.repeat(place.price)}` : ', free'}${been ? '. Been here' : ''}`}</Muted></View>
+        <KindDot category={place.category} />
+        <View style={{ flex: 1 }}><T v="item" lines={2}>{n ? <T v="item" color={t.c.muted}>{n}  </T> : null}{place.name}</T><Muted lines={2}>{note ?? `${place.kind[0].toUpperCase()}${place.kind.slice(1)}, ${hood(place.hoodId).name}${place.price ? `, ${'$'.repeat(place.price)}` : ', free'}${been ? '. Been here' : ''}`}</Muted></View>
         {right ?? (score && <Score score={score.score} count={score.count} />)}
       </Row>
     </Press>
@@ -67,13 +67,13 @@ export function PlaceRow({ place, score, n, onPress, right, note }: { place: Pla
 /** Ranked by the selected view. Rows slide to their new spots when the view changes. */
 export function RankedList({ places, limit = 5, start }: { places: Place[]; limit?: number; start?: ReactNode }) {
   const world = useWorld(), v = useStore((s) => s.view), still = useReducedMotion(), label = useViewLabel(), t = useTheme();
-  const rows = rank(world, places, v).filter((r) => r.score !== null).slice(0, limit);
+  const rows = useMemo(() => rank(world, places, v).filter((r) => r.score !== null).slice(0, limit), [world, places, v, limit]);
   if (!rows.length) return <T color={t.c.muted}>{v.view === 'person' ? `${label} hasn’t rated anything here yet.` : 'Nobody in this view has rated these yet.'} Try Locals or Everyone.</T>;
   return <View>{start}{rows.map((r, i) => <Animated.View key={r.place.id} layout={still ? undefined : LinearTransition.duration(MOTION.slow)}><PlaceRow n={i + 1} place={r.place} score={r} /></Animated.View>)}</View>;
 }
 export function useRatedPins(places: Place[], limit = 14): Pin[] {
   const world = useWorld(), v = useStore((s) => s.view);
-  return rank(world, places, v).filter((r) => r.score !== null).slice(0, limit).map((r) => ({ id: r.place.id, lat: r.place.lat, lng: r.place.lng, name: `${r.place.name}, ${r.score!.toFixed(1)}`, label: r.score!.toFixed(1), tone: r.score! >= 8.5 ? 'hot' : 'soft' }));
+  return useMemo(() => rank(world, places, v).filter((r) => r.score !== null).slice(0, limit).map((r): Pin => ({ id: r.place.id, lat: r.place.lat, lng: r.place.lng, name: `${r.place.name}, ${r.score!.toFixed(1)}`, label: r.score!.toFixed(1), tone: r.score! >= 8.5 ? 'hot' : 'soft' })), [world, places, v, limit]);
 }
 export { viewScore };
 
@@ -81,7 +81,7 @@ const MARKS = ['M12 5v14M5 12h14', 'M4 17l5-9l4 6l3-4l4 7z', 'M12 4l8 8l-8 8l-8-
 /** One badge shape per level: plus, peaks, diamond, star, crown. */
 export function StatusBadge({ level, size = 44 }: { level: number; size?: number }) {
   const t = useTheme(), sides = [[50, 2, 95, 26, 95, 74, 50, 98, 5, 74, 5, 26], [50, 2, 98, 38, 80, 95, 20, 95, 2, 38], [15, 5, 85, 5, 98, 50, 85, 95, 15, 95, 2, 50], [30, 2, 70, 2, 98, 30, 98, 70, 70, 98, 30, 98, 2, 70, 2, 30], [50, 0, 63, 12, 81, 9, 86, 27, 100, 38, 93, 55, 97, 73, 80, 80, 73, 97, 55, 92, 38, 100, 27, 86, 9, 81, 12, 63, 0, 50, 12, 37, 9, 19, 27, 14, 38, 0]][level];
-  return <Svg width={size} height={size} viewBox="0 0 100 100"><Path d={`M${sides.join(' ')}Z`} fill={t.c.levels[level]} stroke={t.c.ink} strokeWidth={4} strokeLinejoin="round" /><Path transform="translate(23 23) scale(2.25)" d={MARKS[level]} fill={level ? t.c.onLevels[level] : 'none'} stroke={t.c.onLevels[level]} strokeWidth={level ? 0.5 : 2.4} strokeLinecap="round" /></Svg>;
+  return <Svg width={size} height={size} viewBox="0 0 100 100"><Path d={`M${sides.join(' ')}Z`} fill={t.c.levels[level]} stroke={t.c.levels[level]} strokeWidth={6} strokeLinejoin="round" /><Path transform="translate(23 23) scale(2.25)" d={MARKS[level]} fill={level ? t.c.onLevels[level] : 'none'} stroke={t.c.onLevels[level]} strokeWidth={level ? 0.5 : 2.4} strokeLinecap="round" /></Svg>;
 }
 export function StatusLine({ hoodId, s }: { hoodId: string; s: ReturnType<typeof statusFor> }) {
   const t = useTheme(), h = hood(hoodId);
@@ -89,7 +89,7 @@ export function StatusLine({ hoodId, s }: { hoodId: string; s: ReturnType<typeof
     <Press label={`${h.name}: ${s.label}`} onPress={() => router.push({ pathname: '/hood/[id]', params: { id: hoodId } })}>
       <Row gap={12} style={{ paddingVertical: 8 }}>
         <StatusBadge level={s.level} />
-        <Col gap={5} style={{ flex: 1 }}><Row style={{ justifyContent: 'space-between' }}><T v="item" style={{ flexShrink: 1 }}>{h.name}</T><T bold>{s.label}</T></Row><Bar value={s.share} color={t.c.accent} /><Muted>{s.next ? `${s.need} more ${s.need === 1 ? 'place' : 'places'} to reach ${s.next}` : 'You’ve been nearly everywhere here.'}</Muted></Col>
+        <Col gap={5} style={{ flex: 1 }}><Row style={{ justifyContent: 'space-between' }}><T v="item" style={{ flexShrink: 1 }}>{h.name}</T><T v="small" bold color={t.c.muted}>{s.label}</T></Row><Bar value={s.share} /><Muted>{s.next ? `${s.need} more ${s.need === 1 ? 'place' : 'places'} to reach ${s.next}` : 'You’ve been nearly everywhere here.'}</Muted></Col>
       </Row>
     </Press>
   );
@@ -100,7 +100,7 @@ export function TasteBars({ taste, onChange }: { taste: Taste; onChange?: (c: Ca
     <Col gap={onChange ? 6 : 12}>
       {CATEGORIES.map((c) => (
         <Row key={c} gap={10}>
-          <View style={{ flex: 1, gap: 5 }}><Row style={{ justifyContent: 'space-between' }}><T v="small" bold>{CATEGORY_LABEL[c]}</T><T v="small" bold>{taste[c]}</T></Row><Bar value={taste[c] / 100} color={taste[c] >= 65 ? t.c.accent : taste[c] <= 35 ? t.c.muted : t.c.ink} height={10} /></View>
+          <View style={{ flex: 1, gap: 5 }}><Row style={{ justifyContent: 'space-between' }}><T v="small" bold>{CATEGORY_LABEL[c]}</T><T v="small" bold>{taste[c]}</T></Row><Bar value={taste[c] / 100} color={taste[c] >= 65 ? t.c.levels[3] : taste[c] <= 35 ? t.c.muted : t.c.levels[2]} height={10} /></View>
           {onChange && <Row gap={4}><Press label={`${CATEGORY_LABEL[c]} down`} onPress={() => onChange(c, Math.max(0, taste[c] - 10))} style={{ backgroundColor: t.c.surface, borderRadius: t.pill, alignItems: 'center' }}><T v="heading">−</T></Press><Press label={`${CATEGORY_LABEL[c]} up`} onPress={() => onChange(c, Math.min(100, taste[c] + 10))} style={{ backgroundColor: t.c.surface, borderRadius: t.pill, alignItems: 'center' }}><T v="heading">+</T></Press></Row>}
         </Row>
       ))}
@@ -108,3 +108,47 @@ export function TasteBars({ taste, onChange }: { taste: Taste; onChange?: (c: Ca
   );
 }
 export const Gap = () => <View style={{ height: SPACE.s }} />;
+
+const ICON: Record<Category, LucideIcon> = { food: Utensils, drinks: Wine, museums: Landmark, landmarks: Mountain, parks: Trees, movies: Clapperboard, stage: Music, shopping: ShoppingBag };
+export function KindDot({ category, size = 46 }: { category: Category; size?: number }) {
+  const t = useTheme(), Icon = ICON[category];
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: t.c.surface, alignItems: 'center', justifyContent: 'center' }}><Icon size={size * 0.42} color={t.c.ink} strokeWidth={2} /></View>;
+}
+export function SearchBox({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (s: string) => void; placeholder: string }) {
+  const t = useTheme();
+  return <View style={{ justifyContent: 'center' }}><Input label={label} placeholder={placeholder} value={value} onChangeText={onChange} autoCorrect={false} style={{ paddingLeft: 48 }} /><View style={{ position: 'absolute', left: 18, pointerEvents: 'none' }}><Search size={19} color={t.c.muted} strokeWidth={2.4} /></View></View>;
+}
+export const cityLine = (c: City) => `${c.id === 'shanghai' ? 'China' : stateName(c.state)}. ${c.hoodCount} ${c.hoodCount === 1 ? 'neighborhood' : 'neighborhoods'}, ${c.placeCount.toLocaleString('en-US')} places`;
+export function CityRow({ c, onPress, note }: { c: City; onPress: () => void; note?: string }) {
+  const t = useTheme();
+  return <Press label={`${c.name}, ${stateName(c.state)}`} onPress={onPress}><Row gap={14} style={{ minHeight: 60 }}><View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: t.c.surface, alignItems: 'center', justifyContent: 'center' }}><MapPin size={19} color={t.c.ink} strokeWidth={2.2} /></View><View style={{ flex: 1 }}><T v="item" lines={1}>{c.name}</T><Muted lines={1}>{note ?? cityLine(c)}</Muted></View><ChevronRight size={18} color={t.c.muted} /></Row></Press>;
+}
+/** Type to find any city. Shows nothing until there's something to match. */
+export function CityResults({ q, onPick }: { q: string; onPick: (c: City) => void }) {
+  const found = useMemo(() => searchCities(q), [q]);
+  if (!q.trim()) return null;
+  if (!found.length) return <T>Nothing called “{q.trim()}” here yet. We keep the top spots in each neighborhood, so try the area or a bigger city.</T>;
+  return <View>{found.map((c) => <CityRow key={c.id} c={c} onPress={() => onPick(c)} />)}</View>;
+}
+/** A city can have hundreds of neighborhoods, so: borough first where there is one, then search, then the busiest. */
+export function HoodPicker({ hoods, picked, onPick, role = 'radio', limit = 18 }: { hoods: Hood[]; picked: string[]; onPick: (id: string) => void; role?: 'radio' | 'checkbox' | 'button'; limit?: number }) {
+  const boroughs = useMemo(() => [...new Set(hoods.flatMap((h) => h.borough ?? []))].sort(), [hoods]);
+  const [b, setB] = useState<string | null>(null), [q, setQ] = useState(''), [all, setAll] = useState(false);
+  const match = hoods.filter((h) => (!b || h.borough === b) && h.name.toLowerCase().includes(q.trim().toLowerCase())).sort((x, y) => Number(picked.includes(y.id)) - Number(picked.includes(x.id)) || (b || q ? x.name.localeCompare(y.name) : y.count - x.count));
+  const shown = all ? match : match.slice(0, limit);
+  return (
+    <Col gap={12}>
+      {boroughs.length > 1 && <Row wrap>{boroughs.map((x) => <Chip key={x} title={x} on={b === x} onPress={() => { setB(b === x ? null : x); setAll(false); }} />)}</Row>}
+      {hoods.length > limit && <SearchBox label="Find a neighborhood" placeholder={`Search ${b ?? 'all'} ${hoods.filter((h) => !b || h.borough === b).length} neighborhoods`} value={q} onChange={setQ} />}
+      <Row wrap>{shown.map((h) => <Chip key={h.id} role={role} title={h.name} on={picked.includes(h.id)} onPress={() => onPick(h.id)} />)}</Row>
+      {!match.length && <Muted>Nothing by that name here.</Muted>}
+      {match.length > shown.length && <View style={{ alignItems: 'flex-start' }}><Button kind="plain" title={`Show all ${match.length}`} onPress={() => setAll(true)} /></View>}
+    </Col>
+  );
+}
+export const SampleNote = () => <Muted>Places are real, from Overture Maps. Scores are samples from made-up people until real ones join.</Muted>;
+/** Shown while a city's places load, and when they can't. */
+export function Loading({ name, failed, retry }: { name: string; failed: boolean; retry: () => void }) {
+  return <Col gap={14} style={{ paddingVertical: 60, alignItems: 'center' }}>{failed ? <><T center>We couldn’t load {name}. Check your connection.</T><Button title="Try again" onPress={retry} /></> : <Muted>Opening {name}…</Muted>}</Col>;
+}
+export const homeCity = (hoodId: string) => city(hood(hoodId).cityId);

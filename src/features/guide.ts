@@ -1,16 +1,17 @@
-import { hood, hoodsOf, placeSource } from '@/data';
+import { city, hood, hoodsOf, place, placesIn } from '@/data';
 import { planDay, type DayOptions } from '@/logic/itinerary';
 import type { Trip } from '@/store';
 
 export const defaultOptions = (): DayOptions => ({ start: 600, end: 1320, weekday: new Date().getDay(), budget: 'medium', travel: 'transit' });
-/** Builds a day around the user's favorite home places. */
-export function makeHomeGuide(d: { homeHood: string; favorites: string[]; least: string[]; swipes: Trip['swipes'] }): Trip {
-  const h = hood(d.homeHood), hoods = hoodsOf(h.cityId);
+/** Builds a day around the user's favorite home places. A very small town may not have a full day in it. */
+export function makeHomeGuide(d: { homeHood: string; favorites: string[]; least: string[]; swipes: Trip['swipes'] }): Trip | null {
+  const h = hood(d.homeHood);
   const options = { ...defaultOptions(), weekday: 6 };
   const swipes = { ...d.swipes, ...Object.fromEntries(d.favorites.map((f) => [f, 'like' as const])), ...Object.fromEntries(d.least.map((f) => [f, 'dislike' as const])) };
-  const places = placeSource.inHoods([h.id]).filter((p) => !d.least.includes(p.id));
-  const favs = d.favorites.filter((id) => placeSource.place(id)?.hoodId === h.id);
-  const input = { places, hoods: [h], scoreOf: (p: { id: string }) => (swipes[p.id] === 'like' ? 95 : 50), options };
-  const plan = planDay({ ...input, mustInclude: favs }) ?? planDay(input)!;
-  return { id: 'home-guide', title: `A day in ${h.name}`, cityId: hoods[0].cityId, hoodIds: [h.id], mode: 'taste', options, swipes, must: favs, later: [], plan, guide: 'private' };
+  const favs = d.favorites.filter((id) => place(id)?.hoodId === h.id);
+  const attempt = (hoods: (typeof h)[], mustInclude: string[]) => planDay({
+    places: placesIn(hoods.map((x) => x.id)).filter((p) => !d.least.includes(p.id)), hoods, scoreOf: (p) => (swipes[p.id] === 'like' ? 95 : 50), options, mustInclude,
+  });
+  const all = hoodsOf(h.cityId), plan = attempt([h], favs) ?? attempt([h], []) ?? attempt(all, []);
+  return plan && { id: 'home-guide', title: `A day in ${plan.areas.length > 1 ? city(h.cityId).name : h.name}`, cityId: h.cityId, hoodIds: plan.areas.includes(h.id) && plan.areas.length === 1 ? [h.id] : plan.areas, mode: 'taste', options, swipes, must: [], later: [], plan, guide: 'private' };
 }

@@ -1,4 +1,15 @@
 /** The app's whole icon set. Imported one by one so the other 1,500 stay out of the bundle. */
+export { default as ArrowRight } from 'lucide-react-native/icons/arrow-right';
+export { default as Clapperboard } from 'lucide-react-native/icons/clapperboard';
+export { default as Landmark } from 'lucide-react-native/icons/landmark';
+export { default as ListOrdered } from 'lucide-react-native/icons/list-ordered';
+export { default as Mountain } from 'lucide-react-native/icons/mountain';
+export { default as Music } from 'lucide-react-native/icons/music';
+export { default as Search } from 'lucide-react-native/icons/search';
+export { default as ShoppingBag } from 'lucide-react-native/icons/shopping-bag';
+export { default as Trees } from 'lucide-react-native/icons/trees';
+export { default as Utensils } from 'lucide-react-native/icons/utensils';
+export { default as Wine } from 'lucide-react-native/icons/wine';
 export { default as BusFront } from 'lucide-react-native/icons/bus-front';
 export { default as Check } from 'lucide-react-native/icons/check';
 export { default as ChevronLeft } from 'lucide-react-native/icons/chevron-left';

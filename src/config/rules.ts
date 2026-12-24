@@ -56,3 +56,7 @@ export const TRUST = { low: 0.6, medium: 1.2, high: 2.2 } as const;
 /** Dollars per person for the whole day. */
 export const BUDGETS = { low: 60, medium: 160, high: 320 } as const;
 export const PRICE_USD = [0, 15, 32, 65, 120];
+/** How widely the planner looks before settling on a day. */
+export const SEARCH = { anchors: 6, neighbors: 2, mealsPerArea: 4, othersPerArea: 2 };
+/** Sample people rate places so the Locals and Friends views can be tried. Turn this off to remove every one of them. */
+export const SAMPLE_PEOPLE = true;

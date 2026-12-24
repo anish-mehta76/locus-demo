@@ -42,8 +42,8 @@ export function Deck({ places, onSwipe, onUndo, onDone }: { places: Place[]; onS
       </View>
       <Row gap={width < 350 ? 10 : 18} style={{ justifyContent: 'center', alignItems: 'flex-start' }}>
         <Labelled text="Undo"><IconButton icon={Undo2} label="Undo last swipe" onPress={undo} disabled={!i} size={48} /></Labelled>
-        <Labelled text="Not for me"><IconButton icon={X} label="Not for me" onPress={() => send('dislike')} size={64} fill={t.c.ink} color={t.c.bg} /></Labelled>
-        <Labelled text="Like"><IconButton icon={Check} label="Like" onPress={() => send('like')} size={64} fill={t.c.accent} color={t.c.onAccent} /></Labelled>
+        <Labelled text="Not for me"><IconButton icon={X} label="Not for me" onPress={() => send('dislike')} size={64} fill={t.c.no} color={t.c.onNo} /></Labelled>
+        <Labelled text="Like"><IconButton icon={Check} label="Like" onPress={() => send('like')} size={64} fill={t.c.great} color={t.c.onGreat} /></Labelled>
         <Labelled text="Haven’t been"><IconButton icon={EyeOff} label="Haven’t been" onPress={() => send('unseen')} size={48} /></Labelled>
       </Row>
     </View>
@@ -80,17 +80,17 @@ function Card({ place, depth, height, fling, onSettled }: { place: Place; depth:
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value + d.value * 9 }, { rotate: `${interpolate(x.value, [-300, 300], [-11, 11])}deg` }, { scale: 1 - d.value * 0.045 }] }));
   const yes = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [20, 110], [0, 1], 'clamp') })), no = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [-110, -20], [1, 0], 'clamp') }));
   const h = hood(place.hoodId);
-  const stamp = (text: string, color: string, fg: string, side: object, s: object) => <Animated.View style={[{ position: 'absolute', top: 18, backgroundColor: color, paddingHorizontal: 12, paddingVertical: 4, borderRadius: t.radius / 2, pointerEvents: 'none' }, side, s]}><T v="heading" color={fg}>{text}</T></Animated.View>;
+  const stamp = (text: string, color: string, fg: string, side: object, s: object) => <Animated.View style={[{ position: 'absolute', top: 18, backgroundColor: color, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 99, pointerEvents: 'none' }, side, s]}><T v="heading" color={fg}>{text}</T></Animated.View>;
   return (
     <GestureDetector gesture={pan}>
-      <Animated.View accessible={depth === 0} accessibilityLabel={`${place.name}, ${place.kind} in ${h.name}. ${place.blurb}`} style={[{ position: 'absolute', left: 0, right: 0, height, borderRadius: t.radius + 6, overflow: 'hidden', backgroundColor: t.c.bg, borderWidth: Math.max(1.5, t.border), borderColor: t.c.ink }, Platform.OS === 'web' && ({ touchAction: 'none', userSelect: 'none', cursor: 'grab' } as object), style]}>
+      <Animated.View accessible={depth === 0} accessibilityLabel={`${place.name}, ${place.kind} in ${h.name}. ${place.blurb}`} style={[{ position: 'absolute', left: 0, right: 0, height, borderRadius: 32, overflow: 'hidden', backgroundColor: t.c.card, ...t.shadow }, Platform.OS === 'web' && ({ touchAction: 'none', userSelect: 'none', cursor: 'grab' } as object), style]}>
         <View style={{ flex: 1 }}><Art category={place.category} kind={place.kind} seed={place.id} height="100%" /></View>
-        <View style={{ padding: 16, gap: 4 }}>
+        <View style={{ padding: 20, gap: 4 }}>
           <T v="heading" lines={2}>{place.name}</T>
           <T lines={2}>{place.blurb}</T>
-          <Muted>{CATEGORY_LABEL[place.category]} in {h.name}. Demo place.</Muted>
+          <Muted>{CATEGORY_LABEL[place.category]} in {h.name}{place.demo ? '. Demo place' : ''}</Muted>
         </View>
-        {stamp('Yes', t.c.accent, t.c.onAccent, { left: 16 }, yes)}{stamp('Nope', t.c.ink, t.c.bg, { right: 16 }, no)}
+        {stamp('Yes', t.c.great, t.c.onGreat, { left: 16 }, yes)}{stamp('Nope', t.c.no, t.c.onNo, { right: 16 }, no)}
       </Animated.View>
     </GestureDetector>
   );

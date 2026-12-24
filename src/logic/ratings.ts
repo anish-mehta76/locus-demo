@@ -4,8 +4,10 @@ import type { Category, Place, Rating, User, View } from '@/types';
 /** Everything a rating view needs to know about who is looking. */
 export type World = {
   viewerId: string;
-  users: Map<string, User>;
-  byPlace: Map<string, Rating[]>;
+  user(id: string): User | undefined;
+  ratings(placeId: string): Rating[];
+  /** Places the viewer has rated. */
+  mine: string[];
   friendIds: Set<string>;
   blockedIds: Set<string>;
   isLocal(user: User, hoodId: string): boolean;
@@ -15,7 +17,7 @@ export type ViewScore = { score: number | null; count: number; wider?: View };
 
 export function canSee(w: World, userId: string) {
   if (userId === w.viewerId) return true;
-  const u = w.users.get(userId);
+  const u = w.user(userId);
   if (!u || w.blockedIds.has(userId) || u.privacy === 'me') return false;
   return u.privacy === 'everyone' || w.friendIds.has(userId);
 }
@@ -28,11 +30,11 @@ function anonymous(w: World, rows: Rating[]) {
   return hidden.length >= RATINGS.minPrivateGroup ? rows : rows.filter((r) => canSee(w, r.userId));
 }
 export function rowsFor(w: World, place: Place, c: ViewChoice): Rating[] {
-  const rows = (w.byPlace.get(place.id) ?? []).filter((r) => !w.blockedIds.has(r.userId));
+  const rows = w.ratings(place.id).filter((r) => !w.blockedIds.has(r.userId));
   switch (c.view) {
     case 'everyone': return anonymous(w, rows);
-    case 'locals': return anonymous(w, rows.filter((r) => { const u = w.users.get(r.userId); return !!u && w.isLocal(u, place.hoodId); }));
-    case 'friends': return rows.filter((r) => w.friendIds.has(r.userId) && canSee(w, r.userId) && (!c.friendsInCity || w.users.get(r.userId)!.cityId === place.cityId));
+    case 'locals': return anonymous(w, rows.filter((r) => { const u = w.user(r.userId); return !!u && w.isLocal(u, place.hoodId); }));
+    case 'friends': return rows.filter((r) => w.friendIds.has(r.userId) && canSee(w, r.userId) && (!c.friendsInCity || w.user(r.userId)!.cityId === place.cityId));
     case 'person': return rows.filter((r) => r.userId === c.personId && w.friendIds.has(r.userId) && canSee(w, r.userId));
   }
 }
@@ -57,7 +59,8 @@ export function categoryAverage(w: World, places: Place[], category: Category, c
 export function tasteMatch(w: World, friendId: string, placeOf: (id: string) => Place | undefined, category?: Category): number | null {
   if (!canSee(w, friendId)) return null;
   const diffs: number[] = [];
-  w.byPlace.forEach((rows, id) => {
+  w.mine.forEach((id) => {
+    const rows = w.ratings(id);
     if (category && placeOf(id)?.category !== category) return;
     const a = rows.find((r) => r.userId === w.viewerId), b = rows.find((r) => r.userId === friendId);
     if (a && b) diffs.push(Math.abs(a.score - b.score));

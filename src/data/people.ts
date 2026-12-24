@@ -1,0 +1,48 @@
+import { SAMPLE_PEOPLE } from '@/config/rules';
+import { CATEGORIES, type Place, type Rating, type Taste, type User } from '@/types';
+import { hash01 } from './hash';
+
+/**
+ * SAMPLE PEOPLE. None of them exist. They let the Locals, Friends and Person views be tried before real
+ * members join. Scores on real places stay between 6 and 9.8 and never come with a written tip, so no
+ * real business gets an invented complaint. `SAMPLE_PEOPLE = false` in config/rules.ts removes them all.
+ */
+const taste = (t: Partial<Taste>): Taste => ({ ...(Object.fromEntries(CATEGORIES.map((c) => [c, 50])) as Taste), ...t });
+const friend = (name: string, homeHood: string, privacy: User['privacy'], bio: string, t: Partial<Taste>): User => ({ id: `u-${name.toLowerCase()}`, name, username: name.toLowerCase(), homeHood, cityId: homeHood.split(':')[0], privacy, bio, taste: taste(t), demo: true });
+export const FRIENDS: User[] = !SAMPLE_PEOPLE ? [] : [
+  friend('Bob', 'new-york-ny:forest-hills', 'friends', 'Plans trips around lunch.', { food: 97, drinks: 62, museums: 22, landmarks: 28, shopping: 30, movies: 40 }),
+  friend('Mei', 'new-york-ny:flushing', 'friends', 'Will read every wall label.', { museums: 95, stage: 88, landmarks: 70, food: 55, drinks: 20, shopping: 35 }),
+  friend('Priya', 'chicago-il:pilsen', 'everyone', 'Knows the door guy.', { drinks: 96, stage: 90, food: 60, parks: 25, museums: 38 }),
+  friend('Dante', 'new-york-ny:astoria', 'friends', 'Outside until it’s dark.', { parks: 96, landmarks: 75, shopping: 66, drinks: 30, museums: 35, movies: 25 }),
+  friend('Ruth', 'new-york-ny:harlem', 'me', 'Keeps rankings to themself.', { museums: 85, shopping: 80, food: 45 }),
+  friend('Theo', 'chicago-il:logan-square', 'friends', 'Ten movies a month.', { movies: 98, food: 60, shopping: 55, parks: 30 }),
+  friend('Lena', 'chicago-il:wicker-park', 'everyone', 'Record shops first.', { shopping: 95, stage: 82, drinks: 65 }),
+];
+const byId = new Map(FRIENDS.map((u) => [u.id, u]));
+/** Crowd ids carry their neighborhood: "demo|new-york-ny:astoria|3". */
+export function sampleUser(id: string): User | undefined {
+  if (!byId.has(id) && id.startsWith('demo|')) {
+    const [, homeHood, n] = id.split('|'), h = hash01(id + 'p');
+    byId.set(id, { id, name: `Sample person ${n}`, username: id, homeHood, cityId: homeHood.split(':')[0], demo: true, privacy: h < 0.25 ? 'me' : h < 0.6 ? 'friends' : 'everyone', taste: Object.fromEntries(CATEGORIES.map((c) => [c, Math.round(25 + 60 * hash01(id + c))])) as Taste });
+  }
+  return byId.get(id);
+}
+const cache = new Map<string, Rating[]>();
+export function sampleRatings(p: Place): Rating[] {
+  if (!SAMPLE_PEOPLE) return [];
+  const have = cache.get(p.id);
+  if (have) return have;
+  const quality = 6.7 + 2.7 * hash01(p.id + 'lq');
+  const visitors = quality * 0.35 + 0.65 * (6.8 + 1.8 * hash01(p.id + 'vq') + (p.category === 'landmarks' ? 0.8 : 0));
+  const rows: Rating[] = [];
+  const add = (u: User, chance: number, base: number, lean: number) => {
+    if (hash01(u.id + p.id) > chance) return;
+    const s = base + (u.taste[p.category] - 50) / lean + (hash01(p.id + u.id + 'n') - 0.5) * 1.5;
+    rows.push({ userId: u.id, placeId: p.id, score: Math.round(Math.max(6, Math.min(9.8, s)) * 10) / 10 });
+  };
+  for (let i = 1; i <= 9; i++) add(sampleUser(`demo|${p.hoodId}|${i}`)!, 0.75, quality, 40);
+  for (let i = 1; i <= 12; i++) add(sampleUser(`demo|${p.cityId}:visitor|${i}`)!, 0.6, visitors, 40);
+  for (const u of FRIENDS) add(u, u.taste[p.category] > 80 ? (u.cityId === p.cityId ? 0.6 : 0.35) : u.cityId === p.cityId ? 0.25 : 0.08, visitors, 26);
+  cache.set(p.id, rows);
+  return rows;
+}

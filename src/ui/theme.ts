@@ -1,66 +1,65 @@
 import { useEffect, useState } from 'react';
 import { Platform, useColorScheme, useWindowDimensions } from 'react-native';
-import { useStore, type Direction } from '@/store';
 
 type Colors = {
-  bg: string; surface: string; ink: string; muted: string; line: string; accent: string; onAccent: string; accentSoft: string; good: string; water: string;
+  bg: string; surface: string; card: string; ink: string; muted: string; line: string;
+  /** Highlight fill. Always carries dark ink, never used for text. */
+  accent: string; onAccent: string; accentSoft: string;
+  /** Main buttons. */
+  action: string; onAction: string;
+  route: string; water: string; land: string;
+  great: string; onGreat: string; fine: string; onFine: string; no: string; onNo: string;
   /** Novice to Legend. */
   levels: [string, string, string, string, string]; onLevels: [string, string, string, string, string];
 };
-export type Theme = {
-  dark: boolean; c: Colors; radius: number; pill: number; border: number;
-  font: { head: string; body: string; medium: string; bold: string }; headScale: number; headTracking: number;
-  /** Fixed poster inks for the illustrations. */
-  art: { sky: string[]; far: string; mid: string; near: string; hot: string; light: string; dark: string; sun: string };
+const INK = '#0F1720';
+const light: Colors = {
+  bg: '#FFFFFF', surface: '#F3F6F6', card: '#FFFFFF', ink: INK, muted: '#5F6B76', line: '#E6EBEC',
+  accent: '#CDF24E', onAccent: INK, accentSoft: '#F1FAD3', action: INK, onAction: '#FFFFFF',
+  route: '#FF5A36', water: '#DCEEF6', land: '#F7F9F4',
+  great: '#DDF6E2', onGreat: '#0A6637', fine: '#FFF0C9', onFine: '#775000', no: '#FFE2DC', onNo: '#9B2A18',
+  levels: ['#E6EBEC', '#E3F6A8', '#B8E64A', '#3FAE73', INK], onLevels: [INK, INK, INK, INK, '#CDF24E'],
 };
-const DIRECTIONS: Record<Direction, { name: string; line: string; light: Colors; dark: Colors } & Omit<Theme, 'dark' | 'c'>> = {
-  // Direction A: street and station signs. White, black, one hot vermilion, tight condensed lettering.
-  sign: {
-    name: 'Street sign', line: 'White, black and vermilion. Condensed lettering off a station wall.',
-    radius: 6, pill: 6, border: 2, headScale: 1.16, headTracking: 0,
-    font: { head: 'BarlowCondensed_700Bold', body: 'Barlow_500Medium', medium: 'Barlow_600SemiBold', bold: 'Barlow_700Bold' },
-    light: { bg: '#FFFFFF', surface: '#F2F1ED', ink: '#17181A', muted: '#5E6166', line: '#DBD9D2', accent: '#D8340F', onAccent: '#FFFFFF', accentSoft: '#FBE3DB', good: '#1C7A4C', water: '#CFE3E6',
-      levels: ['#E4E2DB', '#F3C9A5', '#F0A04B', '#D8340F', '#17181A'], onLevels: ['#17181A', '#17181A', '#17181A', '#FFFFFF', '#FFFFFF'] },
-    dark: { bg: '#141516', surface: '#212325', ink: '#F4F2EC', muted: '#A7A9AC', line: '#383A3D', accent: '#FF6A42', onAccent: '#17181A', accentSoft: '#43241A', good: '#67C795', water: '#23383C',
-      levels: ['#383A3D', '#7A5033', '#C27A2F', '#FF6A42', '#F4F2EC'], onLevels: ['#F4F2EC', '#FFFFFF', '#17181A', '#17181A', '#17181A'] },
-    art: { sky: ['#F6D9A8', '#BFDCDD', '#F3C2AE', '#DCE3D3'], far: '#8FB7B5', mid: '#2F6B69', near: '#1D3E40', hot: '#D8340F', light: '#FFF8EA', dark: '#17181A', sun: '#F2A73B' },
-  },
-  // Direction B: printed holiday postcards. Pink paper, cobalt ink, round friendly lettering.
-  postcard: {
-    name: 'Postcard', line: 'Pink paper, cobalt ink. Round lettering from a holiday rack.',
-    radius: 20, pill: 99, border: 0, headScale: 1, headTracking: -0.5,
-    font: { head: 'Gabarito_800ExtraBold', body: 'Figtree_500Medium', medium: 'Figtree_600SemiBold', bold: 'Figtree_700Bold' },
-    light: { bg: '#FFF3F2', surface: '#FFFFFF', ink: '#14205C', muted: '#575F8C', line: '#F2D2D3', accent: '#2440CC', onAccent: '#FFFFFF', accentSoft: '#FAD3D8', good: '#1C7A4C', water: '#CBDDF5',
-      levels: ['#F6DEDF', '#F7B3C0', '#F4B93A', '#2440CC', '#14205C'], onLevels: ['#14205C', '#14205C', '#14205C', '#FFFFFF', '#FFFFFF'] },
-    dark: { bg: '#10163B', surface: '#1B2352', ink: '#FFEDEC', muted: '#AEB5DE', line: '#2D3670', accent: '#FFB3C1', onAccent: '#14205C', accentSoft: '#333C7D', good: '#7FD9A8', water: '#23367A',
-      levels: ['#2D3670', '#8A5A86', '#C98F2A', '#FFB3C1', '#FFEDEC'], onLevels: ['#FFEDEC', '#FFFFFF', '#14205C', '#14205C', '#14205C'] },
-    art: { sky: ['#FAC9CE', '#C9DCF7', '#FBE0A6', '#F9D5C4'], far: '#93AEEB', mid: '#2440CC', near: '#14205C', hot: '#EE5A5A', light: '#FFF6EE', dark: '#14205C', sun: '#F4B93A' },
-  },
+const dark: Colors = {
+  bg: '#0E1318', surface: '#1A2127', card: '#1A2127', ink: '#F2F6F6', muted: '#9FACB5', line: '#2A343B',
+  accent: '#CDF24E', onAccent: INK, accentSoft: '#2B3619', action: '#CDF24E', onAction: INK,
+  route: '#FF7A59', water: '#13252F', land: '#222C32',
+  great: '#173B28', onGreat: '#8BE5AE', fine: '#40330F', onFine: '#FFD977', no: '#46201A', onNo: '#FFAA9B',
+  levels: ['#2A343B', '#4C5F22', '#8DB52F', '#3FAE73', '#F2F6F6'], onLevels: ['#F2F6F6', '#F2F6F6', INK, INK, INK],
 };
-export const DIRECTION_INFO = (Object.keys(DIRECTIONS) as Direction[]).map((id) => ({ id, name: DIRECTIONS[id].name, line: DIRECTIONS[id].line, swatches: [DIRECTIONS[id].light.bg, DIRECTIONS[id].light.ink, DIRECTIONS[id].light.accent, DIRECTIONS[id].art.sun, DIRECTIONS[id].art.sky[1]], font: DIRECTIONS[id].font.head }));
+const base = {
+  radius: 24, pill: 99,
+  font: { head: 'Outfit_600SemiBold', body: 'Figtree_500Medium', medium: 'Figtree_600SemiBold', bold: 'Figtree_700Bold' },
+  headTracking: -0.6,
+  /** Inks for the illustrations. */
+  art: { sky: ['#D9EFFA', '#FFE6D3', '#E6F5CF', '#F6E3EE'], far: '#A5CEDD', mid: '#4FA38F', near: '#1D4252', hot: '#FF7F5E', light: '#FFFDF7', dark: INK, sun: '#FFCB57' },
+};
+export type Theme = typeof base & { dark: boolean; c: Colors; shadow: object };
 
 /** An embedding page can pin light or dark with data-theme on <html>. */
 function usePinnedScheme() {
-  const [pin, setPin] = useState<string | undefined>();
+  const [pin, setPin] = useState<string | undefined>(() => (Platform.OS === 'web' && typeof document !== 'undefined' ? document.documentElement.dataset.theme : undefined));
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const root = document.documentElement;
-    const read = () => setPin(root.dataset.theme);
-    read();
-    const o = new MutationObserver(read);
+    const o = new MutationObserver(() => setPin(root.dataset.theme));
     o.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
     return () => o.disconnect();
   }, []);
   return pin;
 }
+const themes = {
+  light: { ...base, dark: false, c: light, shadow: { boxShadow: '0 8px 28px rgba(15,23,32,0.09)' } } as Theme,
+  dark: { ...base, dark: true, c: dark, shadow: { boxShadow: '0 8px 28px rgba(0,0,0,0.4)' } } as Theme,
+};
 export function useTheme(): Theme {
   const system = useColorScheme(), pin = usePinnedScheme();
-  const d = DIRECTIONS[useStore((s) => s.direction)];
-  const dark = (pin === 'dark' || pin === 'light' ? pin : system) === 'dark';
-  return { ...d, dark, c: dark ? d.dark : d.light };
+  return themes[(pin === 'dark' || pin === 'light' ? pin : system) === 'dark' ? 'dark' : 'light'];
 }
-export const SPACE = { xs: 4, s: 8, m: 12, l: 16, xl: 24, xxl: 40 };
+export const SPACE = { xs: 4, s: 8, m: 12, l: 16, xl: 26, xxl: 40 };
+/** Room for the floating tab bar. */
+export const TAB_SPACE = 92;
 export function useLayout() {
   const { width, height } = useWindowDimensions();
-  return { width, height, wide: width >= 960, tablet: width >= 700, gutter: width >= 700 ? 32 : width < 350 ? 14 : 18 };
+  return { width, height, wide: width >= 960, tablet: width >= 700, gutter: width >= 700 ? 32 : width < 350 ? 16 : 20 };
 }

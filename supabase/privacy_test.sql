@@ -9,23 +9,27 @@ do $$ begin create role authenticated; exception when duplicate_object then null
 grant usage on schema public, auth to authenticated, anon; grant select, insert, update, delete on all tables in schema public to authenticated, anon;
 create function u(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-00000000000' || n)::uuid $$;
 insert into auth.users select u(n) from generate_series(1, 7) n;
-insert into cities values ('q', 'Queens', 'NY', 0, 0); insert into neighborhoods values ('fh', 'q', 'Forest Hills', '', 0, 0, 1);
-insert into places select 'p' || n, 'fh', 'Demo ' || n, 'food', 'pizza', 1, 0, 1440, '{}', 30, '', 0, 0, true from generate_series(1, 4) n;
+insert into cities values ('q', 'New York', 'NY', 8000000, 0, 0); insert into neighborhoods values ('fh', 'q', 'Forest Hills', 'Queens', 0, 0);
+insert into places select 'p' || n, 'fh', 'Demo ' || n, 'food', 'pizza', 1, 0, 1440, '{}', 30, '', '', 0, 0, true from generate_series(1, 4) n;
 -- 1 me, 2 friend, 3 public stranger, 4 friends-only stranger, 5-6 private, 7 private friend
 insert into users select u(n), 'user' || n, 'User ' || n, 'fh', (array['friends','friends','everyone','friends','me','me','me'])[n]::privacy from generate_series(1, 7) n;
 insert into friendships values (u(1), u(2), true), (u(7), u(1), true);
-insert into checkins select u(n), 'p1' from generate_series(1, 7) n; insert into ratings select u(n), 'p1', case when n <= 3 then 8 else 2 end from generate_series(1, 7) n;
-insert into checkins select u(n), 'p2' from generate_series(1, 5) n; insert into ratings select u(n), 'p2', case when n <= 3 then 8 else 2 end from generate_series(1, 5) n;
+insert into checkins select u(n), 'p1' from generate_series(1, 7) n; insert into ratings select u(n), 'p1', (case when n <= 3 then 'great' else 'no' end)::bucket, 1, case when n <= 3 then 8 else 2 end from generate_series(1, 7) n;
+insert into checkins select u(n), 'p2' from generate_series(1, 5) n; insert into ratings select u(n), 'p2', (case when n <= 3 then 'great' else 'no' end)::bucket, 2, case when n <= 3 then 8 else 2 end from generate_series(1, 5) n;
 insert into itineraries (user_id, city_id, title, options, is_public) values (u(4), 'q', 'open', '{}', true), (u(4), 'q', 'secret', '{}', false);
 set role authenticated; set test.uid = '00000000-0000-0000-0000-000000000001';
-do $$ declare n int; s numeric; c bigint; begin
+do $$ declare n int; s numeric; c bigint; l text; begin
   select count(*) into n from ratings where place_id = 'p1'; assert n = 3, 'sees own, friend and public ratings only, got ' || n;
   select count(*) into n from users where id = u(7); assert n = 0, 'a private friend stays private';
   select score, count into s, c from place_score('p1'); assert c = 7 and s = 4.6, 'a big hidden group is blended in, got ' || s || '/' || c;
   select score, count into s, c from place_score('p2'); assert c = 3 and s = 8.0, 'a small hidden group is left out, got ' || s || '/' || c;
   select count(*) into n from itineraries; assert n = 1, 'only public plans from others';
-  update ratings set score = 0 where user_id = u(2); get diagnostics n = row_count; assert n = 0, 'cannot edit others';
-  begin insert into ratings values (u(1), 'p3', 9); assert false, 'must check in first'; exception when foreign_key_violation then null; end;
+  update ratings set score = 9 where user_id = u(2); get diagnostics n = row_count; assert n = 0, 'cannot edit others';
+  begin insert into ratings values (u(1), 'p3', 'great', 1, 9); assert false, 'must check in first'; exception when foreign_key_violation then null; end;
+  begin update ratings set score = 10, bucket = 'no' where user_id = u(1); assert false, 'a score must fit its pile'; exception when check_violation then null; end;
+  insert into checkins values (u(1), 'p4');
+  perform save_pile('great', array['p2', 'p4', 'p1']); select string_agg(place_id || score, ' ' order by position) into l from ratings where user_id = u(1); assert l = 'p29.5 p48.5 p17.5', 'scores follow position, got ' || l;
+  perform save_pile('no', array['p4']); select count(*) into n from ratings where user_id = u(1) and bucket = 'great'; assert n = 2, 'a place sits in one pile';
   begin insert into friendships values (u(1), u(5), true); assert false, 'cannot self-accept'; exception when insufficient_privilege then null; end;
   insert into friendships values (u(1), u(4), false);
   perform accept_friend(u(4)); select count(*) into n from users where id = u(4); assert n = 0, 'asking is not being friends';

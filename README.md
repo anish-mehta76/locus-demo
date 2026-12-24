@@ -1,7 +1,10 @@
 # Localist
 
 One good day in a new place, planned from your taste at home and what locals rate highest.
-One Expo codebase for iPhone and web. Every place, person, rating and tip in it is made-up demo data.
+One Expo codebase for iPhone and web.
+
+The US places are real: every state, 789 cities, and all five boroughs of New York. The people and their scores are samples,
+and Shanghai's places are invented; the app says so. To drop the sample people, set `SAMPLE_PEOPLE` to `false` in `src/config/rules.ts`.
 
 ## Get it on your computer
 
@@ -30,7 +33,7 @@ If Expo Go says the project is incompatible, its App Store version is on a diffe
 | Command | What it does |
 | --- | --- |
 | `npm run web` / `npm start` | Run in a browser / on a phone |
-| `npm test` | Planner, ratings, privacy, trust and status tests |
+| `npm test` | Ranking, planner, scores, privacy, flight and data tests |
 | `npm run typecheck` | TypeScript |
 | `npm run export:web` | Build the website into `dist` |
 | `npm run preview` | Build a copy in `dist-preview` that runs from any folder |
@@ -43,15 +46,40 @@ If Expo Go says the project is incompatible, its App Store version is on a diffe
 | `src/config/brand.ts` | The name (also in `app.json`) |
 | `src/config/rules.ts` | Every tunable number: levels, travel limits, scoring weights |
 | `src/logic/` | Taste, ratings, scoring, itinerary. No UI, fully tested |
-| `src/data/` | Demo places and people, behind one interface |
-| `src/ui/theme.ts` | Both visual directions, light and dark |
+| `src/logic/ranking.ts` | Three piles, then "which would you go back to first?" |
+| `src/data/` | Places, sample people and map shapes, behind one interface |
+| `public/data/` | One file of places per state, loaded when needed |
+| `src/features/flight*` | The flight across the map |
+| `src/ui/theme.ts` | Colors and type, light and dark |
+| `scripts/places/` | How the place data is made |
 | `src/app/` | Screens |
 | `supabase/` | Database schema, access rules and their test |
+
+## The place data
+
+Places come from [Overture Maps](https://overturemaps.org), an open map dataset. Google's terms don't allow
+storing its place database, so each place links to Google Maps for hours, photos, reviews and directions instead.
+
+Opening hours, prices and visit lengths are typical values for that kind of place, set in `src/config/kinds.ts`.
+Neighborhood borders are approximate: each point belongs to the nearest neighborhood center.
+
+To rebuild with a newer release (Python with `pandas`, `pyarrow`, `scipy`, `shapely`), run these from an empty folder.
+Set the release name in `overture.py` first.
+
+```sh
+python ../locals-demo/scripts/places/pull_areas.py
+python ../locals-demo/scripts/places/pull.py
+python ../locals-demo/scripts/places/pull_fame.py
+python ../locals-demo/scripts/places/build.py ../locals-demo/public/data
+```
+
+Credits: © OpenStreetMap contributors and the Overture Maps Foundation (places CDLA-Permissive 2.0, city and
+neighborhood areas ODbL). State shapes: US Census Bureau. World map: Natural Earth.
 
 ## Not built yet
 
 - **Accounts and sync.** The app saves on the device. The Supabase schema is written and tested, but not connected.
-- **Real maps.** `src/ui/city-map.tsx` draws a sketch map with real coordinates and no streets. Apple Maps and MapLibre go behind the same component.
-- **Real places.** None are included, because opening hours and details need checking first.
+- **Streets on the map.** `src/ui/city-map.tsx` draws real borders and coordinates without streets. Apple Maps or Google Maps can go behind the same component.
+- **Live Google details in the app** (photos, today's hours). This needs your own Google Places API key, kept on a server.
 - **Share links.** Sharing sends the plan as text. Links need the accounts work.
 - **Location, offline check, landing-page scroll animation, photo-expand transition, App Store checklist, privacy and terms text.**

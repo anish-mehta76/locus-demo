@@ -1,33 +1,46 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { View } from 'react-native';
-import { city, hood, hoodsOf, placeSource } from '@/data';
-import { PlaceRow } from '@/features/shared';
+import { useMemo, useState } from 'react';
+import { ScrollView, View } from 'react-native';
+import { cityData, CITIES, loadedCities, stateName } from '@/data';
+import { STATE_NAMES } from '@/data/state-names';
+import { cityLine, CityResults, CityRow, homeCity, PlaceRow, SearchBox } from '@/features/shared';
 import { viewScore } from '@/logic/ratings';
-import { useStore, useWorld, cityHoodIds } from '@/store';
-import { Art } from '@/ui/art';
-import { Input, Muted, Page, Press, Section, T } from '@/ui/kit';
-import { useLayout, useTheme } from '@/ui/theme';
+import { useStore, useWorld } from '@/store';
+import { Chip, Page, Press, Section, T, Muted, Button } from '@/ui/kit';
+import { useLayout } from '@/ui/theme';
+import { USMap } from '@/ui/us-map';
 
-const COVER = { queens: ['parks', 'q'], chicago: ['landmarks', 'chi-1'], shanghai: ['food', 'sh'] } as const;
+const open = (id: string) => router.push({ pathname: '/city/[id]', params: { id } });
 export default function Explore() {
-  const t = useTheme(), { tablet } = useLayout(), [q, setQ] = useState(''), world = useWorld(), v = useStore((s) => s.view);
+  const { wide } = useLayout(), [q, setQ] = useState(''), world = useWorld(), v = useStore((s) => s.view), home = homeCity(useStore((s) => s.homeHood)), checkins = useStore((s) => s.checkins);
+  const [state, setState] = useState(home.state), [all, setAll] = useState(false);
   const k = q.trim().toLowerCase();
-  const cities = placeSource.cities.filter((c) => !k || c.name.toLowerCase().includes(k));
-  const hoods = k ? placeSource.hoods.filter((h) => h.name.toLowerCase().includes(k)) : [];
-  const places = k ? placeSource.cities.flatMap((c) => placeSource.inHoods(cityHoodIds(c.id))).filter((p) => `${p.name} ${p.kind}`.toLowerCase().includes(k)).slice(0, 12) : [];
+  // Cities can be found by name anywhere; neighborhoods and places only in cities already opened.
+  const hoods = useMemo(() => (k.length > 1 ? loadedCities().flatMap((c) => c.hoods).filter((h) => h.name.toLowerCase().includes(k)).slice(0, 6) : []), [k]);
+  const places = useMemo(() => (k.length > 1 ? loadedCities().flatMap((c) => c.places).filter((p) => `${p.name} ${p.kind}`.toLowerCase().includes(k)).slice(0, 10) : []), [k]);
+  const been = useMemo(() => [...new Set(checkins.map((c) => CITIES.find((x) => x.id === c.split('~')[0])?.state ?? ''))], [checkins]);
+  const inState = CITIES.filter((c) => c.state === state), pick = (code: string) => { setState(code); setAll(false); };
+  const list = <Section title={stateName(state)} action={<Muted>{inState.length} {inState.length === 1 ? 'city' : 'cities'}</Muted>}>
+    <View>{(all ? inState : inState.slice(0, 8)).map((c) => <CityRow key={c.id} c={c} onPress={() => open(c.id)} />)}</View>
+    {!all && inState.length > 8 && <Button kind="quiet" title={`Show all ${inState.length}`} onPress={() => setAll(true)} />}
+  </Section>;
   return (
-    <Page max={920}>
+    <Page max={wide ? 1120 : 760}>
       <T v="title">Where to?</T>
-      <Input label="Search a city or place" placeholder="City, neighborhood or place" value={q} onChangeText={setQ} autoCorrect={false} />
-      {!!cities.length && <View style={{ flexDirection: tablet ? 'row' : 'column', gap: 16 }}>{cities.map((c) => (
-        <Press key={c.id} label={`Open ${c.name}`} onPress={() => router.push({ pathname: '/city/[id]', params: { id: c.id } })} style={{ flex: tablet ? 1 : undefined, borderRadius: t.radius, overflow: 'hidden' }}>
-          <View style={{ height: tablet ? 200 : 150 }}><Art category={COVER[c.id as 'queens'][0]} kind={c.id === 'shanghai' ? 'dumplings' : undefined} seed={COVER[c.id as 'queens'][1]} height="100%" /></View>
-          <View style={{ paddingVertical: 10 }}><T v="heading">{c.name}</T><Muted>{hoodsOf(c.id).map((h) => h.name).join(', ')}</Muted></View>
-        </Press>))}</View>}
-      {!!hoods.length && <Section title="Neighborhoods">{hoods.map((h) => <Press key={h.id} label={h.name} onPress={() => router.push({ pathname: '/hood/[id]', params: { id: h.id } })}><T v="item">{h.name}</T><Muted>{city(h.cityId).name}. {hood(h.id).line}</Muted></Press>)}</Section>}
-      {!!places.length && <Section title="Places"><View>{places.map((p) => <PlaceRow key={p.id} place={p} score={viewScore(world, p, v)} />)}</View></Section>}
-      {!!k && !cities.length && !hoods.length && !places.length && <T>No “{q}” yet. This demo covers Queens, Chicago and Shanghai.</T>}
+      <SearchBox label="Search a city or place" placeholder="City, neighborhood or place" value={q} onChange={setQ} />
+      {k ? <>
+        <CityResults q={q} onPick={(c) => open(c.id)} />
+        {!!hoods.length && <Section title="Neighborhoods">{hoods.map((h) => <Press key={h.id} label={h.name} onPress={() => router.push({ pathname: '/hood/[id]', params: { id: h.id } })}><T v="item">{h.name}</T><Muted>{h.borough ? `${h.borough}, ` : ''}{cityData(h.cityId)?.city.name}</Muted></Press>)}</Section>}
+        {!!places.length && <Section title="Places"><View>{places.map((p) => <PlaceRow key={p.id} place={p} score={viewScore(world, p, v)} />)}</View></Section>}
+      </> : <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 44 : 22 }}>
+        <View style={{ flex: wide ? 1.5 : undefined, gap: 14 }}>
+          <USMap state={state} onState={pick} been={been} />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>{Object.entries(STATE_NAMES).map(([code, name]) => <Chip key={code} title={name} on={code === state} onPress={() => pick(code)} />)}</ScrollView>
+        </View>
+        <View style={{ flex: wide ? 1 : undefined, gap: 26 }}>{list}
+          <Section title="Further out"><CityRow c={CITIES[CITIES.length - 1]} note={`${cityLine(CITIES[CITIES.length - 1])} (made up)`} onPress={() => open('shanghai')} /></Section>
+        </View>
+      </View>}
     </Page>
   );
 }

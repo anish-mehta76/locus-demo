@@ -2,48 +2,44 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { DEMO_RATINGS, DEMO_USERS, hood, hoodsOf, placeSource } from '@/data';
+import { cityOfPlace, hood, loadCity, place, placesIn } from '@/data';
+import { FRIENDS, sampleRatings, sampleUser } from '@/data/people';
 import type { DayOptions, Plan } from '@/logic/itinerary';
+import { emptyRanking, ordered, scoreOf, type Ranking } from '@/logic/ranking';
 import type { ViewChoice, World } from '@/logic/ratings';
 import type { ScoreInput } from '@/logic/score';
 import { isExpert, statusFor } from '@/logic/status';
 import { tasteFrom } from '@/logic/taste';
 import type { Category, Mode, Place, Privacy, Rating, Swipe, Taste, TrustLevel, TrustMap, User } from '@/types';
 
-export type Direction = 'sign' | 'postcard';
 export type Trip = {
   id: string; title: string; cityId: string; hoodIds: string[]; mode: Mode; options: DayOptions; startName?: string; endName?: string;
   swipes: Record<string, Swipe>; view?: ViewChoice; must: string[]; later: string[]; plan: Plan; guide?: 'public' | 'private';
 };
 type Data = {
   onboarded: boolean; name: string; homeHood: string; favorites: string[]; least: string[]; swipes: Record<string, Swipe>;
-  overrides: Partial<Taste>; checkins: string[]; ratings: Record<string, { score: number; tip?: string }>;
+  overrides: Partial<Taste>; checkins: string[]; ranking: Ranking; tips: Record<string, string>;
   friends: string[]; incoming: string[]; outgoing: string[]; blocked: string[]; reported: string[]; trust: TrustMap; privacy: Privacy;
-  trips: Trip[]; view: ViewChoice; direction: Direction; flown: string[];
+  trips: Trip[]; view: ViewChoice; flown: string[];
 };
 type Actions = {
   set(p: Partial<Data>): void;
   swipe(id: string, s?: Swipe): void;
   checkIn(id: string): void;
-  rate(id: string, score: number, tip?: string): void;
+  setTip(id: string, tip: string): void;
   setTrust(friend: string, c: Category, level?: TrustLevel): void;
   saveTrip(t: Trip): void;
   removeTrip(id: string): void;
-  loadDemoAccount(): void;
+  loadDemoAccount(): Promise<void>;
   deleteAccount(): void;
 };
+export const FIRST_HOME = 'new-york-ny:forest-hills';
 const blank: Data = {
-  onboarded: false, name: '', homeHood: 'forest-hills', favorites: [], least: [], swipes: {}, overrides: {}, checkins: [], ratings: {},
-  friends: [], incoming: [], outgoing: [], blocked: [], reported: [], trust: {}, privacy: 'friends', trips: [], view: { view: 'locals' }, direction: 'sign', flown: [],
+  onboarded: false, name: '', homeHood: FIRST_HOME, favorites: [], least: [], swipes: {}, overrides: {}, checkins: [], ranking: emptyRanking(), tips: {},
+  friends: [], incoming: [], outgoing: [], blocked: [], reported: [], trust: {}, privacy: 'friends', trips: [], view: { view: 'locals' }, flown: [],
 };
-const DEMO_FRIENDS = { friends: ['u-bob', 'u-mei', 'u-priya', 'u-dante', 'u-ruth'], incoming: ['u-theo'] };
-const fh = (s: string) => `forest-hills--${s}`;
-const demoVisits: [string, number][] = [
-  [fh('station-square-slices'), 9.1], [fh('tamar-s-khachapuri'), 9.4], [fh('austin-street-noodle-bar'), 8.2], [fh('burns-street-bakery'), 8.8],
-  [fh('ridge-trail'), 8.6], [fh('continental-records'), 8.9], [fh('old-tennis-museum'), 3.9], [fh('the-midway-screen'), 7.4],
-  ['corona--lupita-s-taco-window', 9.5], ['corona--meadow-fields', 8.1],
-  ['pilsen--carnitas-el-portal', 9.2], ['pilsen--museo-del-barrio-sur', 6.1], ['pilsen--dvorak-green', 7.7],
-];
+const has = (id: string) => FRIENDS.some((f) => f.id === id);
+const DEMO_FRIENDS = { friends: ['u-bob', 'u-mei', 'u-priya', 'u-dante', 'u-ruth'].filter(has), incoming: ['u-theo'].filter(has) };
 /** Local storage can be missing (private tabs, embedded previews). The app still runs, it just forgets. */
 const memory = new Map<string, string>();
 const storage = {
@@ -57,59 +53,70 @@ export const useStore = create<Data & Actions>()(persist((set) => ({
   set: (p) => set(p),
   swipe: (id, s) => set((d) => { const swipes = { ...d.swipes }; if (s) swipes[id] = s; else delete swipes[id]; return { swipes }; }),
   checkIn: (id) => set((d) => (d.checkins.includes(id) ? d : { checkins: [...d.checkins, id] })),
-  rate: (id, score, tip) => set((d) => ({ ratings: { ...d.ratings, [id]: { score, tip: tip || undefined } } })),
+  setTip: (id, tip) => set((d) => { const tips = { ...d.tips }; if (tip) tips[id] = tip; else delete tips[id]; return { tips }; }),
   setTrust: (f, c, level) => set((d) => { const mine = { ...d.trust[f] }; if (level) mine[c] = level; else delete mine[c]; return { trust: { ...d.trust, [f]: mine } }; }),
   saveTrip: (t) => set((d) => ({ trips: [t, ...d.trips.filter((x) => x.id !== t.id)] })),
   removeTrip: (id) => set((d) => ({ trips: d.trips.filter((t) => t.id !== id) })),
-  loadDemoAccount: () => set((d) => ({
-    ...blank, direction: d.direction, ...DEMO_FRIENDS, onboarded: true, name: 'Sam',
-    favorites: [fh('tamar-s-khachapuri'), fh('station-square-slices'), fh('ridge-trail')],
-    least: [fh('old-tennis-museum'), fh('gardens-walk')],
-    swipes: { [fh('continental-records')]: 'like', [fh('burns-street-bakery')]: 'like', [fh('the-midway-screen')]: 'like', [fh('little-vermouth')]: 'dislike', 'corona--lupita-s-taco-window': 'like', 'corona--panel-room-museum': 'dislike' },
-    checkins: demoVisits.map(([id]) => id), ratings: Object.fromEntries(demoVisits.map(([id, score]) => [id, { score }])),
-    trust: { 'u-bob': { food: 'medium' } },
-  })),
-  deleteAccount: () => set((d) => ({ ...blank, direction: d.direction })),
-}), { name: 'localist-v1', storage: createJSONStorage(() => storage) }));
-
+  loadDemoAccount: async () => {
+    await Promise.all([loadCity('new-york-ny'), loadCity('chicago-il')]);
+    // Sam has mostly been to places friends have been too, so there's something to compare.
+    const known = (h: string, n: number) => placesIn([h]).map((p) => ({ id: p.id, n: sampleRatings(p).filter((r) => DEMO_FRIENDS.friends.includes(r.userId)).length })).sort((a, b) => b.n - a.n).slice(0, n).map((x) => x.id);
+    const local = known(FIRST_HOME, 6), rest = [...known('new-york-ny:astoria', 3), ...known('chicago-il:pilsen', 3)];
+    const been = [...local, ...rest], parks = placesIn([FIRST_HOME]).filter((p) => p.category === 'parks' && !been.includes(p.id)).map((p) => p.id).slice(0, 2);
+    set({
+      ...blank, ...DEMO_FRIENDS, onboarded: true, name: 'Sam', checkins: [...been, ...parks],
+      favorites: local.slice(0, 3), ranking: { great: been, fine: parks, no: [] },
+      swipes: Object.fromEntries(placesIn([FIRST_HOME]).filter((p) => p.category === 'food' && !been.includes(p.id)).slice(0, 4).map((p) => [p.id, 'like' as const])),
+      overrides: { museums: 30 }, trust: { 'u-bob': { food: 'medium' } },
+    });
+  },
+  deleteAccount: () => set(blank),
+}), { name: 'localist-v2', storage: createJSONStorage(() => storage) }));
 export { DEMO_FRIENDS };
-const demoByPlace = new Map<string, Rating[]>();
-DEMO_RATINGS.forEach((r) => demoByPlace.set(r.placeId, [...(demoByPlace.get(r.placeId) ?? []), r]));
+
+/** Every city the saved data mentions. They load before the app opens, so screens can read places directly. */
+export const citiesInUse = (d: Data) => [...new Set([d.homeHood.split(':')[0], ...[...d.checkins, ...ordered(d.ranking), ...d.favorites, ...d.least, ...Object.keys(d.swipes)].map(cityOfPlace), ...d.trips.map((t) => t.cityId)])];
 
 export function visitedIn(checkins: string[], hoodId: string) {
-  const all = placeSource.inHoods([hoodId]);
-  return statusFor(all.filter((p) => checkins.includes(p.id)).length, all.length);
+  const all = new Set(placesIn([hoodId]).map((p) => p.id));
+  return statusFor(checkins.filter((c) => all.has(c)).length, all.size || hood(hoodId).count);
 }
 export const useStatus = (hoodId: string) => { const c = useStore((s) => s.checkins); return useMemo(() => visitedIn(c, hoodId), [c, hoodId]); };
-
+/** Neighborhoods with at least one check-in, most complete first. */
+export function useBeenHoods() {
+  const c = useStore((s) => s.checkins);
+  return useMemo(() => [...new Set(c.flatMap((id) => place(id)?.hoodId ?? []))].map((id) => ({ id, s: visitedIn(c, id) })).sort((a, b) => b.s.share - a.s.share), [c]);
+}
 export function useTaste(): Taste {
-  const favorites = useStore((s) => s.favorites), least = useStore((s) => s.least), swipes = useStore((s) => s.swipes), overrides = useStore((s) => s.overrides);
+  const favorites = useStore((s) => s.favorites), least = useStore((s) => s.least), swipes = useStore((s) => s.swipes), overrides = useStore((s) => s.overrides), ranking = useStore((s) => s.ranking);
   return useMemo(() => {
-    const get = (ids: string[]) => ids.map((i) => placeSource.place(i)).filter((p): p is Place => !!p);
-    return tasteFrom({ favorites: get(favorites), least: get(least), swipes: Object.entries(swipes).flatMap(([id, swipe]) => { const place = placeSource.place(id); return place ? [{ place, swipe }] : []; }) }, overrides);
-  }, [favorites, least, swipes, overrides]);
+    const get = (ids: string[]) => ids.map(place).filter((p): p is Place => !!p);
+    // Where you put a place after going beats what you guessed from a card.
+    const felt: Record<string, Swipe> = { ...swipes, ...Object.fromEntries([...ranking.great.map((i) => [i, 'like']), ...ranking.fine.map((i) => [i, 'unseen']), ...ranking.no.map((i) => [i, 'dislike'])]) };
+    return tasteFrom({ favorites: get(favorites), least: get(least), swipes: Object.entries(felt).flatMap(([id, swipe]) => { const p = place(id); return p ? [{ place: p, swipe }] : []; }) }, overrides);
+  }, [favorites, least, swipes, overrides, ranking]);
 }
 export function useWorld(): World {
-  const name = useStore((s) => s.name), homeHood = useStore((s) => s.homeHood), ratings = useStore((s) => s.ratings), checkins = useStore((s) => s.checkins);
+  const name = useStore((s) => s.name), homeHood = useStore((s) => s.homeHood), ranking = useStore((s) => s.ranking), tips = useStore((s) => s.tips), checkins = useStore((s) => s.checkins);
   const friends = useStore((s) => s.friends), blocked = useStore((s) => s.blocked), privacy = useStore((s) => s.privacy);
   return useMemo(() => {
     const me: User = { id: 'me', name: name || 'You', username: 'you', homeHood, cityId: hood(homeHood).cityId, privacy, taste: {} as Taste, demo: false };
-    const byPlace = new Map(demoByPlace);
-    Object.entries(ratings).forEach(([placeId, r]) => byPlace.set(placeId, [...(byPlace.get(placeId) ?? []), { userId: 'me', placeId, ...r }]));
-    const expert = new Set(placeSource.hoods.filter((h) => { const s = visitedIn(checkins, h.id); return isExpert(s.visited, s.total); }).map((h) => h.id));
+    const mine = new Map(ordered(ranking).map((placeId): [string, Rating] => [placeId, { userId: 'me', placeId, score: scoreOf(ranking, placeId)!, tip: tips[placeId] }]));
+    const expert = new Set([...new Set(checkins.flatMap((c) => place(c)?.hoodId ?? []))].filter((h) => { const s = visitedIn(checkins, h); return isExpert(s.visited, s.total); }));
     return {
-      viewerId: 'me', users: new Map([me, ...DEMO_USERS].map((u) => [u.id, u])), byPlace, friendIds: new Set(friends.filter((f) => !blocked.includes(f))), blockedIds: new Set(blocked),
+      viewerId: 'me', user: (id) => (id === 'me' ? me : sampleUser(id)), mine: [...mine.keys()],
+      ratings: (id) => { const p = place(id), rows = p ? sampleRatings(p) : [], r = mine.get(id); return r ? [...rows, r] : rows; },
+      friendIds: new Set(friends.filter((f) => has(f) && !blocked.includes(f))), blockedIds: new Set(blocked),
       isLocal: (u, h) => u.homeHood === h || (u.id === 'me' && expert.has(h)),
     };
-  }, [name, homeHood, ratings, checkins, friends, blocked, privacy]);
+  }, [name, homeHood, ranking, tips, checkins, friends, blocked, privacy]);
 }
 export function useScoreInput(mode: Mode, swipes: Record<string, Swipe>, view?: ViewChoice): ScoreInput {
   const world = useWorld(), taste = useTaste(), trust = useStore((s) => s.trust);
   return useMemo(() => ({ world, taste, trust, swipes, mode, view }), [world, taste, trust, swipes, mode, view]);
 }
-/** What the rating views fall back to on screen: "Bob", "your friends", and so on. */
+/** What the rating views fall back to on screen: "Bob", "Friends", and so on. */
 export function useViewLabel() {
   const v = useStore((s) => s.view), world = useWorld();
-  return v.view === 'everyone' ? 'Everyone' : v.view === 'locals' ? 'Locals' : v.view === 'friends' ? 'Friends' : world.users.get(v.personId ?? '')?.name ?? 'One person';
+  return v.view === 'everyone' ? 'Everyone' : v.view === 'locals' ? 'Locals' : v.view === 'friends' ? 'Friends' : world.user(v.personId ?? '')?.name ?? 'One person';
 }
-export const cityHoodIds = (cityId: string) => hoodsOf(cityId).map((h) => h.id);

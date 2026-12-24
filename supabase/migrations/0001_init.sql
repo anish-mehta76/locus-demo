@@ -1,14 +1,15 @@
 -- Localist schema. Privacy is enforced here, not just in the app.
 create type privacy as enum ('everyone', 'friends', 'me');
 create type trust_level as enum ('low', 'medium', 'high');
+create type bucket as enum ('great', 'fine', 'no');
 create type swipe as enum ('like', 'dislike', 'unseen');
 
-create table cities (id text primary key, name text not null, region text not null, lat float8 not null, lng float8 not null);
-create table neighborhoods (id text primary key, city_id text not null references cities, name text not null, line text, lat float8 not null, lng float8 not null, radius_km float8 not null);
+create table cities (id text primary key, name text not null, state text not null, population int, lat float8 not null, lng float8 not null);
+create table neighborhoods (id text primary key, city_id text not null references cities, name text not null, borough text, lat float8 not null, lng float8 not null);
 create table places (
   id text primary key, neighborhood_id text not null references neighborhoods, name text not null, category text not null, kind text not null,
   price int not null check (price between 0 and 4), opens int not null, closes int not null, closed_days int[] not null default '{}',
-  minutes int not null, blurb text, lat float8 not null, lng float8 not null, is_demo boolean not null default false);
+  minutes int not null, blurb text, address text, lat float8 not null, lng float8 not null, is_demo boolean not null default false);
 create table users (
   id uuid primary key references auth.users on delete cascade, username text unique not null, name text not null,
   home_neighborhood_id text references neighborhoods, privacy privacy not null default 'friends', is_demo boolean not null default false);
@@ -16,8 +17,10 @@ create table taste_profiles (user_id uuid primary key references users on delete
 create table swipes (user_id uuid references users on delete cascade, place_id text references places on delete cascade, value swipe not null, primary key (user_id, place_id));
 create table checkins (user_id uuid references users on delete cascade, place_id text references places on delete cascade, created_at timestamptz not null default now(), primary key (user_id, place_id));
 create table ratings (
-  user_id uuid, place_id text, score numeric(3,1) not null check (score between 0 and 10), tip text check (length(tip) <= 140), created_at timestamptz not null default now(),
-  primary key (user_id, place_id), foreign key (user_id, place_id) references checkins on delete cascade); -- you can only rate where you've been
+  user_id uuid, place_id text, bucket bucket not null, position int not null check (position > 0),
+  score numeric(3,1) not null, tip text check (length(tip) <= 140), created_at timestamptz not null default now(),
+  primary key (user_id, place_id), foreign key (user_id, place_id) references checkins on delete cascade, -- you can only rank where you've been
+  check (case bucket when 'great' then score between 7 and 10 when 'fine' then score between 4 and 6.9 else score between 1 and 3.9 end));
 create table friendships (
   requester uuid references users on delete cascade, addressee uuid references users on delete cascade, accepted boolean not null default false,
   primary key (requester, addressee), check (requester <> addressee));
@@ -54,9 +57,18 @@ create function find_user(q text) returns table (id uuid, username text) languag
 $$ select id, username from users where username = lower(q) and not coalesce(is_blocked(auth.uid(), id), false) and auth.uid() is not null $$;
 create function accept_friend(who uuid) returns void language sql security definer set search_path = public as
 $$ update friendships set accepted = true where requester = who and addressee = auth.uid() $$;
+-- People rank by comparing, so the app sends one pile in order and the scores follow from position. Same math as src/logic/ranking.ts.
+create function save_pile(pile bucket, ids text[]) returns void language plpgsql security invoker set search_path = public as $$
+declare low numeric := case pile when 'great' then 7 when 'fine' then 4 else 1 end; high numeric := case pile when 'great' then 10 when 'fine' then 6.9 else 3.9 end; n int := coalesce(array_length(ids, 1), 0);
+begin
+  delete from ratings where user_id = auth.uid() and bucket = pile and not (place_id = any (ids));
+  insert into ratings (user_id, place_id, bucket, position, score)
+    select auth.uid(), x.id, pile, x.i, round(high - (high - low) * (x.i - 0.5) / n, 1) from unnest(ids) with ordinality as x(id, i)
+  on conflict (user_id, place_id) do update set bucket = excluded.bucket, position = excluded.position, score = excluded.score;
+end $$;
 create function delete_my_account() returns void language sql security definer set search_path = public as $$ delete from auth.users where id = auth.uid() $$;
-revoke execute on function is_local(uuid, text), are_friends(uuid, uuid), is_blocked(uuid, uuid), delete_my_account(), accept_friend(uuid) from public, anon, authenticated;
-grant execute on function delete_my_account(), accept_friend(uuid) to authenticated;
+revoke execute on function is_local(uuid, text), are_friends(uuid, uuid), is_blocked(uuid, uuid), delete_my_account(), accept_friend(uuid), save_pile(bucket, text[]) from public, anon, authenticated;
+grant execute on function delete_my_account(), accept_friend(uuid), save_pile(bucket, text[]) to authenticated;
 
 do $$ declare t text; begin
   foreach t in array array['cities','neighborhoods','places','users','taste_profiles','swipes','checkins','ratings','friendships','trust_settings','blocks','reports','itineraries','itinerary_stops'] loop

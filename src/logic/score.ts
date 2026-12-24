@@ -18,10 +18,10 @@ function community(i: ScoreInput, p: Place): number | null {
   return l * RATINGS.localsShare + e * (1 - RATINGS.localsShare);
 }
 export function trustedRatings(i: Pick<ScoreInput, 'world' | 'trust'>, p: Place) {
-  return (i.world.byPlace.get(p.id) ?? []).flatMap((r) => {
+  return i.world.ratings(p.id).flatMap((r) => {
     const level = i.trust[r.userId]?.[p.category];
     if (!level || !i.world.friendIds.has(r.userId) || !canSee(i.world, r.userId)) return [];
-    return [{ ...r, name: i.world.users.get(r.userId)!.name, weight: TRUST[level] }];
+    return [{ ...r, name: i.world.user(r.userId)!.name, weight: TRUST[level] }];
   });
 }
 /** 0-100. Travel is subtracted later by the planner, once the route is known. */
@@ -48,5 +48,5 @@ export function reasonFor(i: ScoreInput, p: Place) {
   if (i.swipes[p.id] === 'like') return 'You swiped right on this one';
   if (i.mode !== 'local' && i.taste[p.category] >= (i.mode === 'taste' ? 60 : 78)) return `Matches your taste for ${CATEGORY_LABEL[p.category].toLowerCase()}`;
   const l = viewScore(i.world, p, { view: 'locals' });
-  return l.score !== null ? `${l.score.toFixed(1)} from ${l.count} locals` : p.blurb;
+  return l.score !== null ? `${l.score.toFixed(1)} from ${l.count} sample locals` : p.blurb;
 }

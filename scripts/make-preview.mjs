@@ -20,17 +20,19 @@ for (const [find, put] of [[/window\.location\.href/g, 'window.__appUrl()'], [/(
   code = code.replace(find, put);
 }
 writeFileSync(`${out}/files/app.js`, code);
+mkdirSync(`${out}/data`, { recursive: true });
+for (const f of readdirSync('dist/data')) if (f !== 'index.json') cpSync(`dist/data/${f}`, `${out}/data/${f}`);
 writeFileSync(`${out}/index.html`, `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Localist demo</title>
-<meta name="claude:search" content="Working demo of a phone-first city guide app that plans one day in a new place from your taste at home and what locals rate highest. Swipe places, fly to Chicago or Shanghai on an animated globe, get a timed itinerary on a map, rate places and level up neighborhoods. Bold flat illustrations. A travel day planner and trip itinerary prototype with made-up places.">
+<meta name="claude:search" content="Working demo of a phone-first city guide app that plans one day in a new place from your taste at home and what locals rate highest. Browse 789 US cities and thousands of neighborhoods with real places, rank where you have been by comparing two at a time, fly between cities over state borders, get a timed itinerary on a map. People and scores are samples.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-html,body{height:100%}body{margin:0;overflow:hidden;background:#fff;color:#17181a}#root{display:flex;height:100%;flex:1}
+html,body{height:100%}body{margin:0;overflow:hidden;background:#fff;color:#0f1720}#root{display:flex;height:100%;flex:1}
 #boot{position:fixed;inset:0;display:grid;place-content:center;text-align:center;font:600 18px/1.4 system-ui,sans-serif}
-@media(prefers-color-scheme:dark){body{background:#141516;color:#f4f2ec}}:root[data-theme=light] body{background:#fff;color:#17181a}:root[data-theme=dark] body{background:#141516;color:#f4f2ec}
+@media(prefers-color-scheme:dark){body{background:#0e1318;color:#f2f6f6}}:root[data-theme=light] body{background:#fff;color:#0f1720}:root[data-theme=dark] body{background:#0e1318;color:#f2f6f6}
 </style>
 </head>
 <body>
@@ -38,6 +40,7 @@ html,body{height:100%}body{margin:0;overflow:hidden;background:#fff;color:#17181
 <div id="root"></div>
 <script>
 {
+  window.__dataBase = 'data/';
   let url = 'http://localhost/';
   const saved = (s) => (s && s.__url) || 'http://localhost/';
   window.__appUrl = () => url;

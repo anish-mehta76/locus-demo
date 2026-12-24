@@ -1,4 +1,4 @@
-import { BUDGETS, MEALS, PRICE_USD, ROUTE } from '@/config/rules';
+import { BUDGETS, MEALS, PRICE_USD, ROUTE, SEARCH } from '@/config/rules';
 import type { Hood, LatLng, Place, TravelMode } from '@/types';
 import { estimateTravel, km, type TravelTime } from './geo';
 
@@ -67,14 +67,32 @@ function value(s: State, score: Map<string, number>, o: DayOptions, must: string
   for (const m of mealsNeeded(o)) if (s.t > MEALS[m].to && !s.stops.some((x) => x.meal === m)) v -= ROUTE.missedMealPenalty;
   return v - s.travel * ROUTE.travelPenaltyPerMin - s.wait * ROUTE.waitPenaltyPerMin - Math.max(0, s.areas.length - 1) * ROUTE.extraAreaPenalty;
 }
-function areaSequences(hoods: Hood[]): Hood[][] {
+/**
+ * A big city has hundreds of neighborhoods, so only the strongest are tried as the start of a day,
+ * each with its closest neighbors as places to move on to.
+ */
+function areaSequences(hoods: Hood[], strength: Map<string, number>, must: Set<string>): Hood[][] {
   const out: Hood[][] = [];
-  const grow = (seq: Hood[]) => {
-    out.push(seq);
-    if (seq.length < ROUTE.maxAreas) for (const h of hoods) if (!seq.includes(h) && km(seq[seq.length - 1], h) <= ROUTE.neighborKm) grow([...seq, h]);
+  const near = new Map<string, Hood[]>();
+  const next = (h: Hood) => {
+    if (!near.has(h.id)) near.set(h.id, hoods.filter((o) => o !== h && km(h, o) <= ROUTE.neighborKm).sort((a, b) => km(h, a) - km(h, b)).slice(0, SEARCH.neighbors));
+    return near.get(h.id)!;
   };
-  hoods.forEach((h) => grow([h]));
+  const grow = (seq: Hood[]) => {
+    // Only full-length runs need a search: days that stop early in one are considered along the way.
+    const on = seq.length < ROUTE.maxAreas ? next(seq[seq.length - 1]).filter((h) => !seq.includes(h)) : [];
+    if (on.length) on.forEach((h) => grow([...seq, h])); else out.push(seq);
+  };
+  const ranked = [...hoods].sort((a, b) => (strength.get(b.id) ?? 0) - (strength.get(a.id) ?? 0));
+  ranked.filter((h, i) => i < SEARCH.anchors || must.has(h.id) || (must.size && km(h, hoods.find((x) => must.has(x.id))!) < 2)).forEach((h) => grow([h]));
   return out;
+}
+/** Areas that can be reached from where the day starts and ends without eating the whole travel allowance. */
+function within(hoods: Hood[], o: DayOptions, tt: TravelTime) {
+  if (!o.startPoint && !o.endPoint) return hoods;
+  const cost = (h: Hood) => (o.startPoint ? tt(o.startPoint, h, o.travel) : 0) + (o.endPoint ? tt(h, o.endPoint, o.travel) : 0);
+  const near = hoods.filter((h) => cost(h) <= travelCap(o) * 0.6);
+  return near.length ? near : [...hoods].sort((a, b) => cost(a) - cost(b)).slice(0, 4);
 }
 export const stopTarget = (o: DayOptions) => Math.max(2, Math.min(ROUTE.maxStops, Math.round((o.end - o.start) / ROUTE.minutesPerStop)));
 
@@ -84,10 +102,24 @@ export const stopTarget = (o: DayOptions) => Math.max(2, Math.min(ROUTE.maxStops
  */
 export function planDay({ places, hoods, scoreOf, options: o, mustInclude = [], travelTime: tt = estimateTravel }: PlanInput): Plan | null {
   const score = new Map(places.map((p) => [p.id, scoreOf(p)]));
-  const target = stopTarget(o);
+  const target = stopTarget(o), num = new Map(places.map((p, i) => [p, i]));
+  // The same legs come up thousands of times.
+  const legs = new Map<LatLng, Map<LatLng, number>>(), slow = tt;
+  tt = (a, b, m) => { let row = legs.get(a); if (!row) legs.set(a, (row = new Map())); let v = row.get(b); if (v === undefined) row.set(b, (v = slow(a, b, m))); return v; };
   const mustHoods = new Set(places.filter((p) => mustInclude.includes(p.id)).map((p) => p.hoodId));
+  // The best few of each kind per neighborhood are enough to choose from.
+  const pool = new Map<string, Place[]>(), strength = new Map<string, number>();
+  for (const h of hoods) {
+    const kept: Record<string, number> = {};
+    const mine = places.filter((p) => p.hoodId === h.id).sort((a, b) => score.get(b.id)! - score.get(a.id)!).filter((p) => {
+      const k = isMeal(p) ? 'meal' : isSnack(p) ? 'snack' : p.category;
+      return mustInclude.includes(p.id) || (kept[k] = (kept[k] ?? 0) + 1) <= (k === 'meal' ? SEARCH.mealsPerArea : SEARCH.othersPerArea);
+    });
+    pool.set(h.id, mine);
+    strength.set(h.id, mine.map((p) => score.get(p.id)!).sort((a, b) => b - a).slice(0, target).reduce((a, b) => a + b, 0));
+  }
   let best: { s: State; v: number } | null = null;
-  for (const seq of areaSequences(hoods)) {
+  for (const seq of areaSequences(within(hoods, o, tt), strength, mustHoods)) {
     if ([...mustHoods].some((h) => !seq.some((x) => x.id === h))) continue;
     const order = seq.map((h) => h.id);
     let beam: { s: State; v: number }[] = [{ s: begin(o), v: 0 }];
@@ -97,14 +129,14 @@ export function planDay({ places, hoods, scoreOf, options: o, mustInclude = [], 
         const owed = mealsNeeded(o).filter((m) => !s.stops.some((x) => x.meal === m)).length;
         const mealsOnly = target - s.places.length <= owed; // keep room for meals still to come
         const i = s.areas.length ? order.indexOf(s.areas[s.areas.length - 1]) : -1;
-        for (const p of places) {
-          const j = order.indexOf(p.hoodId);
-          if (j < 0 || (j !== i && j !== i + 1) || (mealsOnly && !isMeal(p))) continue;
+        const open = [...(i >= 0 ? pool.get(order[i])! : []), ...(order[i + 1] ? pool.get(order[i + 1])! : [])];
+        for (const p of open) {
+          if (mealsOnly && !isMeal(p)) continue;
           if (isSnack(p) ? s.places.some(isSnack) : !isMeal(p) && s.places.filter((x) => x.category === p.category).length >= ROUTE.maxPerCategory) continue;
           const n = visit(s, p, o, tt);
           if (!n) continue;
           const v = value(n, score, o, mustInclude);
-          const key = n.places.map((x) => x.id).sort().join() + p.id;
+          const key = n.places.map((x) => num.get(x)!).sort((a, b) => a - b).join() + '|' + num.get(p);
           if (!next.has(key) || next.get(key)!.v < v) next.set(key, { s: n, v });
         }
       }
@@ -174,10 +206,17 @@ export function alternatives(plan: Plan, index: number, input: PlanInput, limit 
 export function leftFar(plan: Plan, liked: Place[]) {
   return liked.filter((p) => !plan.areas.includes(p.hoodId));
 }
+/** The neighborhoods with the most to do for this person, best first. */
+export function strongAreas(places: Place[], hoods: Hood[], scoreOf: (p: Place) => number, n: number) {
+  const by = new Map<string, number[]>();
+  places.forEach((p) => by.set(p.hoodId, [...(by.get(p.hoodId) ?? []), scoreOf(p)]));
+  const worth = (h: Hood) => (by.get(h.id) ?? []).sort((a, b) => b - a).slice(0, 7).reduce((a, b) => a + b, 0);
+  return hoods.map((h) => ({ h, w: worth(h) })).sort((a, b) => b.w - a.w).slice(0, n).map((x) => x.h);
+}
 /** A varied deck: takes turns between neighborhoods, and between categories within each. */
 export function buildDeck(places: Place[], scoreOf: (p: Place) => number, size: number) {
   const lanes = new Map<string, Place[]>();
-  [...places].sort((a, b) => scoreOf(b) - scoreOf(a)).forEach((p) => lanes.set(p.hoodId, [...(lanes.get(p.hoodId) ?? []), p]));
+  places.map((p) => ({ p, s: scoreOf(p) })).sort((a, b) => b.s - a.s).forEach(({ p }) => lanes.set(p.hoodId, [...(lanes.get(p.hoodId) ?? []), p]));
   const used: Record<string, number> = {};
   const deck: Place[] = [];
   while (deck.length < size && [...lanes.values()].some((l) => l.length)) {

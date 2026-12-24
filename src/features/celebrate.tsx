@@ -29,8 +29,8 @@ function Inner({ win: { place, hood, before, after }, onClose }: { win: Win; onC
     <View style={{ flex: 1, backgroundColor: t.c.bg, alignItems: 'center', justifyContent: 'center', padding: 24, overflow: 'hidden' }}>
       {up && <Animated.View style={[{ position: 'absolute', width: 1600, height: 1600, borderRadius: 800, backgroundColor: t.c.accentSoft }, flood]} />}
       <Col gap={24} style={{ alignItems: 'center', width: '100%', maxWidth: 420 }}>
-        <Animated.View style={[{ borderWidth: 4, borderColor: t.c.accent, borderRadius: t.radius, padding: 5 }, stamp]}>
-          <View style={{ borderWidth: 1.5, borderColor: t.c.accent, borderRadius: Math.max(0, t.radius - 4), paddingHorizontal: 26, paddingVertical: 16, alignItems: 'center' }}><T v="title" center color={t.c.accent}>{place.name}</T><T bold center color={t.c.accent}>{hood.name}, {date}</T></View>
+        <Animated.View style={[{ borderWidth: 3, borderColor: t.c.levels[3], borderRadius: 40, padding: 6 }, stamp]}>
+          <View style={{ borderWidth: 1.5, borderColor: t.c.levels[3], borderRadius: 32, paddingHorizontal: 26, paddingVertical: 16, alignItems: 'center' }}><T v="title" center>{place.name}</T><T bold center color={t.c.muted}>{hood.name}, {date}</T></View>
         </Animated.View>
         {up && <Animated.View style={badge}><StatusBadge level={after.level} size={130} /></Animated.View>}
         <Animated.View entering={still ? undefined : FadeIn.delay(300)} style={{ alignSelf: 'stretch', gap: 10 }}>
@@ -38,7 +38,7 @@ function Inner({ win: { place, hood, before, after }, onClose }: { win: Win; onC
           {up && after.level === 3 && hood.id !== homeHood && <T center>You count as a Local here now. Your ratings will too.</T>}
           <Bar value={after.share} /><Muted center>{after.next ? `${after.need} more to reach ${after.next}` : 'Nothing above this. Enjoy it.'}</Muted>
         </Animated.View>
-        <Button title="Rate it" onPress={onClose} style={{ alignSelf: 'stretch' }} />
+        <Button title="Rank it" onPress={onClose} style={{ alignSelf: 'stretch' }} />
       </Col>
     </View>
   );
