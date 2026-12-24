@@ -3,6 +3,8 @@
 One good day in a new place, planned from your taste at home and what locals rate highest.
 One Expo codebase for iPhone and web.
 
+Website: https://anish-mehta76.github.io/locus-demo/ (updates on every push to `main`)
+
 The US places are real: every state, 789 cities, and all five boroughs of New York. The people and their scores are samples,
 and Shanghai's places are invented; the app says so. To drop the sample people, set `SAMPLE_PEOPLE` to `false` in `src/config/rules.ts`.
 
@@ -11,7 +13,7 @@ and Shanghai's places are invented; the app says so. To drop the sample people, 
 You need [Git](https://git-scm.com/downloads) and [Node.js 22 or newer](https://nodejs.org).
 
 ```sh
-git clone https://github.com/anish-mehta76/locals-demo.git locus-demo
+git clone https://github.com/anish-mehta76/locus-demo.git
 cd locus-demo
 npm install
 npm run web
