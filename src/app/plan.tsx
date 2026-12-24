@@ -70,7 +70,7 @@ export default function Plan() {
       <Col gap={4}><T v="title">Where’s the day?</T><Muted>Leaving from {home.name}</Muted></Col>
       <SearchBox label="Search any city" placeholder="Search any city" value={q} onChange={setQ} />
       {q.trim() ? <CityResults q={q} onPick={(x) => { setQ(''); fly(x.id); }} /> : <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 44 : 20 }}>
-        <View style={{ flex: wide ? 1.4 : undefined }}><USMap state={state} onState={setState} /></View>
+        <View style={{ flex: wide ? 1.4 : undefined }}><USMap state={state} onState={setState} onCity={fly} cityLabel={(name) => `Plan a day in ${name}`} /></View>
         <View style={{ flex: wide ? 1 : undefined }}>
           {CITIES.filter((x) => x.state === state).slice(0, 4).map((x) => <CityRow key={x.id} c={x} onPress={() => fly(x.id)} />)}
           <CityRow c={home} note="Stay close to home" onPress={() => fly(home.id)} />

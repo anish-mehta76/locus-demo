@@ -100,6 +100,7 @@ for c in 36059 36103 36119; do curl -L $census/TIGER2020PL/STATE/36_NEW_YORK/$c/
 curl -L 'https://data.cityofnewyork.us/resource/9nt8-h7nd.geojson?$limit=500' -o nta.json
 curl -L 'https://data.cityofnewyork.us/resource/wmsu-5muw.geojson?$limit=60000' -o nycb.json
 cd .. && python ../locus-demo/scripts/places/borders.py borders ../locus-demo/public/data
+python ../locus-demo/scripts/places/outlines.py borders ../locus-demo/public/data   # city edges and finer states, for the US map up close
 ```
 
 Hand corrections live in `metro_fixes.json`: places to add, skip, rename or move to another kind. Walks and rides live

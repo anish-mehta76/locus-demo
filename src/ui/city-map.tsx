@@ -1,15 +1,13 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Modal, Platform, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GestureDetector, GestureHandlerRootView, usePanGesture, usePinchGesture, useSimultaneousGestures } from 'react-native-gesture-handler';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { Platform, View } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, G, Path } from 'react-native-svg';
-import { scheduleOnRN } from 'react-native-worklets';
-import { cityData } from '@/data';
+import { useCity } from '@/data';
 import { around, bordersOf, type Borders, type Box } from '@/data/borders';
 import type { Hood, LatLng } from '@/types';
-import { Maximize2, Minus, Plus, X } from './icons';
-import { IconButton, Press, T } from './kit';
+import { Press, T } from './kit';
+import { Expandable, NO_INSET, OpenFull, Pill, useCamera, ZoomButtons, type Inset, type Look } from './map-camera';
 import { MOTION } from './motion';
 import { svgPress } from './svg-press';
 import { useTheme } from './theme';
@@ -26,8 +24,6 @@ type Props = {
   onPin?: (id: string) => void; onHood?: (id: string) => void; fill?: (h: Hood) => string; height: number;
   /** What to call the starting view and the pins when they are too close together to draw apart. */ names?: { back?: string; pile?: string };
 };
-/** The middle of the view on the flat sheet, and how many pixels one unit takes. */
-type Look = { x: number; y: number; s: number };
 const APath = Animated.createAnimatedComponent(Path);
 const HUANGPU: [number, number][] = [[121.515, 31.29], [121.508, 31.255], [121.496, 31.246], [121.4935, 31.236], [121.5, 31.222], [121.499, 31.2], [121.49, 31.17], [121.496, 31.17], [121.506, 31.2], [121.5065, 31.222], [121.499, 31.236], [121.501, 31.243], [121.513, 31.252], [121.521, 31.29]];
 /** Mostly surrounded by water, so the space around them is drawn as water. */
@@ -36,28 +32,18 @@ const NO_PINS: Pin[] = [];
 
 /** Drag it, pinch it, or open it full size with the button in the corner. */
 export function CityMap(props: Props) {
-  const t = useTheme(), inset = useSafeAreaInsets(), { height } = useWindowDimensions(), still = useReducedMotion();
-  const [open, setOpen] = useState(false), close = () => setOpen(false);
-  // Tapping something either picks it here or leads to another page, and then this has to get out of the way.
-  const stays = props.active !== undefined, leave = (f?: (id: string) => void) => f && ((id: string) => { if (!stays) close(); f(id); });
   const on = props.pins?.find((p) => p.id === props.active);
   return (
-    <>
-      <MapView {...props} onFull={() => setOpen(true)} />
-      <Modal visible={open} animationType={still ? 'none' : 'fade'} onRequestClose={close}>
-        {open && <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.c.bg }}>
-          <MapView {...props} full height={height} inset={inset} onPin={leave(props.onPin)} onHood={leave(props.onHood)} />
-          <View style={{ position: 'absolute', top: inset.top + 12, right: 12 }}><IconButton icon={X} label="Close the map" size={48} fill={t.c.card} onPress={close} /></View>
-          {on && <View style={{ position: 'absolute', top: inset.top + 12, left: 12, right: 72, alignItems: 'flex-start', pointerEvents: 'none' }}><View style={{ minHeight: 48, paddingHorizontal: 18, justifyContent: 'center', borderRadius: 24, backgroundColor: t.c.card }}><T v="small" bold>{on.name}</T></View></View>}
-        </GestureHandlerRootView>}
-      </Modal>
-    </>
+    <Expandable title={on?.name} full={(size, close) => {
+      // Tapping something either picks it here or leads to another page, and then this has to get out of the way.
+      const leave = (f?: (id: string) => void) => f && ((id: string) => { if (props.active === undefined) close(); f(id); });
+      return <MapView {...props} {...size} full onPin={leave(props.onPin)} onHood={leave(props.onHood)} />;
+    }}>{(open) => <MapView {...props} onFull={open} />}</Expandable>
   );
 }
-const NO_INSET = { top: 0, bottom: 0 };
-function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, active, onPin, onHood, fill, height, names, full = false, inset = NO_INSET, onFull }: Props & { full?: boolean; inset?: { top: number; bottom: number }; onFull?: () => void }) {
-  const t = useTheme(), still = useReducedMotion(), data = cityData(cityId), borders = data && bordersOf(data);
-  const [w, setW] = useState(0), [look, setLook] = useState<Look | null>(null), [moving, setMoving] = useState(false);
+function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, active, onPin, onHood, fill, height, names, full = false, inset = NO_INSET, onFull }: Props & { full?: boolean; inset?: Inset; onFull?: () => void }) {
+  const t = useTheme(), still = useReducedMotion(), { data } = useCity(cityId), borders = data && bordersOf(data);
+  const [w, setW] = useState(0);
   // Close-up views leave room for the buttons along the bottom, and for the name at the top when full size.
   const top = 20 + inset.top + (full ? 52 : 0), bottom = 76 + inset.bottom;
   const frame = useCallback((b: Box, pad: number, up = 20, down = 20): Look => {
@@ -71,73 +57,12 @@ function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, act
     const pts = fit?.map(borders.flat);
     return { whole: all, home: pts?.length ? frame(around(pts.map((p): Box => [p.x, p.y, p.x, p.y])), 220, top, bottom) : near.length ? frame(around(near.map((s) => s.box)), 60, top, bottom) : all };
   }, [borders, w, fit, focusKey, frame, top, bottom]);
-  const v = look ?? home;
+  const { v, look, moving, go, by, tapped, gesture, box } = useCamera({ w, height, home, whole, bounds: borders?.box, most: home && whole ? Math.min(home.s * 6, whole.s * 60) : 1, full });
   // A borough on show stands out from the ones around it, and only its own neighborhoods get names.
   const group = useMemo(() => { const ids = focusKey?.split(','); return ids && ids.length > 1 ? new Set(ids) : null; }, [focusKey]), faded = t.dark ? '#19242B' : '#E3ECEC', land = t.c.land;
   const paint = useMemo(() => (group ? (h: Hood) => (group.has(h.id) ? fill?.(h) ?? land : faded) : fill), [group, fill, faded, land]);
 
-  // Moving between views: zoom at an even pace, and slide so the target stays put on the way in.
-  const raf = useRef(0), now = useRef<Look | null>(null), last = useRef<{ home: Look; w: number } | null>(null);
-  useEffect(() => { now.current = v; });
-  useEffect(() => () => cancelAnimationFrame(raf.current), []);
-  const go = useCallback((to: Look, end: Look | null) => {
-    const from = now.current ?? to;
-    cancelAnimationFrame(raf.current);
-    if (still) { setLook(end); setMoving(false); return; }
-    const t0 = performance.now(), flat = Math.abs(from.s / to.s - 1) < 0.01;
-    setMoving(true);
-    const step = (at: number) => {
-      const p = Math.min(1, Math.max(0, (at - t0) / 520)), e = p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2;
-      if (p >= 1) { setLook(end); setMoving(false); return; }
-      const s = from.s * (to.s / from.s) ** e, m = flat ? e : (1 / s - 1 / from.s) / (1 / to.s - 1 / from.s);
-      setLook({ s, x: from.x + (to.x - from.x) * m, y: from.y + (to.y - from.y) * m });
-      raf.current = requestAnimationFrame(step);
-    };
-    raf.current = requestAnimationFrame(step);
-  }, [still]);
-  useLayoutEffect(() => {
-    const was = last.current;
-    last.current = home && { home, w };
-    if (!home || !was || was.home === home) return;
-    if (was.w !== w) { setLook(null); return; } // resized, not re-aimed
-    setLook(now.current); go(home, null);
-  }, [home, w, go]);
-  const hold = useCallback((l: Look): Look => {
-    const s = Math.max(whole!.s, Math.min(home!.s * 6, whole!.s * 60, l.s)), b = borders!.box;
-    return s <= whole!.s * 1.001 ? whole! : { s, x: Math.max(b[0], Math.min(b[2], l.x)), y: Math.max(b[1], Math.min(b[3], l.y)) };
-  }, [whole, home, borders]);
-  const by = (f: number) => { const c = now.current!; go(hold({ ...c, s: c.s * f }), hold({ ...c, s: c.s * f })); };
-
-  /** Zoom while keeping the spot under (px, py) where it is. */
-  const zoomAt = useCallback((l: Look, k: number, px: number, py: number) => {
-    const s = Math.max(whole!.s, Math.min(home!.s * 6, whole!.s * 60, l.s * k)), m = 1 / l.s - 1 / s;
-    return hold({ s, x: l.x + (px - w / 2) * m, y: l.y + (py - height / 2) * m });
-  }, [whole, home, hold, w, height]);
-  const grip = useRef<Look | null>(null), dragged = useRef(-1e9);
-  const take = useCallback(() => { cancelAnimationFrame(raf.current); setMoving(false); grip.current = now.current; }, []);
-  const drag = useCallback((dx: number, dy: number) => { const g = grip.current; if (g) setLook(hold({ s: g.s, x: g.x - dx / g.s, y: g.y - dy / g.s })); }, [hold]);
-  const pinch = useCallback((k: number, px: number, py: number) => { const g = grip.current; if (g) setLook(zoomAt(g, k, px, py)); }, [zoomAt]);
-  const drop = useCallback(() => { if (grip.current) { grip.current = null; dragged.current = performance.now(); } }, []);
-  // Inside a scrolling page on a phone, a finger moving up or down scrolls the page until the map has been moved or opened full size.
-  const free = full || !!look;
-  const sideways: [number, number] | undefined = Platform.OS !== 'web' && !free ? [-12, 12] : undefined;
-  const pan = usePanGesture({ minDistance: free || Platform.OS === 'web' ? 8 : undefined, maxPointers: 1, activeOffsetX: sideways, failOffsetY: sideways, onActivate: () => { 'worklet'; scheduleOnRN(take); }, onUpdate: (e) => { 'worklet'; scheduleOnRN(drag, e.translationX, e.translationY); }, onFinalize: () => { 'worklet'; scheduleOnRN(drop); } });
-  const squeeze = usePinchGesture({ onActivate: () => { 'worklet'; scheduleOnRN(take); }, onUpdate: (e) => { 'worklet'; scheduleOnRN(pinch, e.scale, e.focalX, e.focalY); }, onFinalize: () => { 'worklet'; scheduleOnRN(drop); } });
-  // Letting go after a drag is not a tap on whatever is under the finger.
-  const tapped = useCallback(() => !grip.current && performance.now() - dragged.current > 250, []);
   const tapHood = useMemo(() => (onHood ? (id: string) => { if (tapped()) onHood(id); } : undefined), [onHood, tapped]);
-  const gesture = useSimultaneousGestures(pan, squeeze);
-  // A trackpad pinch arrives in browsers as a wheel event with ctrl held. Plain scrolling is left to the page, except at full size.
-  const box = useRef<ComponentRef<typeof View>>(null), canZoom = !!home;
-  useEffect(() => {
-    if (Platform.OS !== 'web' || !canZoom) return;
-    const el = box.current as unknown as HTMLElement, f = (e: WheelEvent) => { if (!e.ctrlKey && !full) return; e.preventDefault(); cancelAnimationFrame(raf.current); setMoving(false); const c = now.current!, r = el.getBoundingClientRect(); setLook(zoomAt(c, Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.01 : 0.004)), e.clientX - r.left, e.clientY - r.top)); };
-    el.addEventListener('wheel', f, { passive: false });
-    return () => el.removeEventListener('wheel', f);
-  }, [canZoom, full, zoomAt]);
-
-  // The gesture library blocks page scrolling over the map for good. This hands it back while the map sits still.
-  useEffect(() => { if (Platform.OS === 'web' && box.current) (box.current as unknown as HTMLElement).style.touchAction = free ? 'none' : 'pan-y'; });
 
   const to = useMemo(() => (p: LatLng) => { const q = borders!.flat(p); return { x: (q.x - v!.x) * v!.s + w / 2, y: (q.y - v!.y) * v!.s + height / 2 }; }, [borders, v, w, height]);
   const ready = !!borders && !!v;
@@ -202,20 +127,13 @@ function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, act
           {activePin && at && seen(at) && <Animated.View style={[{ position: 'absolute', width: 48, height: 48, borderRadius: 24, borderWidth: 4, borderColor: t.c.accent, pointerEvents: 'none' }, meStyle]} />}
           {!pile && pins.map((p, i) => { const q = spots[i]; return seen(q) && <PinDot key={p.id} pin={p} x={q.x} y={q.y} i={i} on={p.id === active} onPress={onPin ? () => { if (tapped()) onPin(p.id); } : undefined} />; })}
           {pile && seen(pile) && <Press label={`Zoom in to ${pileName.toLowerCase()}`} onPress={() => go(home!, null)} style={{ position: 'absolute', left: pile.x - 60, top: pile.y - 50, width: 120, minHeight: 44, alignItems: 'center' }}><View style={{ paddingHorizontal: 12, height: 30, borderRadius: 15, justifyContent: 'center', backgroundColor: t.c.accent, borderWidth: 2, borderColor: t.c.card, ...t.shadow }}><T v="small" bold color={t.c.onAccent} style={{ lineHeight: 18 }}>{pileName}</T></View></Press>}
-          {onFull && <View style={{ position: 'absolute', right: 12, top: 12 }}><IconButton icon={Maximize2} label="Open the map full size" size={44} fill={t.c.card} onPress={onFull} /></View>}
-          <View style={{ position: 'absolute', right: 12, bottom: 12 + inset.bottom, gap: 6 }}>
-            <IconButton icon={Plus} label="Zoom in" size={44} fill={t.c.card} onPress={() => by(1.9)} />
-            <IconButton icon={Minus} label="Zoom out" size={44} fill={t.c.card} disabled={v.s <= whole!.s * 1.001} onPress={() => by(1 / 1.9)} />
-          </View>
+          {onFull && <View style={{ position: 'absolute', right: 12, top: 12 }}><OpenFull onPress={onFull} /></View>}
+          <View style={{ position: 'absolute', right: 12, bottom: 12 + inset.bottom }}><ZoomButtons by={by} least={v.s <= whole!.s * 1.001} /></View>
           {(away || home !== whole) && <View style={{ position: 'absolute', left: 12, bottom: 12 + inset.bottom }}><Pill title={away ? names?.back ?? 'Reset the map' : `See all of ${data.city.name}`} onPress={() => (away ? go(home!, null) : go(whole!, whole!))} /></View>}
         </>}
       </View>
     </GestureDetector>
   );
-}
-function Pill({ title, onPress }: { title: string; onPress: () => void }): ReactNode {
-  const t = useTheme();
-  return <Press label={title} onPress={onPress} style={{ paddingHorizontal: 16, minHeight: 44, borderRadius: t.pill, backgroundColor: t.c.card, justifyContent: 'center' }}><T v="small" bold>{title}</T></Press>;
 }
 /** The shapes themselves. Zooming only changes the line widths, set once on the groups, so nothing here is redrawn. */
 function Land({ borders, px, fill, onHood, picked, shanghai }: { borders: Borders; px: number; fill?: (h: Hood) => string; onHood?: (id: string) => void; picked?: string; shanghai: boolean }) {

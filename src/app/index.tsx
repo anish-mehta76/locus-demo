@@ -21,15 +21,15 @@ export default function Landing() {
       <T v="heading">{BRAND.name}</T>
       <View style={{ flexDirection: tablet ? 'row' : 'column-reverse', gap: tablet ? 44 : 18, alignItems: tablet ? 'center' : undefined }}>
         <Col gap={16} style={{ flex: tablet ? 1 : undefined }}>
-          <T v="hero" style={tablet ? { fontSize: 60, lineHeight: 62 } : width < 360 ? { fontSize: 38, lineHeight: 41 } : undefined}>One day in town? Eat where the locals eat.</T>
+          <T v="hero" style={tablet ? { fontSize: 60, lineHeight: 62 } : width < 360 ? { fontSize: 38, lineHeight: 41 } : undefined}>{'One day in town? Do what locals\u00a0do.'}</T>
           <T>Tell us what you love at home. We’ll turn it into one good day somewhere else.</T>
           <Button title="Make my first day" onPress={() => router.push('/onboarding')} />
           <Button kind="quiet" title={busy ? 'Opening…' : 'Look around as Sam (demo)'} disabled={busy} onPress={demo} />
           {failed && <T>That didn’t load. Check your connection and try again.</T>}
         </Col>
-        <View style={{ flex: tablet ? 1.1 : undefined }}><USMap state={state} onState={setState} /><Muted center>{COUNT} cities, {HOODS.toLocaleString('en-US')} neighborhoods</Muted></View>
+        <View style={{ flex: tablet ? 1.1 : undefined }}><USMap state={state} onState={setState} onCity={(id) => router.push({ pathname: '/city/[id]', params: { id } })} /><Muted center>{COUNT} cities, {HOODS.toLocaleString('en-US')} neighborhoods</Muted></View>
       </View>
-      {!!FRIENDS.length && <Row gap={14} style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 18 }}><Avatar id="u-bob" size={52} /><View style={{ flex: 1 }}><T v="item">Bob eats. Trust Bob.</T><Muted>Pick a friend whose taste you’d follow anywhere, just for food.</Muted></View></Row>}
+      {!!FRIENDS.length && <Row gap={14} style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 18 }}><Avatar id="u-bob" size={52} /><View style={{ flex: 1 }}><T v="item">Bob’s been. Trust Bob.</T><Muted>Pick a friend whose taste you’d follow anywhere, for food, music or museums.</Muted></View></Row>}
       <Muted>Places are real, from open maps. The people and their scores are made up for this demo.</Muted>
       <Row gap={20}><Button kind="plain" title="Privacy" onPress={() => router.push('/privacy')} /><Button kind="plain" title="Terms" onPress={() => router.push('/terms')} /></Row>
     </Page>

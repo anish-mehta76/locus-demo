@@ -12,6 +12,7 @@ import { USMap } from '@/ui/us-map';
 
 const BOROUGHS = ['Manhattan', 'Brooklyn', 'Queens', 'The Bronx', 'Staten Island'];
 const open = (id: string) => router.push({ pathname: '/city/[id]', params: { id } });
+const openHood = (id: string) => router.push({ pathname: '/hood/[id]', params: { id } });
 export default function Explore() {
   const { wide } = useLayout(), [q, setQ] = useState(''), world = useWorld(), v = useStore((s) => s.view), home = homeCity(useStore((s) => s.homeHood)), checkins = useStore((s) => s.checkins);
   const [state, setState] = useState(home.state), [all, setAll] = useState(false);
@@ -37,7 +38,7 @@ export default function Explore() {
         {!!places.length && <Section title="Places"><View>{places.map((p) => <PlaceRow key={p.id} place={p} score={viewScore(world, p, v)} />)}</View></Section>}
       </> : <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 44 : 22 }}>
         <View style={{ flex: wide ? 1.5 : undefined, gap: 14 }}>
-          <USMap state={state} onState={pick} been={been} />
+          <USMap state={state} onState={pick} been={been} onCity={open} onHood={openHood} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>{Object.entries(STATE_NAMES).map(([code, name]) => <Chip key={code} title={name} on={code === state} onPress={() => pick(code)} />)}</ScrollView>
         </View>
         <View style={{ flex: wide ? 1 : undefined, gap: 26 }}>{list}

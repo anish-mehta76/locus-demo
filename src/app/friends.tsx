@@ -28,7 +28,7 @@ export default function Friends() {
       {!!s.incoming.length && <Section title="Wants to be friends">{s.incoming.map((id) => <Row key={id} gap={12} wrap><Avatar id={id} /><View style={{ flex: 1, minWidth: 120 }}><T v="item">{name(id)}</T><Muted>{w.user(id)!.bio}</Muted></View><Button title="Accept" onPress={() => s.set({ incoming: s.incoming.filter((x) => x !== id), friends: [...s.friends, id] })} /><Button kind="plain" title="No thanks" onPress={() => s.set({ incoming: s.incoming.filter((x) => x !== id) })} /></Row>)}</Section>}
       {!!s.outgoing.length && <Section title="Waiting on them">{s.outgoing.map((id) => <Row key={id} style={{ justifyContent: 'space-between' }}><T v="item">{name(id)}</T><Button kind="plain" title="Demo: accept as them" onPress={() => s.set({ outgoing: s.outgoing.filter((x) => x !== id), friends: [...s.friends, id] })} /></Row>)}</Section>}
       <Section title="Your people">
-        {!friends.length && <T>Nobody yet. Add one friend whose lunch picks you’d follow blind.</T>}
+        {!friends.length && <T>Nobody yet. Add one friend whose picks you’d follow blind.</T>}
         {friends.map((id) => {
           const m = tasteMatch(w, id, place), trusted = Object.keys(s.trust[id] ?? {}) as Category[];
           return <Press key={id} label={`Open ${name(id)}`} onPress={() => router.push({ pathname: '/friend/[id]', params: { id } })} style={{ paddingBottom: 6 }}><FriendLine id={id} /><Muted style={{ marginLeft: 56 }}>{!canSee(w, id) ? 'Keeps their rankings private' : m === null ? 'Rank a few of the same places to see your match' : `${m}% taste match`}{trusted.length ? `. Trusted on ${trusted.map((c) => CATEGORY_LABEL[c].toLowerCase()).join(', ')}` : ''}</Muted></Press>;

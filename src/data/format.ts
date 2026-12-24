@@ -21,3 +21,6 @@ export type IndexFile = { kinds: [string, string][]; cities: [id: string, name: 
 };
 /** Old ids to new ones, for places whose pins were corrected and towns that joined an area. */
 export type MovedFile = { places: Record<string, string>; hoods: Record<string, string> };
+
+/** For the US map close up. Rings are a first lng, lat and then steps from it, in 1/10,000 degree. */
+export type OutlinesFile = { cities: Record<string, number[][]>; states: Record<string, number[][]> };

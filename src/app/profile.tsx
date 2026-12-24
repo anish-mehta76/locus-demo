@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { city, hood, place } from '@/data';
+import { city, hood, place, useCity } from '@/data';
 import { makeHomeGuide } from '@/features/guide';
 import { RankSheet } from '@/features/rank';
 import { openPlace, PlaceRow, StatusLine, TasteBars } from '@/features/shared';
@@ -36,6 +36,7 @@ function RankedPlaces() {
 export default function Profile() {
   const s = useStore(), t = useTheme(), taste = useTaste(), { wide } = useLayout();
   const home = hood(s.homeHood), been = useBeenHoods(), cities = useMemo(() => [...new Set([home.cityId, ...been.map((b) => hood(b.id).cityId)])], [home.cityId, been]), [cityId, setCity] = useState(home.cityId), [edit, setEdit] = useState(false), [gone, setGone] = useState(false), [thin, setThin] = useState(false);
+  useCity(cityId); // brings in the counts below for someone who hasn't set up yet
   const here = been.filter((b) => hood(b.id).cityId === cityId), guide = s.trips.find((x) => x.guide);
   return (
     <Page max={wide ? 1000 : 720}>

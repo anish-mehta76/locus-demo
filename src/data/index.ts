@@ -4,7 +4,7 @@ import type { Category, City, Hood, Place, StartPoint } from '@/types';
 import indexJson from '../../public/data/index.json';
 import type { CityFile, IndexFile, StateFile } from './format';
 import { hash01, slug } from './hash';
-import { loadMoved, loadState } from './load';
+import { loadMoved, loadOutlines, loadState } from './load';
 import { SHANGHAI } from './shanghai.seed';
 import { STATE_NAMES } from './state-names';
 
@@ -71,7 +71,7 @@ function buildShanghai(): CityData {
   d.places.forEach((x, i) => { x.blurb = lines[i]; });
   return d;
 }
-export { loadMoved };
+export { loadMoved, loadOutlines };
 export async function loadCity(asked: string): Promise<CityData> {
   const id = moved[asked] ?? asked;
   const have = ready.get(id);
