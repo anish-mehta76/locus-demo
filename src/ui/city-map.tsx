@@ -14,6 +14,7 @@ export type Pin = LatLng & { id: string; label: string; name: string; tone?: 'ho
  * approximate neighborhood shapes, no streets. Apple Maps and MapLibre slot in behind the same props.
  */
 type Props = { hoods: Hood[]; pins?: Pin[]; route?: LatLng[]; active?: string; onPin?: (id: string) => void; onHood?: (id: string) => void; fill?: (h: Hood) => string; height: number; hoodLabels?: boolean };
+const LABEL_W = 140;
 const APath = Animated.createAnimatedComponent(Path);
 
 function blob(cx: number, cy: number, r: number, seed: string) {
@@ -38,17 +39,39 @@ export function CityMap({ hoods, pins = [], route, active, onPin, onHood, fill, 
     const s = Math.min((w - 24) / ((x1 - x0) * k), (height - 24) / (y1 - y0));
     return { s, to: (p: LatLng) => ({ x: w / 2 + (p.lng - (x0 + x1) / 2) * k * s, y: height / 2 - (p.lat - (y0 + y1) / 2) * s }) };
   }, [hoods, w, height]);
-  const line = useMemo(() => (route && w ? route.map(proj.to) : []), [route, proj, w]);
+  
+  // Nudge pins apart so every one can be read and tapped.
+  const spots = useMemo(() => {
+    const q = pins.map((p) => ({ ...proj.to(p) })), gap = 32;
+    for (let n = 0; n < 60; n++) for (let i = 0; i < q.length; i++) for (let j = 0; j < i; j++) {
+      const dx = q[i].x - q[j].x || 0.1, dy = q[i].y - q[j].y || 0.1, d = Math.hypot(dx, dy);
+      if (d < gap) { const k = (gap - d) / 2 / d; q[i].x += dx * k; q[i].y += dy * k; q[j].x -= dx * k; q[j].y -= dy * k; }
+    }
+    return q.map((o) => ({ x: Math.max(18, Math.min(w - 18, o.x)), y: Math.max(18, Math.min(height - 18, o.y)) }));
+  }, [pins, proj, w, height]);
+  const line = route && w ? route.map((r, i) => (pins.length === route.length ? spots[i] : proj.to(r))) : [];
   const length = line.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - line[i].x, p.y - line[i].y), 0) + 1;
   const drawn = useSharedValue(still ? 1 : 0);
   useEffect(() => { drawn.value = still ? 1 : 0; if (!still) drawn.value = withDelay(200, withTiming(1, { duration: 1100, easing: MOTION.inOut })); }, [length, still, drawn]);
   const routeProps = useAnimatedProps(() => ({ strokeDashoffset: length * (1 - drawn.value) }));
   const me = useSharedValue({ x: 0, y: 0 });
   const activePin = pins.find((p) => p.id === active);
-  const at = activePin && w ? proj.to(activePin) : undefined;
+  const at = activePin && w ? spots[pins.indexOf(activePin)] : undefined;
   const ax = at?.x, ay = at?.y;
   useEffect(() => { if (ax !== undefined && ay !== undefined) me.value = still ? { x: ax, y: ay } : withTiming({ x: ax, y: ay }, { duration: MOTION.slow, easing: MOTION.inOut }); }, [ax, ay, still, me]);
   const meStyle = useAnimatedStyle(() => ({ transform: [{ translateX: me.value.x - 24 }, { translateY: me.value.y - 24 }] }));
+  // With pins on the map, a name goes beside, above or below its area: wherever it covers the least.
+  const labels = hoods.map((h) => {
+    const p = proj.to(h), r = (h.radiusKm / 111) * proj.s * 1.08;
+    const tries = [{ x: p.x + r + 10, y: p.y - 10, align: 'left' as const }, { x: p.x - r - 10 - LABEL_W, y: p.y - 10, align: 'right' as const }, { x: p.x - LABEL_W / 2, y: p.y + r + 4, align: 'center' as const }, { x: p.x - LABEL_W / 2, y: p.y - r - 24, align: 'center' as const }, { x: 10, y: 8, align: 'left' as const }];
+    const textW = h.name.length * 7.6;
+    const cost = (q: (typeof tries)[number]) => {
+      const x0 = q.align === 'left' ? q.x : q.align === 'right' ? q.x + LABEL_W - textW : q.x + (LABEL_W - textW) / 2, x1 = x0 + textW, y1 = q.y + 20;
+      const hits = (c: { x: number; y: number }, k: number) => Math.hypot(Math.max(x0 - c.x, 0, c.x - x1), Math.max(q.y - c.y, 0, c.y - y1)) < k;
+      return (x0 < 4 || x1 > w - 4 || q.y < 2 || y1 > height - 2 ? 50 : 0) + spots.filter((c) => hits(c, 17)).length * 5 + hoods.filter((o) => o !== h && hits(proj.to(o), (o.radiusKm / 111) * proj.s)).length * 4;
+    };
+    return tries.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+  });
   const water = WATER[hoods[0].cityId];
   return (
     <View accessibilityLabel="Sketch map" onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height, backgroundColor: t.c.surface, borderRadius: t.radius, overflow: 'hidden' }}>
@@ -59,14 +82,14 @@ export function CityMap({ hoods, pins = [], route, active, onPin, onHood, fill, 
           {line.length > 1 && <APath d={`M${line.map((p) => `${p.x} ${p.y}`).join('L')}`} fill="none" stroke={t.c.ink} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={[length, length]} animatedProps={routeProps} />}
           {line.map((p, i) => <Circle key={i} cx={p.x} cy={p.y} r={4} fill={t.c.ink} />)}
         </Svg>
-        {hoodLabels && hoods.map((h) => {
-          const p = proj.to(h), r = (h.radiusKm / 111) * proj.s, y = pins.length ? Math.max(2, p.y - r - 8) : p.y - 22;
-          const text = <T v="small" bold center style={{ fontSize: 14 }}>{h.name}</T>;
-          const box = { position: 'absolute' as const, left: Math.max(2, Math.min(w - 132, p.x - 65)), top: y, width: 130 };
-          return onHood ? <Press key={h.id} label={`Open ${h.name}`} onPress={() => onHood(h.id)} style={[box, { alignItems: 'center' }]}>{text}</Press> : <View key={h.id} style={[box, { pointerEvents: 'none' }]}>{text}</View>;
+        {hoodLabels && hoods.map((h, i) => {
+          const p = proj.to(h), side = pins.length > 0, l = labels[i];
+          const text = <T v="small" bold style={{ fontSize: 14, textAlign: side ? l.align : 'center' }} lines={side ? 1 : 2}>{h.name}</T>;
+          const box = { position: 'absolute' as const, left: side ? l.x : Math.max(2, Math.min(w - 132, p.x - 65)), top: side ? l.y : p.y - 11, width: side ? LABEL_W : 130 };
+          return onHood ? <Press key={h.id} label={`Open ${h.name}`} onPress={() => onHood(h.id)} style={[box, { top: p.y - 22, alignItems: 'center' }]}>{text}</Press> : <View key={h.id} style={[box, { pointerEvents: 'none' }]}>{text}</View>;
         })}
         {activePin && <Animated.View style={[{ position: 'absolute', width: 48, height: 48, borderRadius: 24, borderWidth: 4, borderColor: t.c.accent, pointerEvents: 'none' }, meStyle]} />}
-        {pins.map((p, i) => { const q = proj.to(p); return <PinDot key={p.id} pin={p} x={q.x} y={q.y} i={i} on={p.id === active} onPress={onPin ? () => onPin(p.id) : undefined} />; })}
+        {pins.map((p, i) => { const q = spots[i]; return <PinDot key={p.id} pin={p} x={q.x} y={q.y} i={i} on={p.id === active} onPress={onPin ? () => onPin(p.id) : undefined} />; })}
       </>}
     </View>
   );

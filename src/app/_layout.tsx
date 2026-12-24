@@ -42,7 +42,7 @@ function Nav() {
 export default function Layout() {
   const [ready, error] = useFonts({ Barlow_500Medium, Barlow_600SemiBold, Barlow_700Bold, BarlowCondensed_700Bold, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold, Gabarito_800ExtraBold });
   const t = useTheme(), { wide } = useLayout(), path = usePathname();
-  const inApp = !['/', '/onboarding', '/privacy', '/terms'].includes(path);
+  const inApp = /^\/(home|explore|plan|friends|profile|city|hood|place|friend|trip)(\/|$)/.test(path);
   if (!ready && !error) return <View style={{ flex: 1, backgroundColor: t.c.bg }} />;
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.c.bg }}>

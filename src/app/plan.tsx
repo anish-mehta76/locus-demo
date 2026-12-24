@@ -19,6 +19,7 @@ const MODES: { id: Mode; title: string; line: string }[] = [
   { id: 'local', title: 'Local picks', line: 'Forget me. What do locals rate highest?' },
 ];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 type Step = 'where' | 'fly' | 'how' | 'swipe' | 'stuck';
 
 export default function Plan() {
@@ -52,7 +53,7 @@ export default function Plan() {
     const plan = planDay({ places, hoods: hoodsOf(dest).filter((h) => chosen.includes(h.id)), scoreOf: (p) => placeScore(score, p), options });
     if (!plan) return;
     if (keep) Object.entries(swipes).forEach(([id, x]) => s.swipe(id, x));
-    const trip: Trip = { id: `t${Date.now().toString(36)}`, title: `${DAYS[o.weekday]} in ${c.name}`, cityId: dest, hoodIds: chosen, mode, options, startName: point(startId)?.name, endName: point(endId)?.name, swipes, view: useView ? s.view : undefined, must: [], later: [], plan };
+    const trip: Trip = { id: `t${Date.now().toString(36)}`, title: `${LONG[o.weekday]} in ${c.name}`, cityId: dest, hoodIds: chosen, mode, options, startName: point(startId)?.name, endName: point(endId)?.name, swipes, view: useView ? s.view : undefined, must: [], later: [], plan };
     s.saveTrip(trip);
     setStep('where');
     router.push({ pathname: '/trip/[id]', params: { id: trip.id, fresh: '1' } });
@@ -92,7 +93,7 @@ export default function Plan() {
         <Row style={{ justifyContent: 'space-between' }}><View style={{ flex: 1 }}><T v="item">{DAYS[o.weekday]}, {clock(o.start)} to {clock(o.end)}</T><Muted>{areas?.length ? areas.map((a) => hood(a).name).join(' + ') : `All of ${c.name}`}, {{ low: 'about $60', medium: 'about $160', high: 'about $320' }[o.budget]}, {{ walk: 'on foot', transit: 'by transit', car: 'by car' }[o.travel]}</Muted></View><T bold color={t.c.accent}>{more ? 'Done' : 'Change'}</T></Row>
       </Press>
       {more && <Col gap={20}>
-        <Col gap={8}><T v="item">Day</T><Row wrap gap={6}>{DAYS.map((d, i) => <Chip key={d} title={d} on={o.weekday === i} onPress={() => setO({ ...o, weekday: i })} />)}</Row></Col>
+        <Col gap={8}><T v="item">Day</T><Row gap={4}>{DAYS.map((d, i) => <Chip fit key={d} title={d} on={o.weekday === i} onPress={() => setO({ ...o, weekday: i })} />)}</Row></Col>
         {hours('Start', o.start, (start) => setO({ ...o, start }), 420, o.end - 240)}
         {hours('Finish', o.end, (end) => setO({ ...o, end }), o.start + 240, 1410)}
         <Col gap={8}><T v="item">Budget for the day</T><Row wrap>{([['low', 'About $60'], ['medium', 'About $160'], ['high', 'About $320']] as const).map(([id, x]) => <Chip key={id} title={x} on={o.budget === id} onPress={() => setO({ ...o, budget: id })} />)}</Row></Col>

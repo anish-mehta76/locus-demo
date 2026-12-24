@@ -44,7 +44,9 @@ export function Flight({ from, to, short, load, onDone, onCancel }: { from: City
     const xy = pts.map((q) => p([q.lng, q.lat])!);
     const mx = (Math.max(...xy.map((r) => r[0])) + Math.min(...xy.map((r) => r[0]))) / 2, my = (Math.max(...xy.map((r) => r[1])) + Math.min(...xy.map((r) => r[1]))) / 2;
     p.translate([W - mx, H - my]);
-    const line = pts.map((q) => p([q.lng, q.lat])!);
+    // Over short distances the globe looks flat, so lift the middle of the route a little.
+    const flat = pts.map((q) => p([q.lng, q.lat])!), [s0, s1] = [flat[0], flat[STEPS]], bow = 0.2 * Math.max(0, 1 - arc / 60) * (s1[0] < s0[0] ? 1 : -1);
+    const line = flat.map(([x, y], i) => { const k = Math.sin((i / STEPS) * Math.PI) * bow; return [x - (s1[1] - s0[1]) * k, y + (s1[0] - s0[0]) * k] as [number, number]; });
     const path = geoPath(p);
     const len = line.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - line[i][0], q[1] - line[i][1]), 0);
     return { sphere: path({ type: 'Sphere' }) ?? '', land: arc > 3 ? path(land) ?? '' : '', line, len, d: `M${line.map((q) => q.join(' ')).join('L')}` };
@@ -95,7 +97,7 @@ export function Flight({ from, to, short, load, onDone, onCancel }: { from: City
       <Pressable accessibilityRole="button" accessibilityLabel={`Travelling from ${from.name} to ${to.name}. Skip.`} onPress={() => setLanded(true)} style={{ flex: 1 }}>
         <Animated.View style={[{ width: W, height: H }, world]}>
           <Svg width={W} height={H} style={{ overflow: 'visible' }}>
-            {geo.land ? <><Path d={geo.sphere} fill={sea} /><Path d={geo.land} fill={t.dark ? t.c.line : t.c.bg} stroke={t.c.muted} strokeWidth={0.6} strokeOpacity={0.4} /></> : <Circle cx={W / 2} cy={H / 2} r={Math.min(W, H) * 0.46} fill={t.c.accentSoft} />}
+            {geo.land ? <><Path d={geo.sphere} fill={sea} /><Path d={geo.land} fill={t.dark ? t.c.line : t.art.sky[0]} stroke={t.c.muted} strokeWidth={0.6} strokeOpacity={0.4} /></> : <Circle cx={W / 2} cy={H / 2} r={Math.min(W, H) * 0.46} fill={t.c.accentSoft} />}
             <APath d={geo.d} fill="none" stroke={t.c.accent} strokeWidth={3} strokeLinecap="round" strokeDasharray={[geo.len, geo.len]} animatedProps={trail} />
             <Circle cx={a[0]} cy={a[1]} r={5} fill={t.c.ink} /><Circle cx={b[0]} cy={b[1]} r={5} fill={t.c.accent} />
           </Svg>

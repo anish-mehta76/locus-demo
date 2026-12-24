@@ -58,10 +58,10 @@ export function IconButton({ icon: Icon, label, onPress, size = 48, fill, color,
   const t = useTheme();
   return <Press label={label} onPress={onPress} disabled={disabled} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', backgroundColor: fill ?? t.c.surface }}><Icon size={size * 0.44} color={color ?? t.c.ink} strokeWidth={2.4} /></Press>;
 }
-export function Chip({ title, on, onPress, role = 'radio' }: { title: string; on?: boolean; onPress?: () => void; role?: 'radio' | 'checkbox' | 'button' }) {
+export function Chip({ title, on, onPress, role = 'radio', fit }: { title: string; /** Share a row equally with its neighbors. */ fit?: boolean; on?: boolean; onPress?: () => void; role?: 'radio' | 'checkbox' | 'button' }) {
   const t = useTheme();
   return (
-    <Press role={role} selected={on} onPress={onPress} style={{ paddingHorizontal: 14, borderRadius: t.pill, backgroundColor: on ? t.c.ink : t.c.surface }}>
+    <Press role={role} selected={on} onPress={onPress} style={{ paddingHorizontal: fit ? 0 : 14, flex: fit ? 1 : undefined, minWidth: fit ? 36 : 44, alignItems: 'center', borderRadius: t.pill, backgroundColor: on ? t.c.ink : t.c.surface }}>
       <T v="small" bold color={on ? t.c.bg : t.c.ink}>{title}</T>
     </Press>
   );
@@ -120,11 +120,11 @@ export function Score({ score, count, size = 46 }: { score: number | null; count
   const n = useCount(score ?? 0);
   const hot = score !== null && score >= 8.5;
   return (
-    <View accessible accessibilityLabel={score === null ? 'Too few ratings' : `Rated ${score.toFixed(1)}${count !== undefined ? ` by ${count}` : ''}`} style={{ alignItems: 'center', gap: 2, width: size + 8 }}>
+    <View accessible accessibilityLabel={score === null ? 'Too few ratings' : `Rated ${score.toFixed(1)}${count !== undefined ? ` by ${count}` : ''}`} style={{ alignItems: 'center', gap: 2, width: size + (count === undefined ? 8 : 22) }}>
       <View style={{ width: size, height: size, borderRadius: t.radius > 10 ? size / 2 : t.radius, alignItems: 'center', justifyContent: 'center', backgroundColor: score === null ? 'transparent' : hot ? t.c.accent : t.c.accentSoft, borderWidth: score === null ? 1.5 : 0, borderColor: t.c.line, borderStyle: 'dashed' }}>
         <T color={score === null ? t.c.muted : hot ? t.c.onAccent : t.c.ink} style={{ fontFamily: t.font.head, fontSize: size * 0.43 * t.headScale, lineHeight: size * 0.56 }}>{score === null ? '–' : n.toFixed(1)}</T>
       </View>
-      {count !== undefined && <Muted style={{ fontSize: 13, lineHeight: 16 }} lines={1}>{count === 1 ? '1 rating' : count}</Muted>}
+      {count !== undefined && <Muted style={{ fontSize: 13, lineHeight: 16 }} lines={1}>{count} {count === 1 ? 'rating' : 'ratings'}</Muted>}
     </View>
   );
 }

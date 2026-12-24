@@ -21,7 +21,7 @@ export default function FriendPage() {
   return (
     <Page back max={760}>
       {head}
-      <T v="heading">{match === null ? 'Not enough places in common for a match yet.' : `You two agree ${match}% of the time.`}</T>
+      <T v="heading">{match === null ? 'Not enough places in common for a match yet.' : `${match}% taste match`}</T>
       <Section title={`What do you trust ${u.name} on?`}>
         <Muted>Their ratings get extra weight in your plans, only for what you pick here.</Muted>
         {CATEGORIES.map((c) => { const m = tasteMatch(w, id, placeSource.place, c); return (

@@ -49,9 +49,10 @@ function Day({ trip }: { trip: Trip }) {
     const text = `${trip.title}\n${stops.map((s) => `${clock(s.arrive)}  ${s.p.name}, ${hood(s.p.hoodId).name}`).join('\n')}\nMade with ${BRAND.name} (demo places)`;
     try { if (Platform.OS !== 'web') { await Share.share({ message: text }); return; } await navigator.clipboard.writeText(text); setNote('Copied. Paste it to whoever’s coming.'); } catch { setShareText(text); }
   };
-  const main = [...plan.areas].sort((a, b) => stops.filter((s) => s.p.hoodId === b).length - stops.filter((s) => s.p.hoodId === a).length);
+  const count = (a: string) => stops.filter((s) => s.p.hoodId === a).length;
+  const main = [...plan.areas].sort((a, b) => count(b) - count(a))[0], rest = plan.areas.filter((a) => a !== main).map((a) => hood(a).name);
   const likedHere = liked.filter((p) => plan.areas.includes(p.hoodId)).length;
-  const why = `${plan.areas.length > 1 ? `Mostly ${hood(main[0]).name}, then ${main.slice(1).map((a) => hood(a).name).join(' and ')} close by` : `All in ${hood(main[0]).name}`}${likedHere ? `, where you liked ${likedHere} of ${liked.length} picks` : ', the best run of places for you'}.`;
+  const why = `${rest.length ? `Mostly ${hood(main).name}, with ${rest.join(' and ')} close by` : `All in ${hood(main).name}`}. ${likedHere ? `${likedHere === liked.length ? (likedHere === 1 ? 'The place' : `All ${likedHere} places`) : `${likedHere} of the ${liked.length} places`} you liked ${likedHere === 1 ? 'is' : 'are'} around there.` : 'It has the best run of places for you.'}`;
   const pins: Pin[] = stops.map((s, i) => ({ id: s.placeId, lat: s.p.lat, lng: s.p.lng, label: String(i + 1), name: `Stop ${i + 1}, ${s.p.name}`, tone: s.placeId === active ? 'hot' : 'soft' }));
   const route = useMemo(() => plan.stops.map((s) => placeSource.place(s.placeId)!), [plan]);
   const areaHoods = useMemo(() => hoodsOf(trip.cityId).filter((h) => plan.areas.includes(h.id)), [trip.cityId, plan.areas]);
@@ -92,7 +93,7 @@ function Day({ trip }: { trip: Trip }) {
                       <Press label={`Open ${s.p.name}`} onPress={() => openPlace(s.placeId)}>
                         <Row gap={12} style={{ alignItems: 'flex-start' }}><View style={{ flex: 1, gap: 2 }}><T v="heading">{s.p.name}</T><Muted>{CATEGORY_LABEL[s.p.category]}, {hood(s.p.hoodId).name}. About {near(s.p.minutes)}</Muted><T>{reasonFor(score, s.p)}</T></View><View style={{ width: 84, height: 84, borderRadius: Math.min(16, t.radius), overflow: 'hidden' }}><Art category={s.p.category} kind={s.p.kind} seed={s.p.id} height={84} /></View></Row>
                       </Press>
-                      <Row gap={18}><Button kind="plain" icon={Repeat} title="Swap" onPress={() => setSwap(i)} /><Button kind="plain" title="Remove" disabled={stops.length < 3} onPress={() => drop(i)} /><Button kind="plain" title="Directions" onPress={() => Linking.openURL(`https://maps.apple.com/?daddr=${s.p.lat.toFixed(5)},${s.p.lng.toFixed(5)}`).catch(() => {})} /></Row>
+                      <Row gap={16} wrap><Button kind="plain" icon={Repeat} title="Swap" onPress={() => setSwap(i)} /><Button kind="plain" title="Remove" disabled={stops.length < 3} onPress={() => drop(i)} /><Button kind="plain" title="Directions" onPress={() => Linking.openURL(`https://maps.apple.com/?daddr=${s.p.lat.toFixed(5)},${s.p.lng.toFixed(5)}`).catch(() => {})} /></Row>
                       {next && <Muted>{next.travelFromPrev} min {{ walk: 'on foot', transit: 'by foot or transit', car: 'by car' }[o.travel]} to the next stop{free >= 15 ? `, with ${near(free)} to wander` : ''}</Muted>}
                       {!next && plan.travelToEnd > 0 && <Muted>{plan.travelToEnd} min to {trip.endName}</Muted>}
                     </Col>

@@ -48,7 +48,9 @@
     "lint": "expo lint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "export:web": "expo export --platform web"
+    "export:web": "expo export --platform web",
+    "preview": "expo export --platform web && node scripts/make-preview.mjs",
+    "test:db": "psql \"$TEST_DATABASE_URL\" -f supabase/privacy_test.sql"
   },
   "private": true
 }
