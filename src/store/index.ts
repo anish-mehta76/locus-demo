@@ -16,7 +16,7 @@ export type Trip = {
   id: string; title: string; cityId: string; hoodIds: string[]; mode: Mode; options: DayOptions; startName?: string; endName?: string;
   swipes: Record<string, Swipe>; view?: ViewChoice; must: string[]; later: string[]; plan: Plan; guide?: 'public' | 'private';
 };
-type Data = {
+export type Data = {
   onboarded: boolean; name: string; homeHood: string; favorites: string[]; least: string[]; swipes: Record<string, Swipe>;
   overrides: Partial<Taste>; checkins: string[]; ranking: Ranking; tips: Record<string, string>;
   friends: string[]; incoming: string[]; outgoing: string[]; blocked: string[]; reported: string[]; trust: TrustMap; privacy: Privacy;

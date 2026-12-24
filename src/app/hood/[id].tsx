@@ -17,7 +17,8 @@ export default function HoodPage() {
 }
 function Loaded({ id }: { id: string }) {
   const { wide } = useLayout(), t = useTheme(), h = hood(id), c = city(h.cityId), s = useStatus(id), places = useMemo(() => placesIn([id]), [id]);
-  const map = <CityMap cityId={h.cityId} fit={places} pins={useRatedPins(places, 14)} height={wide ? 560 : 320} fill={(x) => (x.id === id ? t.c.accentSoft : t.c.land)} onPin={openPlace} onHood={(x) => x !== id && router.push({ pathname: '/hood/[id]', params: { id: x } })} />;
+  const focus = useMemo(() => [id], [id]);
+  const map = <CityMap cityId={h.cityId} focus={focus} picked={id} names={{ back: `Back to ${h.name}` }} pins={useRatedPins(places, 14)} height={wide ? 560 : 320} fill={(x) => (x.id === id ? t.c.accentSoft : t.c.land)} onPin={openPlace} onHood={(x) => x !== id && router.push({ pathname: '/hood/[id]', params: { id: x } })} />;
   return (
     <Page back max={wide ? 1180 : 760}>
       <Col gap={2}><T v="title">{h.name}</T><View style={{ alignItems: 'flex-start' }}><Button kind="plain" title={`${h.borough ? `${h.borough}, ` : ''}${c.name}`} onPress={() => router.push({ pathname: '/city/[id]', params: { id: c.id } })} /></View></Col>

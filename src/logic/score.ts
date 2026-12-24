@@ -1,4 +1,4 @@
-import { RATINGS, TRUST, WEIGHTS } from '@/config/rules';
+import { FAME, RATINGS, TRUST, WEIGHTS } from '@/config/rules';
 import { CATEGORY_LABEL, type Mode, type Place, type Swipe, type Taste, type TrustMap } from '@/types';
 import { canSee, steady, viewScore, type ViewChoice, type World } from './ratings';
 
@@ -38,7 +38,7 @@ export function placeScore(i: ScoreInput, p: Place) {
   ];
   // Anything missing hands its weight to the rest.
   const live = parts.filter(([v]) => v !== null) as [number, number][];
-  return live.reduce((s, [v, k]) => s + v * k, 0) / live.reduce((s, [, k]) => s + k, 0);
+  return Math.min(100, live.reduce((s, [v, k]) => s + v * k, 0) / live.reduce((s, [, k]) => s + k, 0) + FAME[i.mode][p.fame]);
 }
 export function reasonFor(i: ScoreInput, p: Place) {
   if (i.mode !== 'local') {
@@ -47,6 +47,8 @@ export function reasonFor(i: ScoreInput, p: Place) {
   }
   if (i.swipes[p.id] === 'like') return 'You swiped right on this one';
   if (i.mode !== 'local' && i.taste[p.category] >= (i.mode === 'taste' ? 60 : 78)) return `Matches your taste for ${CATEGORY_LABEL[p.category].toLowerCase()}`;
+  if (p.path) return p.blurb;
+  if (i.mode !== 'local' && p.fame === 3) return 'One of the ones everybody comes for';
   const l = viewScore(i.world, p, { view: 'locals' });
   return l.score !== null ? `${l.score.toFixed(1)} from ${l.count} sample locals` : p.blurb;
 }

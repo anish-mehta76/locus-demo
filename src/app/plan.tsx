@@ -1,11 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { CITIES, city, cityData, hood, hoodsOf, loadCity, placesIn } from '@/data';
+import { CITIES, city, cityData, hood, hoodsOf, inCity, loadCity, placesIn } from '@/data';
 import { CityResults, CityRow, HoodPicker, SearchBox } from '@/features/shared';
 import { Deck } from '@/features/deck';
 import { Flight } from '@/features/flight';
-import { defaultOptions } from '@/features/guide';
+import { defaultOptions, travelFor } from '@/features/guide';
 import { buildDeck, clock, planDay, strongAreas, type DayOptions } from '@/logic/itinerary';
 import { placeScore } from '@/logic/score';
 import { useScoreInput, useStore, useViewLabel, type Trip } from '@/store';
@@ -29,7 +29,7 @@ export default function Plan() {
   const home = city(hood(s.homeHood).cityId);
   const [dest, setDest] = useState<string>(to ?? 'chicago-il'), [step, setStep] = useState<Step>(to ? 'fly' : 'where');
   const [mode, setMode] = useState<Mode>('mix'), [useView, setUseView] = useState(false), [areas, setAreas] = useState<string[] | null>(null), [more, setMore] = useState(false);
-  const [o, setO] = useState<DayOptions>(defaultOptions), [startId, setStartId] = useState<string | null>(null), [endId, setEndId] = useState<string | null>(null);
+  const [o, setO] = useState<DayOptions>(() => defaultOptions(to)), [startId, setStartId] = useState<string | null>(null), [endId, setEndId] = useState<string | null>(null);
   const [swipes, setSwipes] = useState<Record<string, Swipe>>({}), [keep, setKeep] = useState(false);
   const [q, setQ] = useState(''), [state, setState] = useState('IL');
   const c = city(dest), hoods = hoodsOf(dest), starts = cityData(dest)?.starts ?? [];
@@ -43,7 +43,7 @@ export default function Plan() {
     // Dealt once when swiping starts, so cards don't reshuffle under your thumb.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step === 'swipe']);
-  const fly = (id: string) => { setDest(id); setAreas(null); setSwipes({}); setStartId(null); setEndId(null); setStep('fly'); };
+  const fly = (id: string) => { setDest(id); setO((x) => ({ ...x, travel: travelFor(id) })); setAreas(null); setSwipes({}); setStartId(null); setEndId(null); setStep('fly'); };
   const load = useCallback(() => loadCity(dest), [dest]);
   const landed = useCallback(() => { const k = `${home.id}>${dest}`; const d = useStore.getState(); if (!d.flown.includes(k)) d.set({ flown: [...d.flown, k] }); setStep('how'); }, [dest, home.id]);
   const build = useCallback(() => setStep((x) => (x === 'swipe' ? 'stuck' : x)), []);
@@ -57,7 +57,7 @@ export default function Plan() {
     const plan = planDay({ places, hoods: hoodsOf(dest).filter((h) => chosen.includes(h.id)), scoreOf: (p) => placeScore(score, p), options });
     if (!plan) return;
     if (keep) Object.entries(swipes).forEach(([id, x]) => s.swipe(id, x));
-    const trip: Trip = { id: `t${Date.now().toString(36)}`, title: `${LONG[o.weekday]} in ${c.name}`, cityId: dest, hoodIds: chosen, mode, options, startName: point(startId)?.name, endName: point(endId)?.name, swipes, view: useView ? s.view : undefined, must: [], later: [], plan };
+    const trip: Trip = { id: `t${Date.now().toString(36)}`, title: `${LONG[o.weekday]} ${inCity(c)}`, cityId: dest, hoodIds: chosen, mode, options, startName: point(startId)?.name, endName: point(endId)?.name, swipes, view: useView ? s.view : undefined, must: [], later: [], plan };
     s.saveTrip(trip);
     setStep('where');
     router.push({ pathname: '/trip/[id]', params: { id: trip.id, fresh: '1' } });
@@ -88,7 +88,7 @@ export default function Plan() {
   );
   return (
     <Page footer={<Button title="Start swiping" onPress={() => { setSwipes({}); setStep('swipe'); }} />}>
-      <Col gap={0}><View style={{ alignItems: 'flex-start' }}><Button kind="plain" title="Back" onPress={() => setStep('where')} /></View><T v="title">A day in {c.name}</T></Col>
+      <Col gap={0}><View style={{ alignItems: 'flex-start' }}><Button kind="plain" title="Back" onPress={() => setStep('where')} /></View><T v="title">A day {inCity(c)}</T></Col>
       <Col gap={0}>
         <T v="heading" style={{ marginBottom: 8 }}>Whose idea of fun?</T>
         {MODES.map((m) => <Press key={m.id} role="radio" selected={mode === m.id} label={m.title} onPress={() => setMode(m.id)} style={{ paddingVertical: 10 }}><Row gap={14}><View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: mode === m.id ? 7 : 2, borderColor: mode === m.id ? t.c.ink : t.c.muted, backgroundColor: mode === m.id ? t.c.accent : 'transparent' }} /><View style={{ flex: 1 }}><T v="item">{m.title}</T><Muted>{m.line}</Muted></View></Row></Press>)}
@@ -105,7 +105,7 @@ export default function Plan() {
         <Col gap={8}><T v="item">Getting around</T><Row wrap>{([['walk', 'Walk'], ['transit', 'Transit'], ['car', 'Car']] as const).map(([id, x]) => <Chip key={id} title={x} on={o.travel === id} onPress={() => setO({ ...o, travel: id })} />)}</Row></Col>
         <Col gap={8}><T v="item">Start from</T><Row wrap><Chip title="Wherever’s best" on={!startId} onPress={() => setStartId(null)} />{starts.map((p) => <Chip key={p.id} title={p.name} on={startId === p.id} onPress={() => setStartId(p.id)} />)}</Row></Col>
         <Col gap={8}><T v="item">End near</T><Row wrap><Chip title="Doesn’t matter" on={!endId} onPress={() => setEndId(null)} />{starts.map((p) => <Chip key={p.id} title={p.name} on={endId === p.id} onPress={() => setEndId(p.id)} />)}</Row></Col>
-        <Col gap={8}><Row style={{ justifyContent: 'space-between' }}><T v="item">Choose areas</T><Row gap={16}><Button kind="plain"  title="Clear" onPress={() => setAreas(null)} /></Row></Row><HoodPicker hoods={hoods} role="checkbox" picked={areas ?? []} onPick={(id) => setAreas((a) => (a?.includes(id) ? a.filter((x) => x !== id) : [...(a ?? []), id]))} /><Muted>Leave this empty and we’ll use the whole city.</Muted></Col>
+        <Col gap={8}><Row style={{ justifyContent: 'space-between' }}><T v="item">Choose areas</T><Row gap={16}><Button kind="plain"  title="Clear" onPress={() => setAreas(null)} /></Row></Row><HoodPicker hoods={hoods} role="checkbox" picked={areas ?? []} onPick={(id) => setAreas((a) => (a?.includes(id) ? a.filter((x) => x !== id) : [...(a ?? []), id]))} /><Muted>Leave this empty and we’ll use all of {c.name}.</Muted></Col>
         <Row><Chip role="checkbox" title="Save these swipes to my taste too" on={keep} onPress={() => setKeep(!keep)} /></Row>
       </Col>}
     </Page>

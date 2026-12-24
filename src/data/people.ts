@@ -10,12 +10,12 @@ import { hash01 } from './hash';
 const taste = (t: Partial<Taste>): Taste => ({ ...(Object.fromEntries(CATEGORIES.map((c) => [c, 50])) as Taste), ...t });
 const friend = (name: string, homeHood: string, privacy: User['privacy'], bio: string, t: Partial<Taste>): User => ({ id: `u-${name.toLowerCase()}`, name, username: name.toLowerCase(), homeHood, cityId: homeHood.split(':')[0], privacy, bio, taste: taste(t), demo: true });
 export const FRIENDS: User[] = !SAMPLE_PEOPLE ? [] : [
-  friend('Bob', 'new-york-ny:forest-hills', 'friends', 'Plans trips around lunch.', { food: 97, drinks: 62, museums: 22, landmarks: 28, shopping: 30, movies: 40 }),
-  friend('Mei', 'new-york-ny:flushing', 'friends', 'Will read every wall label.', { museums: 95, stage: 88, landmarks: 70, food: 55, drinks: 20, shopping: 35 }),
+  friend('Bob', 'new-york-ny:forest-hills', 'friends', 'Plans trips around lunch.', { food: 97, drinks: 62, walks: 35, museums: 22, landmarks: 28, shopping: 30, movies: 40 }),
+  friend('Mei', 'new-york-ny:flushing', 'friends', 'Will read every wall label.', { museums: 95, stage: 88, walks: 60, landmarks: 70, food: 55, drinks: 20, shopping: 35 }),
   friend('Priya', 'chicago-il:pilsen', 'everyone', 'Knows the door guy.', { drinks: 96, stage: 90, food: 60, parks: 25, museums: 38 }),
-  friend('Dante', 'new-york-ny:astoria', 'friends', 'Outside until it’s dark.', { parks: 96, landmarks: 75, shopping: 66, drinks: 30, museums: 35, movies: 25 }),
+  friend('Dante', 'new-york-ny:astoria', 'friends', 'Outside until it’s dark.', { parks: 96, walks: 95, landmarks: 75, shopping: 66, drinks: 30, museums: 35, movies: 25 }),
   friend('Ruth', 'new-york-ny:harlem', 'me', 'Keeps rankings to themself.', { museums: 85, shopping: 80, food: 45 }),
-  friend('Theo', 'chicago-il:logan-square', 'friends', 'Ten movies a month.', { movies: 98, food: 60, shopping: 55, parks: 30 }),
+  friend('Theo', 'chicago-il:logan-square', 'friends', 'Ten movies a month.', { movies: 98, walks: 30, food: 60, shopping: 55, parks: 30 }),
   friend('Lena', 'chicago-il:wicker-park', 'everyone', 'Record shops first.', { shopping: 95, stage: 82, drinks: 65 }),
 ];
 const byId = new Map(FRIENDS.map((u) => [u.id, u]));

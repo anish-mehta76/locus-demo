@@ -23,6 +23,12 @@ export const ROUTE = {
   extraAreaPenalty: 14,
   repeatCategoryPenalty: 14,
   maxPerCategory: 2,
+  /** Coffee, dessert and drinks between meals. More than this and the day is all eating. */
+  maxTreats: 2,
+  /** A day with a proper walk, park or beach in it beats one spent entirely indoors. */
+  outdoorsBonus: 16,
+  /** You can see a movie at home. It takes someone who loves them to spend two hours of a trip on one. */
+  moviePenalty: 22,
   missedMealPenalty: 90,
   /** Discourages finishing hours before the user asked to. */
   unusedPenaltyPerMin: 0.35,
@@ -51,6 +57,9 @@ export const WEIGHTS = {
   mix: { taste: 0.3, community: 0.35, friends: 0.15, swipes: 0.2 },
   local: { taste: 0, community: 0.85, friends: 0, swipes: 0.15 },
 } as const;
+
+/** Points for being well known, by fame 0-3. Local picks ignore it: that's the point of them. */
+export const FAME = { taste: [0, 3, 8, 13], mix: [0, 3, 8, 13], local: [0, 0, 0, 0] } as const;
 
 export const TRUST = { low: 0.6, medium: 1.2, high: 2.2 } as const;
 /** Dollars per person for the whole day. */

@@ -13,6 +13,11 @@ export type PlanInput = { places: Place[]; hoods: Hood[]; scoreOf: (p: Place) =>
 const SNACKS = ['coffee', 'bakery', 'dessert'];
 export const isMeal = (p: Place) => p.category === 'food' && !SNACKS.includes(p.kind);
 const isSnack = (p: Place) => p.category === 'food' && SNACKS.includes(p.kind);
+/** Something between meals: coffee, cake, a drink. */
+const isTreat = (p: Place) => isSnack(p) || p.category === 'drinks';
+const isOutdoors = (p: Place) => p.category === 'parks' || p.category === 'walks';
+/** Where a visit leaves you. A walk ends somewhere other than where it began. */
+export const leavesAt = (p: Place): LatLng => p.end ?? p;
 const up5 = (n: number) => Math.ceil(n / 5) * 5;
 
 type State = { t: number; at?: LatLng; stops: Stop[]; places: Place[]; areas: string[]; travel: number; wait: number; spend: number };
@@ -38,12 +43,12 @@ function visit(s: State, p: Place, o: DayOptions, tt: TravelTime): State | null 
   const wait = at - s.t - go;
   if (wait > ROUTE.maxWait) return null;
   const leave = at + p.minutes;
-  const home = o.endPoint ? tt(p, o.endPoint, o.travel) : 0;
+  const home = o.endPoint ? tt(leavesAt(p), o.endPoint, o.travel) : 0;
   const travel = s.travel + go;
   const spend = s.spend + PRICE_USD[p.price];
   if (leave > p.close || leave + home > o.end || travel + home > travelCap(o) || spend > budgetOf(o)) return null;
   return {
-    t: leave, at: p, travel, spend, wait: s.wait + wait, places: [...s.places, p],
+    t: leave, at: leavesAt(p), travel, spend, wait: s.wait + wait, places: [...s.places, p],
     stops: [...s.stops, { placeId: p.id, arrive: at, leave, travelFromPrev: go, meal }],
     areas: p.hoodId === area ? s.areas : [...s.areas, p.hoodId],
   };
@@ -60,10 +65,12 @@ function value(s: State, score: Map<string, number>, o: DayOptions, must: string
   const seen: Record<string, number> = {};
   let v = 0;
   for (const p of s.places) {
-    const k = isMeal(p) ? 'meal' : p.category;
+    const k = isMeal(p) ? 'meal' : isTreat(p) ? 'treat' : p.category;
     seen[k] = (seen[k] ?? 0) + 1;
     v += score.get(p.id)! * ROUTE.scoreWeight - (k !== 'meal' ? (seen[k] - 1) * ROUTE.repeatCategoryPenalty : 0) + (must.includes(p.id) ? 1000 : 0);
   }
+  if (s.places.some(isOutdoors)) v += ROUTE.outdoorsBonus;
+  v -= (seen.movies ?? 0) * ROUTE.moviePenalty;
   for (const m of mealsNeeded(o)) if (s.t > MEALS[m].to && !s.stops.some((x) => x.meal === m)) v -= ROUTE.missedMealPenalty;
   return v - s.travel * ROUTE.travelPenaltyPerMin - s.wait * ROUTE.waitPenaltyPerMin - Math.max(0, s.areas.length - 1) * ROUTE.extraAreaPenalty;
 }
@@ -132,6 +139,7 @@ export function planDay({ places, hoods, scoreOf, options: o, mustInclude = [], 
         const open = [...(i >= 0 ? pool.get(order[i])! : []), ...(order[i + 1] ? pool.get(order[i + 1])! : [])];
         for (const p of open) {
           if (mealsOnly && !isMeal(p)) continue;
+          if (isTreat(p) && s.places.filter(isTreat).length >= ROUTE.maxTreats) continue;
           if (isSnack(p) ? s.places.some(isSnack) : !isMeal(p) && s.places.filter((x) => x.category === p.category).length >= ROUTE.maxPerCategory) continue;
           const n = visit(s, p, o, tt);
           if (!n) continue;

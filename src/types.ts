@@ -1,8 +1,8 @@
-export const CATEGORIES = ['food', 'drinks', 'museums', 'landmarks', 'parks', 'movies', 'stage', 'shopping'] as const;
+export const CATEGORIES = ['food', 'drinks', 'museums', 'landmarks', 'parks', 'walks', 'movies', 'stage', 'shopping'] as const;
 export type Category = (typeof CATEGORIES)[number];
 export const CATEGORY_LABEL: Record<Category, string> = {
   food: 'Food', drinks: 'Drinks and nightlife', museums: 'Museums and history', landmarks: 'Landmarks',
-  parks: 'Parks and outdoors', movies: 'Movies', stage: 'Theater and music', shopping: 'Shopping',
+  parks: 'Parks and outdoors', walks: 'Walks and rides', movies: 'Movies', stage: 'Theater and music', shopping: 'Shopping',
 };
 export type Taste = Record<Category, number>;
 export type LatLng = { lat: number; lng: number };
@@ -10,8 +10,12 @@ export type City = LatLng & { id: string; name: string; state: string; populatio
 export type Hood = LatLng & { id: string; cityId: string; name: string; borough?: string; count: number };
 export type Place = LatLng & {
   id: string; name: string; category: Category; kind: string; hoodId: string; cityId: string; address: string;
-  /** Price, hours and visit length are typical for the kind of place, not checked for this one. */
-  price: 0 | 1 | 2 | 3 | 4; open: number; close: number; closedDays: number[]; minutes: number; blurb: string; demo: boolean;
+  /** 0 is a neighborhood place; 3 is one the whole world has heard of. */
+  fame: 0 | 1 | 2 | 3;
+  /** Price and visit length are typical for the kind of place. So are the hours, unless hoursKnown. */
+  price: 0 | 1 | 2 | 3 | 4; open: number; close: number; closedDays: number[]; minutes: number; blurb: string; demo: boolean; hoursKnown?: boolean;
+  /** Walks and rides only: the route itself, which starts at lat/lng and finishes at `end`. */
+  path?: LatLng[]; end?: LatLng; km?: number;
 };
 export type StartPoint = LatLng & { id: string; name: string };
 export type Privacy = 'everyone' | 'friends' | 'me';

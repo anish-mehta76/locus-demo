@@ -4,6 +4,7 @@ export function km(a: LatLng, b: LatLng) {
   const h = Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
   return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
+export const miles = (kilometers: number) => { const m = kilometers * 0.6214; return m < 0.95 ? `${m.toFixed(1)} mile` : `${m.toFixed(1).replace('.0', '')} ${m.toFixed(1) === '1.0' ? 'mile' : 'miles'}`; };
 /** Replace with a directions API later; the planner only knows this shape. */
 export type TravelTime = (a: LatLng, b: LatLng, mode: TravelMode) => number;
 export const estimateTravel: TravelTime = (a, b, mode) => {

@@ -15,7 +15,7 @@ export function tasteFrom({ favorites, least, swipes }: TasteInput, overrides: P
     return [c, overrides[c] ?? Math.round(50 + (50 * s) / (n + 1))];
   })) as Taste;
 }
-const PLAN: Record<Category, string> = { food: 'food', drinks: 'a good bar', museums: 'museums', landmarks: 'the big sights', parks: 'being outside', movies: 'a movie', stage: 'live shows', shopping: 'the shops' };
+const PLAN: Record<Category, string> = { food: 'food', drinks: 'a good bar', museums: 'museums', landmarks: 'the big sights', parks: 'being outside', walks: 'long walks', movies: 'a movie', stage: 'live shows', shopping: 'the shops' };
 const SKIP: Record<Category, string> = { ...PLAN, drinks: 'the bars', movies: 'the movies', parks: 'the parks' };
 export function tasteSummary(t: Taste) {
   const order = [...CATEGORIES].sort((a, b) => t[b] - t[a]);

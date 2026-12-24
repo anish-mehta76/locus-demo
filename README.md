@@ -5,7 +5,7 @@ One Expo codebase for iPhone and web.
 
 Website: https://anish-mehta76.github.io/locus-demo/ (updates on every push to `main`)
 
-The US places are real: every state, 789 cities, and all five boroughs of New York. The people and their scores are samples,
+The US places are real: every state, 778 cities and areas, and all five boroughs of New York. The people and their scores are samples,
 and Shanghai's places are invented; the app says so. To drop the sample people, set `SAMPLE_PEOPLE` to `false` in `src/config/rules.ts`.
 
 ## Get it on your computer
@@ -59,11 +59,18 @@ If Expo Go says the project is incompatible, its App Store version is on a diffe
 
 ## The place data
 
-Places come from [Overture Maps](https://overturemaps.org), an open map dataset. Google's terms don't allow
-storing its place database, so each place links to Google Maps for hours, photos, reviews and directions instead.
+Places come from [Overture Maps](https://overturemaps.org), an open map dataset. New York City, Westchester and
+Long Island go deeper: they're checked against OpenStreetMap and Wikidata, carry real opening hours where
+OpenStreetMap has them, know which places are famous, and include walks, bike rides and shopping streets.
 
-Opening hours, prices and visit lengths are typical values for that kind of place, set in `src/config/kinds.ts`.
-Neighborhood borders are approximate: each point belongs to the nearest neighborhood center.
+Google's terms don't allow storing its place database, so each place links to Google Maps for hours, photos, reviews and directions instead.
+
+Everywhere else, opening hours are typical values for that kind of place. Prices and visit lengths always are.
+Both are set in `src/config/kinds.ts`.
+Neighborhood borders are our best guess, since most cities have no official ones. Each neighborhood is made of small
+Census pieces that follow streets and shorelines, each given to the closest neighborhood center. In New York City they
+also stay inside the city's own neighborhood areas, and in Westchester and Long Island inside each town.
+`scripts/places/borders.py` builds them, as the last step after the scripts below.
 
 To rebuild with a newer release (Python with `pandas`, `pyarrow`, `scipy`, `shapely`), run these from an empty folder.
 Set the release name in `overture.py` first.
@@ -75,8 +82,31 @@ python ../locus-demo/scripts/places/pull_fame.py
 python ../locus-demo/scripts/places/build.py ../locus-demo/public/data
 ```
 
+Then the three New York areas, which replace that build's version of them (keep the old files to carry saved places over):
+
+```sh
+for x in places towns wikidata openstreetmap counties; do python ../locus-demo/scripts/places/metro_pull.py $x; done
+python ../locus-demo/scripts/places/metro.py . ../locus-demo/public/data
+python ../locus-demo/scripts/places/moved.py <old public/data> ../locus-demo/public/data
+```
+
+Last, the neighborhood shapes, for every city (this one also needs `pyshp`):
+
+```sh
+mkdir borders && cd borders
+census=https://www2.census.gov/geo/tiger
+for x in us_bg:usbg us_county:county 36_place:place; do curl -L $census/GENZ2023/shp/cb_2023_${x%:*}_500k.zip -o ${x#*:}.zip; done
+for c in 36059 36103 36119; do curl -L $census/TIGER2020PL/STATE/36_NEW_YORK/$c/tl_2020_${c}_tabblock20.zip -o b$c.zip; done
+curl -L 'https://data.cityofnewyork.us/resource/9nt8-h7nd.geojson?$limit=500' -o nta.json
+curl -L 'https://data.cityofnewyork.us/resource/wmsu-5muw.geojson?$limit=60000' -o nycb.json
+cd .. && python ../locus-demo/scripts/places/borders.py borders ../locus-demo/public/data
+```
+
+Hand corrections live in `metro_fixes.json`: places to add, skip, rename or move to another kind. Walks and rides live
+in `walks.json`, with their paths traced from OpenStreetMap.
+
 Credits: © OpenStreetMap contributors and the Overture Maps Foundation (places CDLA-Permissive 2.0, city and
-neighborhood areas ODbL). State shapes: US Census Bureau. World map: Natural Earth.
+neighborhood areas ODbL; walks and New York opening hours ODbL). Landmarks: Wikidata (CC0). State, town and neighborhood shapes: US Census Bureau (public domain) and NYC Open Data. World map: Natural Earth.
 
 ## Not built yet
 

@@ -5,6 +5,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import statesJson from '@/data/states.json';
 import { CITIES, isUS } from '@/data';
 import { STATE_NAMES } from '@/data/state-names';
+import { svgPress } from './svg-press';
 import { useTheme } from './theme';
 
 type Feature = GeoPermissibleObjects & { properties: { name: string } };
@@ -22,7 +23,7 @@ export const USMap = memo(function USMap({ state, onState, been = [] }: { state?
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityLabel="Map of the United States. Pick a state in the list below to use a keyboard." style={{ width: '100%', aspectRatio: W / H }}>
       {w > 0 && <Svg width={w} height={(w * H) / W} viewBox={`0 0 ${W} ${H}`}>
-        {shapes.map((s) => <Path key={s.code} d={s.d} onPress={() => onState(s.code)} fill={state === s.code ? t.c.accent : been.includes(s.code) ? t.c.levels[1] : t.c.surface} stroke={t.dark ? t.c.bg : '#C6D1D1'} strokeWidth={state === s.code ? 0 : 1.6} strokeLinejoin="round" />)}
+        {shapes.map((s) => <Path key={s.code} d={s.d} {...svgPress(() => onState(s.code))} fill={state === s.code ? t.c.accent : been.includes(s.code) ? t.c.levels[1] : t.c.surface} stroke={t.dark ? t.c.bg : '#C6D1D1'} strokeWidth={state === s.code ? 0 : 1.6} strokeLinejoin="round" />)}
         {shapes.filter((s) => s.code === state).map((s) => <Path key="on" d={s.d} fill="none" stroke={t.c.ink} strokeWidth={3} strokeLinejoin="round" pointerEvents="none" />)}
         {cities}
       </Svg>}

@@ -4,16 +4,16 @@ import type { Category, City, Hood, Place, StartPoint } from '@/types';
 import indexJson from '../../public/data/index.json';
 import type { CityFile, IndexFile, StateFile } from './format';
 import { hash01, slug } from './hash';
-import { loadState } from './load';
+import { loadMoved, loadState } from './load';
 import { SHANGHAI } from './shanghai.seed';
 import { STATE_NAMES } from './state-names';
 
 /**
- * Real places come from Overture Maps (open data), one file per state, read when you first go there.
+ * Real places come from open map data (Overture Maps, OpenStreetMap, Wikidata), one file per state, read when you first go there.
  * To switch to a places API later, change `loadCity`; nothing else knows where places come from.
  */
 const index = indexJson as unknown as IndexFile;
-export type CityData = { city: City; hoods: Hood[]; places: Place[]; outline: number[][]; starts: StartPoint[] };
+export type CityData = { city: City; hoods: Hood[]; places: Place[]; shapes?: number[][][]; parks?: [name: string, ...rings: number[][]][]; starts: StartPoint[] };
 
 const ABROAD: City = { id: 'shanghai', name: 'Shanghai', state: 'China', lat: 31.227, lng: 121.47, population: 24870000, hoodCount: 4, placeCount: 20 };
 export const CITIES: City[] = [...index.cities.map(([id, name, state, lat, lng, population, hoodCount, placeCount]) => ({ id, name, state, lat, lng, population, hoodCount, placeCount })), ABROAD];
@@ -22,7 +22,12 @@ const hoods = new Map<string, Hood>(), places = new Map<string, Place>(), inHood
 
 export const isUS = (c: City) => c.id !== 'shanghai';
 export const stateName = (code: string) => STATE_NAMES[code] ?? code;
-export const city = (id: string): City => cityById.get(id) ?? cityById.get('new-york-ny')!;
+/** Westchester and Long Island are areas made of towns, not cities made of neighborhoods. */
+const towns = index.towns ?? {}, moved = index.moved ?? {};
+export const isArea = (id: string) => id in towns;
+export const hoodWord = (id: string, n: number) => (isArea(id) ? (n === 1 ? 'town' : 'towns') : n === 1 ? 'neighborhood' : 'neighborhoods');
+export const inCity = (c: City) => `${c.id === 'long-island-ny' ? 'on' : 'in'} ${c.name}`;
+export const city = (id: string): City => cityById.get(id) ?? cityById.get(moved[id]) ?? cityById.get('new-york-ny')!;
 export const place = (id: string) => places.get(id);
 /** Always returns something readable, even before that city has loaded. */
 export const hood = (id: string): Hood => hoods.get(id) ?? { id, cityId: id.split(':')[0], name: (id.split(':')[1] ?? id).split('-').map((w) => w[0]?.toUpperCase() + w.slice(1)).join(' '), lat: 0, lng: 0, count: 0 };
@@ -32,6 +37,7 @@ export const hoodsOf = (cityId: string) => ready.get(cityId)?.hoods ?? [];
 export const placesIn = (hoodIds: string[]) => hoodIds.flatMap((h) => inHood.get(h) ?? []);
 export const loadedCities = () => [...ready.values()];
 
+const placeId = (cityId: string, name: string, lat: number, lng: number) => `${cityId}~${Math.floor(hash01(name + lat + lng) * 36 ** 6).toString(36)}`;
 function build(c: City, f: CityFile, demo = false): CityData {
   const taken = new Set<string>();
   const hs = f.h.map(([name, lat, lng, borough, count]): Hood => {
@@ -40,14 +46,18 @@ function build(c: City, f: CityFile, demo = false): CityData {
     taken.add(key);
     return { id: `${c.id}:${key}`, cityId: c.id, name, lat, lng, borough: borough || undefined, count };
   });
-  const ps = f.p.map(([name, kind, lat, lng, h, address]): Place => {
+  const ps = f.p.map(([name, kind, lat, lng, h, address, fame = 0, hours]): Place => {
     const [category, k] = index.kinds[kind];
-    return { id: `${c.id}~${Math.floor(hash01(name + lat + lng) * 36 ** 6).toString(36)}`, name, category: category as Category, kind: k, lat, lng, hoodId: hs[h].id, cityId: c.id, address, demo, ...details(k) };
+    return { id: placeId(c.id, name, lat, lng), name, category: category as Category, kind: k, lat, lng, hoodId: hs[h].id, cityId: c.id, address, demo, fame: fame as Place['fame'], ...details(k), ...(hours && { open: hours[0], close: hours[1], closedDays: hours[2], hoursKnown: true }) };
+  });
+  f.w?.forEach(([name, kind, h, minutes, length, line, flat, fame]) => {
+    const path = Array.from({ length: flat.length / 2 }, (_, i) => ({ lat: flat[i * 2] / 1e5, lng: flat[i * 2 + 1] / 1e5 })), { lat, lng } = path[0], [category, k] = index.kinds[kind];
+    ps.push({ ...details(k), id: placeId(c.id, name, lat, lng), name, category: category as Category, kind: k, lat, lng, hoodId: hs[h].id, cityId: c.id, address: '', demo, fame: fame as Place['fame'], minutes, blurb: line, path, end: path[path.length - 1], km: length });
   });
   hs.forEach((h) => hoods.set(h.id, h));
   hs.forEach((h) => inHood.set(h.id, []));
   ps.forEach((p) => { places.set(p.id, p); inHood.get(p.hoodId)!.push(p); });
-  const data = { city: c, hoods: hs, places: ps, outline: f.o, starts: f.s.map(([name, lat, lng], i) => ({ id: `s${i}`, name, lat, lng })) };
+  const data = { city: c, hoods: hs, places: ps, shapes: f.b, parks: f.g, starts: f.s.map(([name, lat, lng], i) => ({ id: `s${i}`, name, lat, lng })) };
   ready.set(c.id, data);
   return data;
 }
@@ -61,7 +71,9 @@ function buildShanghai(): CityData {
   d.places.forEach((x, i) => { x.blurb = lines[i]; });
   return d;
 }
-export async function loadCity(id: string): Promise<CityData> {
+export { loadMoved };
+export async function loadCity(asked: string): Promise<CityData> {
+  const id = moved[asked] ?? asked;
   const have = ready.get(id);
   if (have) return have;
   if (id === 'shanghai') return buildShanghai();
@@ -78,9 +90,16 @@ export function useCity(id: string) {
   useEffect(() => { if (!ready.has(id)) retry(); }, [id, retry]);
   return { data: ready.get(id), failed, retry };
 }
+/** The town inside this area that a search was probably after: "Yonkers" finds Westchester. */
+export function townFor(q: string, c: City) {
+  const k = q.trim().toLowerCase(), all = towns[c.id] ?? [];
+  if (k.length < 2 || c.name.toLowerCase().startsWith(k)) return undefined;
+  return all.find((t) => t.toLowerCase() === k) ?? all.find((t) => t.toLowerCase().startsWith(k));
+}
 export function searchCities(q: string, limit = 8) {
   const k = q.trim().toLowerCase();
   if (!k) return [];
   const score = (c: City) => { const n = c.name.toLowerCase(); return n === k ? 3 : n.startsWith(k) ? 2 : n.includes(k) || stateName(c.state).toLowerCase().startsWith(k) ? 1 : 0; };
-  return CITIES.map((c) => ({ c, s: score(c) })).filter((x) => x.s).sort((a, b) => b.s - a.s || b.c.population - a.c.population).slice(0, limit).map((x) => x.c);
+  const viaTown = (c: City) => { const n = townFor(q, c)?.toLowerCase(); return !n ? 0 : n === k ? 2.5 : 1.5; };
+  return CITIES.map((c) => ({ c, s: Math.max(score(c), viaTown(c)) })).filter((x) => x.s).sort((a, b) => b.s - a.s || b.c.population - a.c.population).slice(0, limit).map((x) => x.c);
 }

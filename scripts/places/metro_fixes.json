@@ -1,0 +1,1088 @@
+{
+ "skip": [
+  "High Line",
+  "Rikers Island",
+  "Hart Island",
+  "U Thant Island",
+  "Spaceplex",
+  "Nunley's",
+  "Oak Beach Inn",
+  "Copacabana",
+  "Cotton Club",
+  "Forbes Galleries",
+  "Dahesh Museum of Art",
+  "Rubin Museum of Art",
+  "Starin's Glen Island",
+  "Donald J. Trump State Park",
+  "Grace Farms",
+  "Rose Center for Earth and Space",
+  "The Sphere",
+  "Long Island",
+  "Fire Island",
+  "Statue of Liberty National Monument",
+  "Franklin D. Roosevelt State Park (New York)",
+  "Hall of Fame for Great Americans",
+  "Long Island National Wildlife Refuge Complex",
+  "Leland Castle",
+  "Killenworth",
+  "Bay Park",
+  "Broadway",
+  "Brooklyn Bridge Park Pier",
+  "Roosevelt Raceway",
+  "Etihad Park",
+  "69th Regiment Armory",
+  "The Museum of Disability History",
+  "Fire Island Light",
+  "Untermyer Park",
+  "Minton's Playhouse",
+  "City Park Stadium",
+  "Hofstra University Arboretum",
+  "Village Club of Sands Point",
+  "Newmarket Course",
+  "Hynes Athletic Center",
+  "Elmwood",
+  "Benjamin Moore Estate",
+  "Woolworth Estate",
+  "DuPont-Guest Estate",
+  "Willowmere",
+  "Wildcliff",
+  "Fort Hill Estate",
+  "Carl Fisher House",
+  "Ziegfeld Ballroom",
+  "7000 Brush Hollow Road",
+  "Planet Earth 4d Theater",
+  "Shorts Movie Theater",
+  "Country Fair",
+  "T Building",
+  "New York City Farm Colony",
+  "House at 73 Grove Street",
+  "Building at 45 East 66th Street",
+  "Barkin House",
+  "Betony",
+  "Stux Gallery"
+ ],
+ "keep": [
+  "Empire State Building",
+  "Chrysler Building",
+  "Flatiron Building",
+  "Grand Central Terminal",
+  "One World Trade Center",
+  "Woolworth Building",
+  "St. Patrick's Cathedral",
+  "Cathedral of St. John the Divine",
+  "Trinity Church",
+  "Carnegie Hall",
+  "Rockefeller Center",
+  "Wall Street",
+  "Federal Hall",
+  "Ellis Island",
+  "Headquarters of the United Nations",
+  "Green-Wood Cemetery",
+  "Woodlawn Cemetery",
+  "Jefferson Market Library",
+  "Coney Island Cyclone",
+  "Times Square",
+  "Montauk Point Light",
+  "Statue of Liberty",
+  "Charging Bull",
+  "Vessel",
+  "Radio City Music Hall",
+  "Lincoln Center",
+  "Stonewall Inn",
+  "Fraunces Tavern",
+  "Morris–Jumel Mansion",
+  "Deno's Wonder Wheel",
+  "Museum of Modern Art",
+  "Metropolitan Museum of Art",
+  "Brooklyn Museum",
+  "MoMA PS1",
+  "Grant's Tomb",
+  "Sagamore Hill",
+  "Governors Island",
+  "Scarr's Pizza",
+  "Veniero's",
+  "Kossar's Bialys",
+  "Dante",
+  "Marie's Crisis",
+  "Cote",
+  "Atomix",
+  "Gabriel Kreuther",
+  "Le Veau d'Or",
+  "Hamburger America",
+  "House of Yes",
+  "Sushi Yasuda",
+  "Atera",
+  "Chef's Table at Brooklyn Fare",
+  "Commerce Inn",
+  "NY Pizza Suprema",
+  "Salumeria Biellese",
+  "Shun Lee Palace",
+  "Blue Hill at Stone Barns",
+  "Saigon Social",
+  "Ai Fiori",
+  "Somtum Der",
+  "Jing Fong",
+  "Angel's Share",
+  "El Quijote",
+  "Pastrami Queen",
+  "Don Peppe"
+ ],
+ "kind": {
+  "Castle Clinton": [
+   "landmarks",
+   "historic site"
+  ],
+  "Carnegie Hall": [
+   "stage",
+   "music"
+  ],
+  "Rockefeller Center": [
+   "landmarks",
+   "landmark"
+  ],
+  "Times Square": [
+   "landmarks",
+   "landmark"
+  ],
+  "Radio City Music Hall": [
+   "stage",
+   "music"
+  ],
+  "Coney Island Cyclone": [
+   "landmarks",
+   "amusement park"
+  ],
+  "Deno's Wonder Wheel": [
+   "landmarks",
+   "amusement park"
+  ],
+  "African Burial Ground National Monument": [
+   "landmarks",
+   "landmark"
+  ],
+  "Splish Splash": [
+   "landmarks",
+   "amusement park"
+  ],
+  "Philipse Manor Hall State Historic Site": [
+   "landmarks",
+   "historic site"
+  ],
+  "Statue of Liberty": [
+   "landmarks",
+   "landmark"
+  ],
+  "Governors Island": [
+   "parks",
+   "park"
+  ],
+  "Fraunces Tavern": [
+   "drinks",
+   "bar"
+  ],
+  "Federal Hall": [
+   "landmarks",
+   "historic site"
+  ],
+  "Ellis Island": [
+   "museums",
+   "museum"
+  ],
+  "Headquarters of the United Nations": [
+   "landmarks",
+   "landmark"
+  ],
+  "Grand Army Plaza": [
+   "landmarks",
+   "landmark"
+  ]
+ },
+ "rename": {
+  "Little Island @Pier55": "Little Island",
+  "Little Island at Pier 55": "Little Island",
+  "USS Intrepid": "Intrepid Museum",
+  "Madison Square and Madison Square Park": "Madison Square Park",
+  "Chicago The Musical Ambassador Theater": "Ambassador Theatre",
+  "Headquarters of the United Nations": "United Nations Headquarters",
+  "The Westchester": "The Westchester mall"
+ },
+ "add": [
+  [
+   "Metropolitan Museum of Art",
+   "museums",
+   "museum",
+   40.7794,
+   -73.9632,
+   3
+  ],
+  [
+   "Museum of Modern Art",
+   "museums",
+   "museum",
+   40.7614,
+   -73.9776,
+   3
+  ],
+  [
+   "American Museum of Natural History",
+   "museums",
+   "museum",
+   40.7813,
+   -73.974,
+   3
+  ],
+  [
+   "Whitney Museum of American Art",
+   "museums",
+   "museum",
+   40.7396,
+   -74.0089,
+   3
+  ],
+  [
+   "Tenement Museum",
+   "museums",
+   "museum",
+   40.7188,
+   -73.99,
+   2
+  ],
+  [
+   "Brooklyn Botanic Garden",
+   "parks",
+   "garden",
+   40.6694,
+   -73.9624,
+   3
+  ],
+  [
+   "New York Public Library",
+   "landmarks",
+   "landmark",
+   40.7532,
+   -73.9822,
+   3
+  ],
+  [
+   "Madison Square Garden",
+   "landmarks",
+   "stadium",
+   40.7505,
+   -73.9934,
+   3
+  ],
+  [
+   "Yankee Stadium",
+   "landmarks",
+   "stadium",
+   40.8296,
+   -73.9262,
+   3
+  ],
+  [
+   "Citi Field",
+   "landmarks",
+   "stadium",
+   40.7571,
+   -73.8458,
+   2
+  ],
+  [
+   "Chelsea Market",
+   "landmarks",
+   "market hall",
+   40.7424,
+   -74.0061,
+   3
+  ],
+  [
+   "Time Out Market New York",
+   "landmarks",
+   "market hall",
+   40.7034,
+   -73.9907,
+   2
+  ],
+  [
+   "Essex Market",
+   "landmarks",
+   "market hall",
+   40.718,
+   -73.988,
+   2
+  ],
+  [
+   "Macy's",
+   "shopping",
+   "department store",
+   40.7508,
+   -73.989,
+   3
+  ],
+  [
+   "Bloomingdale's",
+   "shopping",
+   "department store",
+   40.762,
+   -73.967,
+   3
+  ],
+  [
+   "Bergdorf Goodman",
+   "shopping",
+   "department store",
+   40.7634,
+   -73.974,
+   2
+  ],
+  [
+   "Saks Fifth Avenue",
+   "shopping",
+   "department store",
+   40.7582,
+   -73.977,
+   2
+  ],
+  [
+   "McNally Jackson",
+   "shopping",
+   "books",
+   40.7232,
+   -73.996,
+   2
+  ],
+  [
+   "Joe's Pizza",
+   "food",
+   "pizza",
+   40.7305,
+   -74.0021,
+   2
+  ],
+  [
+   "Lucali",
+   "food",
+   "pizza",
+   40.6818,
+   -74.0004,
+   2
+  ],
+  [
+   "Di Fara Pizza",
+   "food",
+   "pizza",
+   40.625,
+   -73.9615,
+   2
+  ],
+  [
+   "Juliana's",
+   "food",
+   "pizza",
+   40.7026,
+   -73.9934,
+   2
+  ],
+  [
+   "Grimaldi's",
+   "food",
+   "pizza",
+   40.7026,
+   -73.9933,
+   2
+  ],
+  [
+   "John's of Bleecker Street",
+   "food",
+   "pizza",
+   40.7317,
+   -74.0034,
+   2
+  ],
+  [
+   "L&B Spumoni Gardens",
+   "food",
+   "pizza",
+   40.5947,
+   -73.9813,
+   2
+  ],
+  [
+   "Prince Street Pizza",
+   "food",
+   "pizza",
+   40.7231,
+   -73.9945,
+   2
+  ],
+  [
+   "Russ & Daughters",
+   "food",
+   "sandwich",
+   40.7226,
+   -73.9882,
+   2
+  ],
+  [
+   "Barney Greengrass",
+   "food",
+   "brunch",
+   40.788,
+   -73.9744,
+   2
+  ],
+  [
+   "Levain Bakery",
+   "food",
+   "bakery",
+   40.7799,
+   -73.9803,
+   2
+  ],
+  [
+   "Magnolia Bakery",
+   "food",
+   "bakery",
+   40.7359,
+   -74.005,
+   2
+  ],
+  [
+   "Dominique Ansel Bakery",
+   "food",
+   "bakery",
+   40.7252,
+   -74.003,
+   2
+  ],
+  [
+   "Junior's",
+   "food",
+   "brunch",
+   40.6902,
+   -73.9819,
+   2
+  ],
+  [
+   "Nathan's Famous",
+   "food",
+   "sandwich",
+   40.5753,
+   -73.9815,
+   2
+  ],
+  [
+   "Peter Luger Steak House",
+   "food",
+   "steak",
+   40.7098,
+   -73.9626,
+   3
+  ],
+  [
+   "Keens Steakhouse",
+   "food",
+   "steak",
+   40.7508,
+   -73.9865,
+   2
+  ],
+  [
+   "Sylvia's",
+   "food",
+   "soul food",
+   40.8087,
+   -73.9446,
+   2
+  ],
+  [
+   "Nom Wah Tea Parlor",
+   "food",
+   "dumplings",
+   40.7145,
+   -73.9982,
+   2
+  ],
+  [
+   "Xi'an Famous Foods",
+   "food",
+   "noodles",
+   40.7147,
+   -73.9983,
+   1
+  ],
+  [
+   "Carbone",
+   "food",
+   "dinner",
+   40.728,
+   -74.0002,
+   2
+  ],
+  [
+   "Gramercy Tavern",
+   "food",
+   "dinner",
+   40.7385,
+   -73.9885,
+   2
+  ],
+  [
+   "Le Bernardin",
+   "food",
+   "seafood",
+   40.7615,
+   -73.9818,
+   2
+  ],
+  [
+   "Balthazar",
+   "food",
+   "dinner",
+   40.7226,
+   -73.9982,
+   2
+  ],
+  [
+   "Veselka",
+   "food",
+   "brunch",
+   40.729,
+   -73.9871,
+   2
+  ],
+  [
+   "Grand Central Oyster Bar",
+   "food",
+   "seafood",
+   40.7523,
+   -73.9775,
+   2
+  ],
+  [
+   "Los Tacos No. 1",
+   "food",
+   "tacos",
+   40.7424,
+   -74.006,
+   2
+  ],
+  [
+   "Zabar's",
+   "food",
+   "sandwich",
+   40.7848,
+   -73.9796,
+   2
+  ],
+  [
+   "Ess-a-Bagel",
+   "food",
+   "sandwich",
+   40.7563,
+   -73.9705,
+   1
+  ],
+  [
+   "Jackson Diner",
+   "food",
+   "curry",
+   40.7476,
+   -73.89,
+   1
+  ],
+  [
+   "Lemon Ice King of Corona",
+   "food",
+   "dessert",
+   40.7437,
+   -73.8565,
+   2
+  ],
+  [
+   "Randazzo's Clam Bar",
+   "food",
+   "seafood",
+   40.5838,
+   -73.9491,
+   1
+  ],
+  [
+   "Mike's Deli",
+   "food",
+   "sandwich",
+   40.8545,
+   -73.8886,
+   1
+  ],
+  [
+   "Dominick's",
+   "food",
+   "dinner",
+   40.8543,
+   -73.8882,
+   1
+  ],
+  [
+   "McSorley's Old Ale House",
+   "drinks",
+   "bar",
+   40.7288,
+   -73.9897,
+   2
+  ],
+  [
+   "White Horse Tavern",
+   "drinks",
+   "bar",
+   40.7358,
+   -74.006,
+   2
+  ],
+  [
+   "Pete's Tavern",
+   "drinks",
+   "bar",
+   40.7366,
+   -73.9866,
+   1
+  ],
+  [
+   "Bohemian Hall",
+   "drinks",
+   "brewery",
+   40.7728,
+   -73.9157,
+   2
+  ],
+  [
+   "Comedy Cellar",
+   "stage",
+   "comedy",
+   40.7301,
+   -74.0005,
+   2
+  ],
+  [
+   "Brooklyn Academy of Music",
+   "stage",
+   "theater",
+   40.6865,
+   -73.9777,
+   2
+  ],
+  [
+   "Film Forum",
+   "movies",
+   "cinema",
+   40.7283,
+   -74.0042,
+   2
+  ],
+  [
+   "Metrograph",
+   "movies",
+   "cinema",
+   40.715,
+   -73.9911,
+   2
+  ],
+  [
+   "Nitehawk Cinema",
+   "movies",
+   "cinema",
+   40.716,
+   -73.9626,
+   1
+  ],
+  [
+   "Domino Park",
+   "parks",
+   "park",
+   40.714,
+   -73.968,
+   2
+  ],
+  [
+   "Gantry Plaza State Park",
+   "parks",
+   "park",
+   40.7452,
+   -73.9582,
+   2
+  ],
+  [
+   "Fort Tryon Park",
+   "parks",
+   "park",
+   40.862,
+   -73.932,
+   2
+  ],
+  [
+   "Summit One Vanderbilt",
+   "landmarks",
+   "landmark",
+   40.753,
+   -73.9786,
+   2
+  ],
+  [
+   "Top of the Rock",
+   "landmarks",
+   "landmark",
+   40.7593,
+   -73.9794,
+   2
+  ],
+  [
+   "Edge",
+   "landmarks",
+   "landmark",
+   40.7538,
+   -74.001,
+   2
+  ],
+  [
+   "Brooklyn Flea",
+   "shopping",
+   "market",
+   40.7031,
+   -73.989,
+   1
+  ],
+  [
+   "Smorgasburg",
+   "landmarks",
+   "market hall",
+   40.7215,
+   -73.962,
+   2
+  ],
+  [
+   "Staten Island Ferry",
+   "landmarks",
+   "landmark",
+   40.7013,
+   -74.013,
+   3
+  ],
+  [
+   "Roosevelt Island Tramway",
+   "landmarks",
+   "landmark",
+   40.7611,
+   -73.9641,
+   2
+  ],
+  [
+   "Snug Harbor Cultural Center",
+   "museums",
+   "cultural center",
+   40.644,
+   -74.102,
+   2
+  ],
+  [
+   "Sunnyside",
+   "landmarks",
+   "historic site",
+   41.0477,
+   -73.8698,
+   2
+  ],
+  [
+   "Lyndhurst",
+   "landmarks",
+   "historic site",
+   41.054,
+   -73.867,
+   2
+  ],
+  [
+   "Kykuit",
+   "landmarks",
+   "historic site",
+   41.0897,
+   -73.8445,
+   2
+  ],
+  [
+   "Playland",
+   "landmarks",
+   "amusement park",
+   40.966,
+   -73.674,
+   2
+  ],
+  [
+   "Kensico Dam Plaza",
+   "parks",
+   "park",
+   41.0738,
+   -73.7665,
+   2
+  ],
+  [
+   "New Croton Dam",
+   "landmarks",
+   "landmark",
+   41.2265,
+   -73.8554,
+   2
+  ],
+  [
+   "Rockefeller State Park Preserve",
+   "parks",
+   "trail",
+   41.111,
+   -73.837,
+   2
+  ],
+  [
+   "Untermyer Gardens",
+   "parks",
+   "garden",
+   40.967,
+   -73.887,
+   2
+  ],
+  [
+   "Jacob Burns Film Center",
+   "movies",
+   "cinema",
+   41.134,
+   -73.793,
+   2
+  ],
+  [
+   "Capitol Theatre",
+   "stage",
+   "music",
+   41.002,
+   -73.665,
+   2
+  ],
+  [
+   "Montauk Point Light",
+   "landmarks",
+   "historic site",
+   41.0709,
+   -71.8571,
+   3
+  ],
+  [
+   "Jones Beach State Park",
+   "parks",
+   "beach",
+   40.596,
+   -73.505,
+   3
+  ],
+  [
+   "Robert Moses State Park",
+   "parks",
+   "beach",
+   40.626,
+   -73.27,
+   2
+  ],
+  [
+   "Coopers Beach",
+   "parks",
+   "beach",
+   40.872,
+   -72.385,
+   2
+  ],
+  [
+   "Main Beach",
+   "parks",
+   "beach",
+   40.945,
+   -72.185,
+   2
+  ],
+  [
+   "Ditch Plains Beach",
+   "parks",
+   "beach",
+   41.039,
+   -71.917,
+   1
+  ],
+  [
+   "The Big Duck",
+   "landmarks",
+   "landmark",
+   40.904,
+   -72.623,
+   2
+  ],
+  [
+   "Oheka Castle",
+   "landmarks",
+   "historic site",
+   40.829,
+   -73.448,
+   2
+  ],
+  [
+   "Old Westbury Gardens",
+   "parks",
+   "garden",
+   40.773,
+   -73.595,
+   2
+  ],
+  [
+   "Planting Fields Arboretum",
+   "parks",
+   "garden",
+   40.864,
+   -73.556,
+   2
+  ],
+  [
+   "Sagamore Hill",
+   "landmarks",
+   "historic site",
+   40.8855,
+   -73.497,
+   2
+  ],
+  [
+   "Fire Island Lighthouse",
+   "landmarks",
+   "historic site",
+   40.6324,
+   -73.2186,
+   2
+  ],
+  [
+   "Cradle of Aviation Museum",
+   "museums",
+   "museum",
+   40.729,
+   -73.597,
+   2
+  ],
+  [
+   "Parrish Art Museum",
+   "museums",
+   "museum",
+   40.904,
+   -72.366,
+   2
+  ],
+  [
+   "UBS Arena",
+   "landmarks",
+   "stadium",
+   40.712,
+   -73.726,
+   1
+  ],
+  [
+   "The Paramount",
+   "stage",
+   "music",
+   40.872,
+   -73.428,
+   2
+  ],
+  [
+   "Bay Street Theater",
+   "stage",
+   "theater",
+   41.002,
+   -72.295,
+   1
+  ],
+  [
+   "Smalls Jazz Club",
+   "stage",
+   "music",
+   40.7343,
+   -74.0028,
+   2
+  ],
+  [
+   "MoMA PS1",
+   "museums",
+   "museum",
+   40.7455,
+   -73.9471,
+   2
+  ],
+  [
+   "Muscoot Farm",
+   "museums",
+   "museum",
+   41.2596,
+   -73.7296,
+   1
+  ],
+  [
+   "Belmont Park",
+   "landmarks",
+   "stadium",
+   40.715,
+   -73.722,
+   1
+  ],
+  [
+   "Green-Wood Cemetery",
+   "landmarks",
+   "landmark",
+   40.658,
+   -73.995,
+   2
+  ],
+  [
+   "Statue of Liberty",
+   "landmarks",
+   "landmark",
+   40.6892,
+   -74.0445,
+   3
+  ],
+  [
+   "Nassau Coliseum",
+   "landmarks",
+   "stadium",
+   40.7229,
+   -73.5907,
+   1
+  ],
+  [
+   "Stone Barns Center",
+   "parks",
+   "garden",
+   41.099,
+   -73.83,
+   1
+  ],
+  [
+   "Gray's Papaya",
+   "food",
+   "sandwich",
+   40.7783,
+   -73.9816,
+   2
+  ]
+ ],
+ "towns": {
+  "Milton": "Rye",
+  "Harmon": "Croton-on-Hudson",
+  "the Branch": "Smithtown",
+  "Scotts Corners": "Pound Ridge",
+  "Waverly": "Tuckahoe",
+  "Smithtown Pines": "Nissequogue",
+  "Hempstead Gardens": "West Hempstead",
+  "Spring Valley": "Reservation",
+  "East Garden City": "Uniondale",
+  "Lake Ronkonkoma": "Ronkonkoma",
+  "Eastview": "Pocantico Hills"
+ }
+}

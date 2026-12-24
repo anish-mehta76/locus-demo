@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
-import { ChevronRight, Clapperboard, Landmark, MapPin, Mountain, Music, Search, ShoppingBag, Trees, Utensils, Wine, type LucideIcon } from '@/ui/icons';
+import { Bike, ChevronRight, Clapperboard, Footprints, Landmark, MapPin, Mountain, Music, Search, ShoppingBag, Trees, Utensils, Wine, type LucideIcon } from '@/ui/icons';
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import Animated, { LinearTransition, useReducedMotion } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
-import { city, hood, searchCities, stateName } from '@/data';
+import { city, hood, hoodWord, searchCities, stateName, townFor } from '@/data';
 import { FRIENDS } from '@/data/people';
+import { miles } from '@/logic/geo';
 import { canSee, rank, viewScore, type ViewScore } from '@/logic/ratings';
 import { statusFor } from '@/logic/status';
 import { useStore, useViewLabel, useWorld } from '@/store';
@@ -51,14 +52,16 @@ export function TooFew({ s }: { s: ViewScore }) {
   const next = { friends: 'See all friends', locals: 'See locals', everyone: 'See everyone', person: '' }[s.wider];
   return <Row wrap style={{ justifyContent: 'space-between' }}><Muted>{who}</Muted><Button kind="plain" title={next} onPress={() => set({ view: { ...v, view: s.wider! } })} /></Row>;
 }
+/** "Pizza", or for a route, "Walk, 1.4 miles". */
+export const kindLine = (p: Place) => `${p.kind[0].toUpperCase()}${p.kind.slice(1)}${p.km ? `, ${miles(p.km)}` : ''}`;
 export const openPlace = (id: string) => router.push({ pathname: '/place/[id]', params: { id } });
 export function PlaceRow({ place, score, n, onPress, right, note }: { place: Place; score?: ViewScore; n?: number; onPress?: () => void; right?: ReactNode; note?: string }) {
   const t = useTheme(), been = useStore((s) => s.checkins.includes(place.id));
   return (
     <Press label={`${place.name}, ${place.kind}, ${hood(place.hoodId).name}`} onPress={onPress ?? (() => openPlace(place.id))}>
       <Row gap={12} style={{ paddingVertical: 8 }}>
-        <KindDot category={place.category} />
-        <View style={{ flex: 1 }}><T v="item" lines={2}>{n ? <T v="item" color={t.c.muted}>{n}  </T> : null}{place.name}</T><Muted lines={2}>{note ?? `${place.kind[0].toUpperCase()}${place.kind.slice(1)}, ${hood(place.hoodId).name}${place.price ? `, ${'$'.repeat(place.price)}` : ', free'}${been ? '. Been here' : ''}`}</Muted></View>
+        <KindDot category={place.category} kind={place.kind} />
+        <View style={{ flex: 1 }}><T v="item" lines={2}>{n ? <T v="item" color={t.c.muted}>{n}  </T> : null}{place.name}</T><Muted lines={2}>{note ?? `${kindLine(place)}, ${hood(place.hoodId).name}${place.path ? '' : place.price ? `, ${'$'.repeat(place.price)}` : ', free'}${been ? '. Been here' : ''}`}</Muted></View>
         {right ?? (score && <Score score={score.score} count={score.count} />)}
       </Row>
     </Press>
@@ -109,16 +112,16 @@ export function TasteBars({ taste, onChange }: { taste: Taste; onChange?: (c: Ca
 }
 export const Gap = () => <View style={{ height: SPACE.s }} />;
 
-const ICON: Record<Category, LucideIcon> = { food: Utensils, drinks: Wine, museums: Landmark, landmarks: Mountain, parks: Trees, movies: Clapperboard, stage: Music, shopping: ShoppingBag };
-export function KindDot({ category, size = 46 }: { category: Category; size?: number }) {
-  const t = useTheme(), Icon = ICON[category];
+const ICON: Record<Category, LucideIcon> = { food: Utensils, drinks: Wine, museums: Landmark, landmarks: Mountain, parks: Trees, walks: Footprints, movies: Clapperboard, stage: Music, shopping: ShoppingBag };
+export function KindDot({ category, kind, size = 46 }: { category: Category; kind?: string; size?: number }) {
+  const t = useTheme(), Icon = kind === 'bike ride' ? Bike : ICON[category];
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: t.c.surface, alignItems: 'center', justifyContent: 'center' }}><Icon size={size * 0.42} color={t.c.ink} strokeWidth={2} /></View>;
 }
 export function SearchBox({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (s: string) => void; placeholder: string }) {
   const t = useTheme();
   return <View style={{ justifyContent: 'center' }}><Input label={label} placeholder={placeholder} value={value} onChangeText={onChange} autoCorrect={false} style={{ paddingLeft: 48 }} /><View style={{ position: 'absolute', left: 18, pointerEvents: 'none' }}><Search size={19} color={t.c.muted} strokeWidth={2.4} /></View></View>;
 }
-export const cityLine = (c: City) => `${c.id === 'shanghai' ? 'China' : stateName(c.state)}. ${c.hoodCount} ${c.hoodCount === 1 ? 'neighborhood' : 'neighborhoods'}, ${c.placeCount.toLocaleString('en-US')} places`;
+export const cityLine = (c: City) => `${c.id === 'shanghai' ? 'China' : stateName(c.state)}. ${c.hoodCount} ${hoodWord(c.id, c.hoodCount)}, ${c.placeCount.toLocaleString('en-US')} places`;
 export function CityRow({ c, onPress, note }: { c: City; onPress: () => void; note?: string }) {
   const t = useTheme();
   return <Press label={`${c.name}, ${stateName(c.state)}`} onPress={onPress}><Row gap={14} style={{ minHeight: 60 }}><View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: t.c.surface, alignItems: 'center', justifyContent: 'center' }}><MapPin size={19} color={t.c.ink} strokeWidth={2.2} /></View><View style={{ flex: 1 }}><T v="item" lines={1}>{c.name}</T><Muted lines={1}>{note ?? cityLine(c)}</Muted></View><ChevronRight size={18} color={t.c.muted} /></Row></Press>;
@@ -128,7 +131,7 @@ export function CityResults({ q, onPick }: { q: string; onPick: (c: City) => voi
   const found = useMemo(() => searchCities(q), [q]);
   if (!q.trim()) return null;
   if (!found.length) return <T>Nothing called “{q.trim()}” here yet. We keep the top spots in each neighborhood, so try the area or a bigger city.</T>;
-  return <View>{found.map((c) => <CityRow key={c.id} c={c} onPress={() => onPick(c)} />)}</View>;
+  return <View>{found.map((c) => { const town = townFor(q, c); return <CityRow key={c.id} c={c} note={town ? `${town} is in here, with ${c.hoodCount - 1} other towns` : undefined} onPress={() => onPick(c)} />; })}</View>;
 }
 /** A city can have hundreds of neighborhoods, so: borough first where there is one, then search, then the busiest. */
 export function HoodPicker({ hoods, picked, onPick, role = 'radio', limit = 18 }: { hoods: Hood[]; picked: string[]; onPick: (id: string) => void; role?: 'radio' | 'checkbox' | 'button'; limit?: number }) {
@@ -146,7 +149,7 @@ export function HoodPicker({ hoods, picked, onPick, role = 'radio', limit = 18 }
     </Col>
   );
 }
-export const SampleNote = () => <Muted>Places are real, from Overture Maps. Scores are samples from made-up people until real ones join.</Muted>;
+export const SampleNote = () => <Muted>Places are real, from Overture Maps, OpenStreetMap and Wikidata. Scores are samples from made-up people until real ones join.</Muted>;
 /** Shown while a city's places load, and when they can't. */
 export function Loading({ name, failed, retry }: { name: string; failed: boolean; retry: () => void }) {
   return <Col gap={14} style={{ paddingVertical: 60, alignItems: 'center' }}>{failed ? <><T center>We couldn’t load {name}. Check your connection.</T><Button title="Try again" onPress={retry} /></> : <Muted>Opening {name}…</Muted>}</Col>;

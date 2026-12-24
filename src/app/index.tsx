@@ -30,7 +30,7 @@ export default function Landing() {
         <View style={{ flex: tablet ? 1.1 : undefined }}><USMap state={state} onState={setState} /><Muted center>{COUNT} cities, {HOODS.toLocaleString('en-US')} neighborhoods</Muted></View>
       </View>
       {!!FRIENDS.length && <Row gap={14} style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 18 }}><Avatar id="u-bob" size={52} /><View style={{ flex: 1 }}><T v="item">Bob eats. Trust Bob.</T><Muted>Pick a friend whose taste you’d follow anywhere, just for food.</Muted></View></Row>}
-      <Muted>Places are real, from Overture Maps. The people and their scores are made up for this demo.</Muted>
+      <Muted>Places are real, from open maps. The people and their scores are made up for this demo.</Muted>
       <Row gap={20}><Button kind="plain" title="Privacy" onPress={() => router.push('/privacy')} /><Button kind="plain" title="Terms" onPress={() => router.push('/terms')} /></Row>
     </Page>
   );
