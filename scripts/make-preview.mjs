@@ -22,11 +22,17 @@ for (const [find, put] of [[/window\.location\.href/g, 'window.__appUrl()'], [/(
 writeFileSync(`${out}/files/app.js`, code);
 mkdirSync(`${out}/data`, { recursive: true });
 for (const f of readdirSync('dist/data')) if (f !== 'index.json') cpSync(`dist/data/${f}`, `${out}/data/${f}`);
+for (const f of ['favicon.png', 'icon.png']) cpSync(`assets/images/${f}`, `${out}/${f}`);
 writeFileSync(`${out}/index.html`, `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Locus demo</title>
+<title>Locus</title>
+<meta name="application-name" content="Locus">
+<meta property="og:site_name" content="Locus">
+<meta property="og:title" content="Locus">
+<link rel="icon" type="image/png" sizes="96x96" href="favicon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <meta name="claude:search" content="Working demo of a phone-first city guide app that plans one day in a new place from your taste at home and what locals rate highest. Browse 789 US cities and thousands of neighborhoods with real places, rank where you have been by comparing two at a time, fly between cities over state borders, get a timed itinerary on a map. People and scores are samples.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
