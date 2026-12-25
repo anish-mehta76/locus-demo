@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor as T
 from overture import *
 s=FS();BOX=[(-125.1,24.3,-66.8,49.5),(-161,18.8,-154.7,22.4),(-180,54,-129,71.5),(121.1,30.9,121.9,31.5)]
 kind=sys.argv[1]
+if len(sys.argv)>2: import json;BOX=[tuple(b) for b in json.load(open(sys.argv[2]))]  # only these places
 if kind=='div':
     F=[BASE+'theme=divisions/type=division'];cols=['id','country','subtype','class','names.primary','region','population','bbox.xmin','bbox.ymin','parent_division_id','hierarchies']
 else:

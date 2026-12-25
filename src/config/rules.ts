@@ -34,6 +34,18 @@ export const ROUTE = {
   unusedPenaltyPerMin: 0.35,
 };
 
+/**
+ * How far a day may roam. `near` is the default and uses ROUTE as it is. `one` stays in a single neighborhood.
+ * `city` is for a first visit: it accepts longer rides to link the best of a whole city, and favors places everyone has heard of.
+ */
+export const SCOPES = {
+  one: { ...ROUTE, maxAreas: 1 },
+  near: ROUTE,
+  city: { ...ROUTE, maxAreas: 4, neighborKm: 14, maxLegMinutes: 40, maxTravelShare: 0.28, travelPenaltyPerMin: 0.7, extraAreaPenalty: -10 },
+};
+/** Extra points in a whole-city day, by fame 0-3. */
+export const CITY_FAME = [0, 6, 16, 26];
+
 export const MEALS = {
   lunch: { from: 11 * 60 + 30, to: 14 * 60 },
   dinner: { from: 17 * 60 + 30, to: 20 * 60 + 15 },

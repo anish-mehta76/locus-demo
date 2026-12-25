@@ -83,7 +83,7 @@ type Props = {
 export const USMap = memo(function USMap(props: Props) {
   const [from, setFrom] = useState<Look>();
   return (
-    <Expandable full={(size, close) => <States {...props} {...size} full from={from} onCity={props.onCity && ((id) => { close(); props.onCity!(id); })} onHood={props.onHood && ((id) => { close(); props.onHood!(id); })} />}>
+    <Expandable full={(size, close) => <States {...props} {...size} full from={from} onCity={props.onCity && ((id) => close(() => props.onCity!(id)))} onHood={props.onHood && ((id) => close(() => props.onHood!(id)))} />}>
       {(open) => <States {...props} onFull={(look) => { setFrom(look); open(); }} />}
     </Expandable>
   );
@@ -142,14 +142,14 @@ function States({ state, onState, been = NONE, onCity, cityLabel = (n) => `Open 
     type Label = { key: string; name: string; x: number; y: number; half: number; kind: 'state' | 'city' | 'hood'; st?: string };
     const out: Label[] = [], taken: number[][] = full ? [[w - 64, 0, w, 64 + inset.top], [w - 64, height - 120 - inset.bottom, w, height], [0, height - 116 - inset.bottom, 220, height]] : here && onCity ? [[0, height - 60, 230, height]] : [];
     const add = (kind: Label['kind'], x: Shape, name: string, st?: string) => {
-      const half = name.length * 3.5 + 4, X = (x.x - v.x) * v.s + w / 2, small = kind === 'city' && (x.box[3] - x.box[1]) * v.s < 30, Y = ((small ? x.box[3] : x.y) - v.y) * v.s + height / 2 + (small ? 10 : 0), b = [X - half, Y - 9, X + half, Y + 9];
-      if (b[0] < 4 || b[2] > w - 4 || b[1] < 4 || b[3] > height - 4 || taken.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) return;
+      const half = name.length * 3.5 + 4, X = (x.x - v.x) * v.s + w / 2, small = kind === 'city' && (x.box[3] - x.box[1]) * v.s < 30, air = kind === 'state' ? 2 : 9, Y = ((small ? x.box[3] : x.y) - v.y) * v.s + height / 2 + (small ? 10 : 0), b = [X - half - air, Y - 9 - air / 2, X + half + air, Y + 9 + air / 2];
+      if (b[0] < 0 || b[2] > w || b[1] < 0 || b[3] > height || taken.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) return;
       taken.push(b); out.push({ key: x.id, name, x: X, y: Y, half, kind, st });
     };
     const splits = new Set(splitKey ? splitKey.split(',') : []), shown = new Set(cityKey.split(','));
     if (!splits.size) for (const x of STATES) { const room = (x.box[2] - x.box[0]) * v.s; if (room > 30 && !(shown.size > 1 && x.id === state)) add('state', x, room > x.name.length * 7 + 14 ? x.name : x.id, x.id); }
-    for (const c of allCities) { if (out.length > (w > 500 ? 60 : 30)) break; if (shown.has(c.id) && !(splits.has(c.id) && cityData(c.id))) add('city', c, c.name); }
-    for (const id of splits) for (const h of hoodsIn(id)?.hoods ?? []) { if (out.length > (w > 500 ? 90 : 40)) break; if ((h.box[2] - h.box[0]) * v.s > 34) add('hood', h, h.name); }
+    for (const c of allCities) { if (out.length > (w > 500 ? 22 : 10)) break; if (shown.has(c.id) && !(splits.has(c.id) && cityData(c.id))) add('city', c, c.name); }
+    for (const id of splits) for (const h of hoodsIn(id)?.hoods ?? []) { if (out.length > (w > 500 ? 26 : 12)) break; if ((h.box[2] - h.box[0]) * v.s > h.name.length * 7 + 4) add('hood', h, h.name); }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
   }, [v, moving, full, near, w, height, inset, cityKey, splitKey, loaded, state, !!here, onCity]);
@@ -171,7 +171,7 @@ function States({ state, onState, been = NONE, onCity, cityLabel = (n) => `Open 
               <G stroke={edge} strokeWidth={1.1 * px}>{hoodLayer}</G>
             </G>
           </Svg>}
-          {labels.map((l) => <View key={l.kind + l.key} style={{ position: 'absolute', left: l.x - l.half - 10, top: l.y - 9, width: l.half * 2 + 20, pointerEvents: 'none' }}><T v="small" bold={l.kind !== 'hood'} center lines={1} color={!near && l.st === state ? t.c.onAccent : l.kind === 'state' && near ? t.c.muted : t.c.ink} style={{ fontSize: 12, lineHeight: 18 }}>{l.name}</T></View>)}
+          {labels.map((l) => <View key={l.kind + l.key} style={{ position: 'absolute', left: l.x - l.half - 10, top: l.y - 9, width: l.half * 2 + 20, pointerEvents: 'none' }}><T v="small" bold={l.kind !== 'hood'} center lines={1} color={!near && l.st === state ? t.c.onAccent : l.kind === 'state' && near ? t.c.muted : t.c.ink} style={{ fontSize: 12, lineHeight: 18, ...(near && { textShadowColor: t.c.land, textShadowRadius: 4, textShadowOffset: { width: 0, height: 0 } }) }}>{l.name}</T></View>)}
           {full ? <>
             <View style={{ position: 'absolute', right: 12, bottom: 12 + inset.bottom }}><ZoomButtons by={by} least={least} fill={button} /></View>
             <View style={{ position: 'absolute', left: 12, bottom: 12 + inset.bottom, gap: 8, alignItems: 'flex-start', pointerEvents: 'box-none' }}>{openCity}{away && reset}</View>

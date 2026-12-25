@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { cityOfPlace, hood, loadCity, place, placesIn } from '@/data';
 import { FRIENDS, sampleRatings, sampleUser } from '@/data/people';
+import { firstWants } from '@/logic/visits';
 import type { DayOptions, Plan } from '@/logic/itinerary';
 import { emptyRanking, ordered, scoreOf, type Ranking } from '@/logic/ranking';
 import type { ViewChoice, World } from '@/logic/ratings';
@@ -15,17 +16,20 @@ import type { Category, Mode, Place, Privacy, Rating, Swipe, Taste, TrustLevel, 
 export type Trip = {
   id: string; title: string; cityId: string; hoodIds: string[]; mode: Mode; options: DayOptions; startName?: string; endName?: string;
   swipes: Record<string, Swipe>; view?: ViewChoice; must: string[]; later: string[]; plan: Plan; guide?: 'public' | 'private';
+  /** Set once someone arranges the day themselves: from then on their order stands, and these are the visits they've made longer or shorter. */ own?: boolean; stays?: Record<string, number>;
+  /** The friend whose guide this started from. */ from?: string;
 };
 export type Data = {
   onboarded: boolean; name: string; homeHood: string; favorites: string[]; least: string[]; swipes: Record<string, Swipe>;
-  overrides: Partial<Taste>; checkins: string[]; ranking: Ranking; tips: Record<string, string>;
+  overrides: Partial<Taste>; checkins: string[]; /** Want to go, newest first. */ wants: string[]; ranking: Ranking; tips: Record<string, string>;
   friends: string[]; incoming: string[]; outgoing: string[]; blocked: string[]; reported: string[]; trust: TrustMap; privacy: Privacy;
-  trips: Trip[]; view: ViewChoice; flown: string[];
+  trips: Trip[]; view: ViewChoice; flown: string[]; /** Swipe sounds. */ sound: boolean;
 };
 type Actions = {
   set(p: Partial<Data>): void;
   swipe(id: string, s?: Swipe): void;
   checkIn(id: string): void;
+  toggleWant(id: string): void;
   setTip(id: string, tip: string): void;
   setTrust(friend: string, c: Category, level?: TrustLevel): void;
   saveTrip(t: Trip): void;
@@ -35,8 +39,8 @@ type Actions = {
 };
 export const FIRST_HOME = 'new-york-ny:forest-hills';
 const blank: Data = {
-  onboarded: false, name: '', homeHood: FIRST_HOME, favorites: [], least: [], swipes: {}, overrides: {}, checkins: [], ranking: emptyRanking(), tips: {},
-  friends: [], incoming: [], outgoing: [], blocked: [], reported: [], trust: {}, privacy: 'friends', trips: [], view: { view: 'locals' }, flown: [],
+  onboarded: false, name: '', homeHood: FIRST_HOME, favorites: [], least: [], swipes: {}, overrides: {}, checkins: [], wants: [], ranking: emptyRanking(), tips: {},
+  friends: [], incoming: [], outgoing: [], blocked: [], reported: [], trust: {}, privacy: 'friends', trips: [], view: { view: 'locals' }, flown: [], sound: true,
 };
 const has = (id: string) => FRIENDS.some((f) => f.id === id);
 const DEMO_FRIENDS = { friends: ['u-bob', 'u-mei', 'u-priya', 'u-dante', 'u-ruth'].filter(has), incoming: ['u-theo'].filter(has) };
@@ -52,7 +56,8 @@ export const useStore = create<Data & Actions>()(persist((set) => ({
   ...blank,
   set: (p) => set(p),
   swipe: (id, s) => set((d) => { const swipes = { ...d.swipes }; if (s) swipes[id] = s; else delete swipes[id]; return { swipes }; }),
-  checkIn: (id) => set((d) => (d.checkins.includes(id) ? d : { checkins: [...d.checkins, id] })),
+  checkIn: (id) => set((d) => (d.checkins.includes(id) ? d : { checkins: [...d.checkins, id], wants: d.wants.filter((x) => x !== id) })),
+  toggleWant: (id) => set((d) => ({ wants: d.wants.includes(id) ? d.wants.filter((x) => x !== id) : [id, ...d.wants] })),
   setTip: (id, tip) => set((d) => { const tips = { ...d.tips }; if (tip) tips[id] = tip; else delete tips[id]; return { tips }; }),
   setTrust: (f, c, level) => set((d) => { const mine = { ...d.trust[f] }; if (level) mine[c] = level; else delete mine[c]; return { trust: { ...d.trust, [f]: mine } }; }),
   saveTrip: (t) => set((d) => ({ trips: [t, ...d.trips.filter((x) => x.id !== t.id)] })),
@@ -64,7 +69,7 @@ export const useStore = create<Data & Actions>()(persist((set) => ({
     const local = known(FIRST_HOME, 6), rest = [...known('new-york-ny:astoria', 3), ...known('chicago-il:pilsen', 3)];
     const been = [...local, ...rest], parks = placesIn([FIRST_HOME]).filter((p) => p.category === 'parks' && !been.includes(p.id)).map((p) => p.id).slice(0, 2);
     set({
-      ...blank, ...DEMO_FRIENDS, onboarded: true, name: 'Sam', checkins: [...been, ...parks],
+      ...blank, ...DEMO_FRIENDS, onboarded: true, name: 'Sam', checkins: [...been, ...parks], wants: firstWants([FIRST_HOME, 'new-york-ny:astoria', 'chicago-il:pilsen'].flatMap((h) => placesIn([h])), [...been, ...parks]),
       favorites: local.slice(0, 3), ranking: { great: been, fine: parks, no: [] },
       swipes: Object.fromEntries(placesIn([FIRST_HOME]).filter((p) => p.category === 'food' && !been.includes(p.id)).slice(0, 4).map((p) => [p.id, 'like' as const])),
       overrides: { museums: 30 }, trust: { 'u-bob': { food: 'medium' } },
@@ -75,7 +80,7 @@ export const useStore = create<Data & Actions>()(persist((set) => ({
 export { DEMO_FRIENDS };
 
 /** Every city the saved data mentions. They load before the app opens, so screens can read places directly. */
-export const citiesInUse = (d: Data) => [...new Set([d.homeHood.split(':')[0], ...[...d.checkins, ...ordered(d.ranking), ...d.favorites, ...d.least, ...Object.keys(d.swipes)].map(cityOfPlace), ...d.trips.map((t) => t.cityId)])];
+export const citiesInUse = (d: Data) => [...new Set([d.homeHood.split(':')[0], ...[...d.checkins, ...d.wants, ...ordered(d.ranking), ...d.favorites, ...d.least, ...Object.keys(d.swipes)].map(cityOfPlace), ...d.trips.map((t) => t.cityId)])];
 
 export function visitedIn(checkins: string[], hoodId: string) {
   const all = new Set(placesIn([hoodId]).map((p) => p.id));

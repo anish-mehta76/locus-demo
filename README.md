@@ -5,7 +5,7 @@ One Expo codebase for iPhone and web.
 
 Website: https://anish-mehta76.github.io/locus-demo/ (updates on every push to `main`)
 
-The US places are real: every state, 778 cities and areas, and all five boroughs of New York. The people and their scores are samples,
+The US places are real: every state, 863 cities and areas, and all five boroughs of New York. The people and their scores are samples,
 and Shanghai's places are invented; the app says so. To drop the sample people, set `SAMPLE_PEOPLE` to `false` in `src/config/rules.ts`.
 
 ## Get it on your computer
@@ -52,6 +52,11 @@ If Expo Go says the project is incompatible, its App Store version is on a diffe
 | `src/data/` | Places, sample people and map shapes, behind one interface |
 | `public/data/` | One file of places per state, loaded when needed |
 | `src/features/flight*` | The flight across the map |
+| `src/config/tags.ts` | Outing types (restaurants, drinks, shows…) and what each place is good for |
+| `src/logic/find.ts` | Search, filters and sorting |
+| `src/logic/options.ts` | The different days offered for one trip |
+| `src/logic/friend-guides.ts` | Friends' guides, made from sample ratings for now |
+| `src/config/sounds.json` | Swipe sounds. Run `node scripts/make-sounds.mjs` after a change |
 | `src/ui/theme.ts` | Colors and type, light and dark |
 | `scripts/places/` | How the place data is made |
 | `src/app/` | Screens |
@@ -62,6 +67,11 @@ If Expo Go says the project is incompatible, its App Store version is on a diffe
 Places come from [Overture Maps](https://overturemaps.org), an open map dataset. New York City, Westchester and
 Long Island go deeper: they're checked against OpenStreetMap and Wikidata, carry real opening hours where
 OpenStreetMap has them, know which places are famous, and include walks, bike rides and shopping streets.
+
+The New York area also has written guides in `scripts/places/guide/`: what a place is like, what not to miss and a tip, plus
+a line on each neighborhood. `about.py` joins them with websites, phone numbers and cuisines from OpenStreetMap into
+`public/data/about-*.json`. Run it after `metro.py` with `python about.py <folder with the OpenStreetMap download> <public/data>`.
+Places nobody has written up get a description made from what the data says about them (`src/logic/describe.ts`).
 
 Google's terms don't allow storing its place database, so each place links to Google Maps for hours, photos, reviews and directions instead.
 
@@ -102,6 +112,18 @@ curl -L 'https://data.cityofnewyork.us/resource/wmsu-5muw.geojson?$limit=60000' 
 cd .. && python ../locus-demo/scripts/places/borders.py borders ../locus-demo/public/data
 python ../locus-demo/scripts/places/outlines.py borders ../locus-demo/public/data   # city edges and finer states, for the US map up close
 ```
+
+Then the sights people travel for, in every city outside the New York area (from Wikidata, ranked by how many languages have
+an article on them):
+
+```sh
+python ../locus-demo/scripts/places/famous_pull.py ../locus-demo/public/data
+python ../locus-demo/scripts/places/famous.py ../locus-demo/public/data
+```
+
+To add cities that are missing without touching the others, put `us_place:usplace` from the Census in `borders/` as well and run
+`cities.py <public/data>`, `pull.py pl raw/boxes.json`, `build.py <public/data> add`, `borders.py borders <public/data> new`,
+`outlines.py borders <public/data> new`, then the two above.
 
 Hand corrections live in `metro_fixes.json`: places to add, skip, rename or move to another kind. Walks and rides live
 in `walks.json`, with their paths traced from OpenStreetMap.

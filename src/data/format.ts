@@ -24,3 +24,10 @@ export type MovedFile = { places: Record<string, string>; hoods: Record<string, 
 
 /** For the US map close up. Rings are a first lng, lat and then steps from it, in 1/10,000 degree. */
 export type OutlinesFile = { cities: Record<string, number[][]>; states: Record<string, number[][]> };
+
+/** What scripts/places/about.py writes for the areas that go deeper. Short keys, since most of the file is keys. */
+export type AboutFile = {
+  p: Record<string, { b?: string; h?: string[]; t?: string; c?: string[]; w?: string; n?: string; y?: number; o?: 1; v?: 1; g?: 1; r?: 1; a?: 1 }>;
+  /** One line on a neighborhood or town. */
+  h: Record<string, string>;
+};

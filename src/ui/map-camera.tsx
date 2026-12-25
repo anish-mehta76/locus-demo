@@ -19,7 +19,8 @@ export const NO_INSET: Inset = { top: 0, bottom: 0 };
 /** `home` is the starting view, `whole` the furthest you can pull back, `most` the closest zoom, `bounds` how far you can drag. */
 export function useCamera({ w, height, home, whole, bounds, most, full, first }: { w: number; height: number; home: Look | null; whole: Look | null; bounds?: Box; most: number; full: boolean; /** Where to open instead of `home`, as a zoom over the whole. */ first?: Look }) {
   const still = useReducedMotion(), [look, setLook] = useState<Look | null>(null), [moving, setMoving] = useState(false);
-  const v = look ?? home;
+  // A page left open behind another has no width, so no `home`. Draw nothing then, but keep `look` for coming back.
+  const v = home && (look ?? home);
   // Moving between views: zoom at an even pace, and slide so the target stays put on the way in.
   const raf = useRef(0), now = useRef<Look | null>(null), last = useRef<{ home: Look; w: number } | null>(null);
   useEffect(() => { now.current = v; });
@@ -51,7 +52,7 @@ export function useCamera({ w, height, home, whole, bounds, most, full, first }:
     const s = Math.max(whole!.s, Math.min(most, l.s)), b = bounds!;
     return s <= whole!.s * 1.001 ? whole! : { s, x: Math.max(b[0], Math.min(b[2], l.x)), y: Math.max(b[1], Math.min(b[3], l.y)) };
   }, [whole, most, bounds]);
-  const by = (f: number) => { const c = now.current!; go(hold({ ...c, s: c.s * f }), hold({ ...c, s: c.s * f })); };
+  const by = (f: number) => { const c = now.current; if (!c || !whole) return; go(hold({ ...c, s: c.s * f }), hold({ ...c, s: c.s * f })); };
 
   /** Zoom while keeping the spot under (px, py) where it is. */
   const zoomAt = useCallback((l: Look, k: number, px: number, py: number) => {
@@ -86,16 +87,18 @@ export function useCamera({ w, height, home, whole, bounds, most, full, first }:
 }
 
 /** A map in the page, plus the same map over the whole screen. `title` names what is picked, at the top of the big one. */
-export function Expandable({ title, full, children }: { title?: string; full: (size: { height: number; inset: Inset }, close: () => void) => ReactNode; children: (open: () => void) => ReactNode }) {
+export function Expandable({ title, full, children }: { title?: string; full: (size: { height: number; inset: Inset }, close: (then?: () => void) => void) => ReactNode; children: (open: () => void) => ReactNode }) {
   const t = useTheme(), inset = useSafeAreaInsets(), { height } = useWindowDimensions(), still = useReducedMotion();
-  const [open, setOpen] = useState(false), close = () => setOpen(false);
+  const [open, setOpen] = useState(false);
+  // Going to another page freezes this one, so the big map has to be gone first or it stays on top.
+  const close = (then?: () => void) => { setOpen(false); if (then) setTimeout(then, 0); };
   return (
     <>
       {children(() => setOpen(true))}
-      <Modal visible={open} animationType={still ? 'none' : 'fade'} onRequestClose={close}>
+      <Modal visible={open} animationType={still ? 'none' : 'fade'} onRequestClose={() => close()}>
         {open && <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.c.bg }}>
           {full({ height, inset }, close)}
-          <View style={{ position: 'absolute', top: inset.top + 12, right: 12 }}><IconButton icon={X} label="Close the map" size={48} fill={t.c.card} onPress={close} /></View>
+          <View style={{ position: 'absolute', top: inset.top + 12, right: 12 }}><IconButton icon={X} label="Close the map" size={48} fill={t.c.card} onPress={() => close()} /></View>
           {!!title && <View style={{ position: 'absolute', top: inset.top + 12, left: 12, right: 72, alignItems: 'flex-start', pointerEvents: 'none' }}><View style={{ minHeight: 48, paddingHorizontal: 18, justifyContent: 'center', borderRadius: 24, backgroundColor: t.c.card }}><T v="small" bold>{title}</T></View></View>}
         </GestureHandlerRootView>}
       </Modal>

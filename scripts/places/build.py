@@ -1,33 +1,33 @@
 """Turns raw Overture Maps extracts (pull.py, pull_areas.py) into the small files the app loads: public/data/.
-Run from the folder that holds raw/:  python build.py <output folder>"""
+Run from the folder that holds raw/ and borders/:  python build.py <output folder>
+With `add` at the end it only adds cities that aren't there yet, and leaves the rest exactly as they are."""
 import json, math, re, sys, time
 from collections import defaultdict
 import numpy as np, pandas as pd, pyarrow.parquet as pq, shapely
 from scipy.spatial import cKDTree
+from cities import BORO, choose, divisions, having
 from kinds import JUNK, K, PARK, tidy
 OUT = sys.argv[1]; HERE = __file__.rsplit('/', 1)[0]; T0 = time.time(); log = lambda *a: print(f'{time.time()-T0:5.1f}s', *a, flush=True)
 MIX = {'food': .42, 'drinks': .13, 'museums': .1, 'parks': .1, 'stage': .08, 'shopping': .1, 'landmarks': .04, 'movies': .03}
 
-div = pq.read_table('raw/div.parquet').to_pandas().rename(columns={'names.primary': 'n', 'bbox.xmin': 'x', 'bbox.ymin': 'y'})
-us = div[div.country == 'US']
-BORO = {'Brooklyn', 'Queens', 'Manhattan', 'The Bronx', 'Staten Island'}
-loc = us[(us.subtype == 'locality') & us.population.notna() & us.region.notna() & ~((us.region == 'US-NY') & us.n.isin(BORO))].sort_values('population', ascending=False).drop_duplicates(['n', 'region'])
-loc = loc[~loc.n.str.contains(r'Township|Charter|County|Town of|CDP|Unorganized', na=True)]
-pick = pd.concat([loc[loc.population > 50000], loc.groupby('region').head(3)]).drop_duplicates('id').sort_values('population', ascending=False).reset_index(drop=True)
-area = pq.read_table('raw/area.parquet').to_pandas()
-geom = {i: g for i, g in zip(area.division_id, area.geometry)}
-pick = pick[pick.id.isin(geom)].reset_index(drop=True)
-polys = [shapely.make_valid(shapely.from_wkb(geom[i])) for i in pick.id]
+ADD = 'add' in sys.argv[2:]; old = json.load(open(f'{OUT}/index.json')) if ADD else None  # add: only cities the app doesn't have
+us = divisions(); pick, polys = choose(us, having(OUT) if ADD else None)
 log(len(pick), 'cities in', pick.region.nunique(), 'states')
 
 _f = pq.read_table('raw/fame.parquet').to_pandas(); FAME = set(_f.id[_f.wiki])
 # Neighborhoods, by the city they belong to.
 city_ix = {i: j for j, i in enumerate(pick.id)}
+# Where a city is its own county, its neighborhoods are listed under the county.
+for r in us[us.subtype == 'county'].itertuples():
+    j = next((j for j, c in enumerate(pick.itertuples()) if c.n == r.n and c.region == r.region), None)
+    if j is not None: city_ix[r.id] = j
+edges = shapely.STRtree(polys)
 hoods = defaultdict(list)
 for r in us[us.subtype.isin(['neighborhood', 'microhood', 'macrohood'])].itertuples():
     if not isinstance(r.n, str) or r.n in BORO or re.search(r'Community Board|Census|District \d|Historic District|Homeowner|Subdivision|Apartments|Mobile|Trailer|Estates$|\d{3}|Triangle( |$)(?!Park)|Plaza|Houses$|Veterans Square|^Urban Plaza|Beastie|Duffy Square|Bartel|Junction$|Monument|Loop Gate|Paseo|^The Hole$|Theatre District$', r.n): continue
     chain = [z for h in r.hierarchies for z in h]
     j = next((city_ix[z['division_id']] for z in chain if z['division_id'] in city_ix), None)
+    if j is None: j = next((int(i) for i in edges.query(shapely.Point(r.x, r.y), 'within')), None)
     if j is None: continue
     boro = next((z['name'] for z in chain if z['name'] in BORO), None)
     hoods[j].append((r.n, r.y, r.x, boro, r.id, r.subtype))
@@ -69,7 +69,7 @@ def ring(g, tol):
         if q.geom_type != 'Polygon' or q.area < tol * tol * 12: continue
         out.append((q.area, [int(round(v * 1e4)) for xy in q.exterior.coords[:-1] for v in xy]))
     out.sort(key=lambda z: -z[0]); return [r for _, r in out[:12]]
-kinds = sorted({v for v in K.values() if v[0] != '_station'}); kix = {v: i for i, v in enumerate(kinds)}
+kinds = sorted({v for v in K.values() if v[0] != '_station'}); kinds = [tuple(k) for k in old['kinds']] if ADD else kinds; kix = {v: i for i, v in enumerate(kinds)}
 # New York's legal boundary runs through the harbor, so draw its shoreline instead (US Atlas, Census Bureau).
 NYC = shapely.from_geojson(open(f'{HERE}/nyc-land.json').read())
 # Stations checked by hand where Overture has them in the wrong spot.
@@ -138,6 +138,7 @@ for j, c in pick.iterrows():
     index.append([cid, c.n, c.region[3:], round(float(np.median(g.y)), 4), round(float(np.median(g.x)), 4), int(pop), len(hh), len(pl)]); total += len(pl)
 size = 0
 for s, v in states.items():
+    if ADD: v = {**json.load(open(f'{OUT}/{s}.json')), **v}
     b = json.dumps(v, ensure_ascii=False, separators=(',', ':')); size += len(b.encode()); open(f'{OUT}/{s}.json', 'w').write(b)
-json.dump({'kinds': kinds, 'cities': index}, open(f'{OUT}/index.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+json.dump({**old, 'cities': sorted(old['cities'] + index, key=lambda c: -c[5])} if ADD else {'kinds': kinds, 'cities': index}, open(f'{OUT}/index.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 log(len(index), 'cities,', sum(c[6] for c in index), 'neighborhoods,', total, 'places,', round(size / 1e6, 1), 'MB')

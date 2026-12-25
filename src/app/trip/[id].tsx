@@ -1,20 +1,22 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Repeat, Share2, Trash2, X } from '@/ui/icons';
+import { ArrowDown, ArrowUp, Pencil, Plus, Repeat, Share2, Trash2, X } from '@/ui/icons';
 import { useMemo, useState } from 'react';
 import { Platform, ScrollView, Share, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND } from '@/config/brand';
 import { hood, hoodsOf, place, placesIn } from '@/data';
-import { alternatives, bestOrder, clock, leftFar, planDay, type Plan } from '@/logic/itinerary';
+import { alternatives, bestOrder, clock, insertAt, isMeal, layOut, leftFar, planDay, problems, type DayOptions, type Plan } from '@/logic/itinerary';
 import { placeScore, reasonFor } from '@/logic/score';
-import { kindLine, KindDot, openPlace } from '@/features/shared';
+import { DayDetails, LONG } from '@/features/day-details';
+import { FinderBar, FinderResults, useFinder } from '@/features/finder';
+import { factLine, KindDot, openPlace, TagPill } from '@/features/shared';
+import { summary } from '@/logic/describe';
 import { directionsUrl, openLink, routeUrl } from '../place/[id]';
 import { useScoreInput, useStatus, useStore, type Trip } from '@/store';
 import type { Place } from '@/types';
-import { CATEGORY_LABEL } from '@/types';
 import { Art } from '@/ui/art';
 import { CityMap, type Pin } from '@/ui/city-map';
-import { Back, Button, Chip, Col, IconButton, Muted, Page, Press, Row, Sheet, T } from '@/ui/kit';
+import { Back, Button, Chip, Col, IconButton, Input, Muted, Page, Press, Row, Sheet, T } from '@/ui/kit';
 import { TAB_SPACE, useLayout, useTheme } from '@/ui/theme';
 
 export default function TripPage() {
@@ -24,37 +26,53 @@ export default function TripPage() {
   return <Day trip={trip} />;
 }
 const NAMES = { back: 'Back to your day', pile: 'Your day' };
-const near = (n: number) => `${Math.floor(n / 60) ? `${Math.floor(n / 60)} hr ` : ''}${n % 60 ? `${n % 60} min` : ''}`.trim();
+const near = (n: number) => `${Math.floor(n / 60) ? `${Math.floor(n / 60)} hr ` : ''}${n % 60 || n < 60 ? `${n % 60} min` : ''}`.trim();
 
 function Day({ trip }: { trip: Trip }) {
   const t = useTheme(), { wide, gutter, height } = useLayout(), inset = useSafeAreaInsets(), save = useStore((s) => s.saveTrip), remove = useStore((s) => s.removeTrip);
   const score = useScoreInput(trip.mode, trip.swipes, trip.view);
-  const [active, setActive] = useState(trip.plan.stops[0].placeId), [swap, setSwap] = useState<number | null>(null), [note, setNote] = useState(''), [shareText, setShareText] = useState('');
+  const [active, setActive] = useState(trip.plan.stops[0].placeId), [swap, setSwap] = useState<number | null>(null), [editing, setEditing] = useState(false), [adding, setAdding] = useState(false), [note, setNote] = useState(''), [shareText, setShareText] = useState('');
   const [tops] = useState(() => new Map<string, number>());
   const status = useStatus(trip.hoodIds[0]);
   const { plan, options: o } = trip;
   const stops = plan.stops.map((s) => ({ ...s, p: place(s.placeId)! }));
   const input = useMemo(() => ({ places: placesIn(trip.hoodIds).filter((p) => trip.swipes[p.id] !== 'dislike'), hoods: hoodsOf(trip.cityId).filter((h) => trip.hoodIds.includes(h.id)), scoreOf: (p: Place) => placeScore(score, p), options: trip.options }), [trip, score]);
-  const options = swap === null ? [] : alternatives(plan, swap, input);
+  const list = stops.map((s) => s.p), problem = stops.map((s) => (trip.own ? problems(s, s.p, o) : []));
+  // Once someone arranges the day themselves, their order stands and only the clock is worked out again.
+  const arrange = (next: Place[], extra: Partial<Trip> = {}, opts: DayOptions = extra.options ?? o) => put(layOut(next, opts, extra.stays ?? trip.stays), { own: true, ...extra }, true);
+  const move = (i: number, by: number) => { const next = [...list]; [next[i], next[i + by]] = [next[i + by], next[i]]; arrange(next); setActive(list[i].id); };
+  const stay = (i: number, by: number) => { const p = list[i], now = stops[i].leave - stops[i].arrive; arrange(list, { stays: { ...trip.stays, [p.id]: Math.max(15, now + by) } }); };
+  const add = (p: Place) => {
+    const i = trip.own ? insertAt(list, p, o) : -1, neat = trip.own ? null : bestOrder([...list, p], o);
+    // A neat fit keeps the day's own rules. Otherwise it goes in where it costs least, and any clash is shown.
+    if (neat && neat.stops.length === list.length + 1) put(neat, {}, true); else { const at = i < 0 ? insertAt(list, p, o) : i; arrange([...list.slice(0, at), p, ...list.slice(at)]); }
+    setNote(`Added ${p.name}. Times updated.`); setAdding(false); setActive(p.id);
+  };
+  const others = () => { const out = list[swap!]; return input.places.filter((p) => !list.includes(p) && plan.areas.includes(p.hoodId) && isMeal(p) === isMeal(out)).map((p) => ({ p, v: input.scoreOf(p) + (p.kind === out.kind ? 15 : 0) + (p.hoodId === out.hoodId ? 10 : 0) })).sort((a, b) => b.v - a.v).slice(0, 6).map(({ p }) => ({ place: p, plan: layOut(list.map((x, k) => (k === swap ? p : x)), o, trip.stays) })); };
+  const neatSwaps = swap === null || trip.own ? [] : alternatives(plan, swap, input), options = swap === null ? [] : neatSwaps.length ? neatSwaps : others();
   const liked = Object.entries(trip.swipes).filter(([, x]) => x === 'like').map(([k]) => place(k)).filter((p): p is Place => !!p);
   const far = leftFar(plan, liked).find((p) => !trip.later.includes(p.id));
-  const put = (plan: Plan, extra: Partial<Trip> = {}) => { save({ ...trip, plan, ...extra }); setActive(plan.stops[0].placeId); };
+  const put = (plan: Plan, extra: Partial<Trip> = {}, still = false) => { save({ ...trip, plan, ...extra }); if (!still) setActive(plan.stops[0].placeId); };
   const drop = (i: number) => {
-    const next = bestOrder(stops.filter((_, k) => k !== i).map((s) => s.p), o);
-    if (next) { setNote(`${stops[i].p.name} is out. Times updated.`); put(next, { must: trip.must.filter((m) => m !== stops[i].placeId) }); } else setNote(`Without ${stops[i].p.name} the timing falls apart. Try swapping it instead.`);
+    const left = list.filter((_, k) => k !== i), must = trip.must.filter((m) => m !== stops[i].placeId), next = trip.own ? null : bestOrder(left, o);
+    setNote(`${stops[i].p.name} is out. Times updated.`);
+    if (next) put(next, { must }); else { arrange(left, { must }); setActive(left[0].id); }
   };
   const around = (p: Place) => {
     const next = planDay({ ...input, mustInclude: [p.id] });
-    if (next?.stops.some((s) => s.placeId === p.id)) { setNote(`Rebuilt the day around ${p.name}.`); put(next, { must: [p.id] }); } else { setNote(`We couldn’t fit ${p.name} into these hours. Saved for another trip.`); save({ ...trip, later: [...trip.later, p.id] }); }
+    if (next?.stops.some((s) => s.placeId === p.id)) { setNote(`Rebuilt the day around ${p.name}.`); put(next, { must: [p.id], own: false, stays: {} }); } else { setNote(`We couldn’t fit ${p.name} into these hours. Saved for another trip.`); save({ ...trip, later: [...trip.later, p.id] }); }
   };
+  const tidy = () => { const next = bestOrder(list, o); if (next) { setNote('Reordered for the least travel.'); put(next, { own: false, stays: {} }); } else setNote('No order makes every opening time work, so we left yours alone.'); };
   const share = async () => {
     const text = `${trip.title}\n${stops.map((s) => `${clock(s.arrive)}  ${s.p.name}, ${hood(s.p.hoodId).name}`).join('\n')}\nMade with ${BRAND.name}`;
     try { if (Platform.OS !== 'web') { await Share.share({ message: text }); return; } await navigator.clipboard.writeText(text); setNote('Copied. Paste it to whoever’s coming.'); } catch { setShareText(text); }
   };
+  const friendNote = (p: Place) => { const x = score.world.ratings(p.id).find((y) => y.userId === trip.from); return x ? `${friend!.name} gave this a ${x.score.toFixed(1)}` : reasonFor(score, p); };
   const count = (a: string) => stops.filter((s) => s.p.hoodId === a).length;
   const main = [...plan.areas].sort((a, b) => count(b) - count(a))[0], rest = plan.areas.filter((a) => a !== main).map((a) => hood(a).name);
   const likedHere = liked.filter((p) => plan.areas.includes(p.hoodId)).length;
   const why = `${rest.length ? `Mostly ${hood(main).name}, with ${rest.join(' and ')} close by` : `All in ${hood(main).name}`}. ${likedHere ? `${likedHere === liked.length ? (likedHere === 1 ? 'The place' : `All ${likedHere} places`) : `${likedHere} of the ${liked.length} places`} you liked ${likedHere === 1 ? 'is' : 'are'} around there.` : 'It has the best run of places for you.'}`;
+  const friend = trip.from ? score.world.user(trip.from) : undefined;
   const pins: Pin[] = stops.map((s, i) => ({ id: s.placeId, lat: s.p.lat, lng: s.p.lng, label: String(i + 1), name: `Stop ${i + 1}, ${s.p.name}`, tone: s.placeId === active ? 'hot' : 'soft' }));
   const route = useMemo(() => plan.stops.map((s) => place(s.placeId)!), [plan]), paths = useMemo(() => route.flatMap((p) => (p.path ? [p.path] : [])), [route]), fit = useMemo(() => [...route, ...paths.flat()], [route, paths]);
   const map = (h: number) => <CityMap cityId={trip.cityId} fit={fit} fill={(x) => (plan.areas.includes(x.id) ? t.c.accentSoft : t.c.land)} pins={pins} route={route} paths={paths} active={active} height={h} onPin={setActive} names={NAMES} />;
@@ -70,11 +88,11 @@ function Day({ trip }: { trip: Trip }) {
     <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column', backgroundColor: t.c.bg, paddingTop: inset.top }}>
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ paddingHorizontal: gutter, paddingTop: 8, gap: 8 }}>
-          <Row style={{ justifyContent: 'space-between' }}><Back label="Plans" /><Row><IconButton size={44} icon={Share2} label="Share this plan" onPress={share} /><IconButton size={44} icon={Trash2} label="Delete this plan" onPress={() => { remove(trip.id); router.replace(trip.guide ? '/profile' : '/plan'); }} /></Row></Row>
+          <Row style={{ justifyContent: 'space-between' }}><Back label="Plans" /><Row><IconButton size={44} icon={Pencil} label="Change the day" onPress={() => setEditing(true)} /><IconButton size={44} icon={Share2} label="Share this plan" onPress={share} /><IconButton size={44} icon={Trash2} label="Delete this plan" onPress={() => { remove(trip.id); router.replace(trip.guide ? '/profile' : '/plan'); }} /></Row></Row>
           {!wide && map(Math.min(230, height * 0.28))}
         </View>
         <ScrollView onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: 14, paddingBottom: wide ? 60 : TAB_SPACE + 40 + inset.bottom, gap: 18, maxWidth: 720 }}>
-          <Col gap={6}><T v="title">{trip.title}</T><T>{why}</T><Muted>{stops.length} stops. {near(plan.travelTotal)} of travel in total. About ${plan.spend} each.{trip.startName ? ` Starts from ${trip.startName}.` : ''}</Muted>
+          <Col gap={6}><T v="title">{trip.title}</T><T>{friend ? `From ${friend.name}’s guide. This copy is yours to change.` : why}</T><Muted>{stops.length} stops. {near(plan.travelTotal)} of travel in total. About ${plan.spend} each.{trip.startName ? ` Starts from ${trip.startName}.` : ''}</Muted>
             {trip.guide && <Row wrap><Chip title="Private guide" on={trip.guide === 'private'} onPress={() => save({ ...trip, guide: 'private' })} /><Chip title="Public guide" on={trip.guide === 'public'} onPress={() => save({ ...trip, guide: 'public' })} /><Muted>By {score.world.user('me')!.name}, {status.label} in {hood(trip.hoodIds[0]).name}</Muted></Row>}
           </Col>
           {!!note && <View accessibilityLiveRegion="polite" style={{ backgroundColor: t.c.accentSoft, borderRadius: t.radius, paddingLeft: 14 }}><Row style={{ justifyContent: 'space-between' }}><T style={{ flex: 1 }}>{note}</T><Press label="Dismiss" onPress={() => setNote('')} style={{ alignItems: 'center' }}><X size={18} color={t.c.ink} /></Press></Row></View>}
@@ -92,9 +110,12 @@ function Day({ trip }: { trip: Trip }) {
                     <Col gap={6} style={{ flex: 1, paddingBottom: 18 }}>
                       <T bold style={{ lineHeight: 32 }}>{clock(s.arrive)} to {clock(s.leave)}{s.meal ? `, ${s.meal}` : ''}</T>
                       <Press label={`Open ${s.p.name}`} onPress={() => openPlace(s.placeId)}>
-                        <Row gap={12} style={{ alignItems: 'flex-start' }}><View style={{ flex: 1, gap: 2 }}><T v="heading">{s.p.name}</T><Muted>{s.p.path ? kindLine(s.p) : CATEGORY_LABEL[s.p.category]}, {hood(s.p.hoodId).name}. About {near(s.p.minutes)}</Muted><T>{reasonFor(score, s.p)}</T></View><View style={{ width: 84, height: 84, borderRadius: 24, overflow: 'hidden' }}><Art category={s.p.category} kind={s.p.kind} seed={s.p.id} height={84} /></View></Row>
+                        <Row gap={12} style={{ alignItems: 'flex-start' }}><View style={{ flex: 1, gap: 2 }}><T v="heading">{s.p.name}</T><View style={{ marginVertical: 5 }}><TagPill place={s.p} /></View><Muted>{factLine(s.p)}</Muted><T>{summary(s.p, hood(s.p.hoodId))}</T><Muted>{friend ? friendNote(s.p) : reasonFor(score, s.p)}</Muted></View><View style={{ width: 84, height: 84, borderRadius: 24, overflow: 'hidden' }}><Art category={s.p.category} kind={s.p.kind} seed={s.p.id} height={84} /></View></Row>
                       </Press>
-                      <Row gap={16} wrap><Button kind="plain" icon={Repeat} title="Swap" onPress={() => setSwap(i)} /><Button kind="plain" title="Remove" disabled={stops.length < 3} onPress={() => drop(i)} /><Button kind="plain" title="Directions" onPress={() => openLink(s.p.path ? routeUrl(s.p) : directionsUrl(s.p))} /></Row>
+                      {problem[i].map((x) => <View key={x} style={{ backgroundColor: t.c.fine, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6, alignSelf: 'flex-start' }}><T v="small" bold color={t.c.onFine}>{x}</T></View>)}
+                      <Row gap={6} wrap><IconButton icon={ArrowUp} size={44} label={`Move ${s.p.name} earlier`} disabled={!i} onPress={() => move(i, -1)} /><IconButton icon={ArrowDown} size={44} label={`Move ${s.p.name} later`} disabled={!next} onPress={() => move(i, 1)} />
+                        <Row gap={0} style={{ backgroundColor: t.c.surface, borderRadius: t.pill }}><Press label={`Less time at ${s.p.name}`} disabled={s.leave - s.arrive <= 15} onPress={() => stay(i, -15)} style={{ alignItems: 'center' }}><T bold>−</T></Press><T v="small" bold center style={{ minWidth: 74 }}>{near(s.leave - s.arrive)}</T><Press label={`More time at ${s.p.name}`} onPress={() => stay(i, 15)} style={{ alignItems: 'center' }}><T bold>+</T></Press></Row></Row>
+                      <Row gap={16} wrap><Button kind="plain" icon={Repeat} title="Swap" onPress={() => setSwap(i)} /><Button kind="plain" title="Remove" disabled={stops.length < 2} onPress={() => drop(i)} /><Button kind="plain" title="Directions" onPress={() => openLink(s.p.path ? routeUrl(s.p) : directionsUrl(s.p))} /></Row>
                       {next && <Muted>{next.travelFromPrev} min {{ walk: 'on foot', transit: 'by foot or transit', car: 'by car' }[o.travel]} to the next stop{free >= 15 ? `, with ${near(free)} to wander` : ''}</Muted>}
                       {!next && plan.travelToEnd > 0 && <Muted>{plan.travelToEnd} min to {trip.endName}</Muted>}
                     </Col>
@@ -103,6 +124,7 @@ function Day({ trip }: { trip: Trip }) {
               );
             })}
           </View>
+          <Row wrap><Button kind="quiet" icon={Plus} title="Add a stop" onPress={() => setAdding(true)} />{trip.own && <Button kind="plain" title="Put it in the best order" onPress={tidy} style={{ paddingHorizontal: 12 }} />}</Row>
           <Muted>Travel times are estimates from distance. Check opening hours on Google Maps before you go; many of ours are typical, not confirmed.</Muted>
         </ScrollView>
       </View>
@@ -111,7 +133,34 @@ function Day({ trip }: { trip: Trip }) {
         {!options.length && <T>Nothing else fits that slot without breaking the rest of the day.</T>}
         {options.map((a) => <Press key={a.place.id} label={`Swap in ${a.place.name}`} onPress={() => { setNote(`Swapped in ${a.place.name}.${a.plan.travelTotal !== plan.travelTotal ? ` Travel is now ${near(a.plan.travelTotal)}.` : ''}`); put(a.plan); setSwap(null); }}><Row gap={12} style={{ paddingVertical: 8 }}><KindDot category={a.place.category} kind={a.place.kind} /><View style={{ flex: 1 }}><T v="item">{a.place.name}</T><Muted>{reasonFor(score, a.place)}. {near(a.plan.travelTotal)} total travel</Muted></View></Row></Press>)}
       </Sheet>
+      <Sheet open={editing} onClose={() => setEditing(false)} title="Change the day">{editing && <Edit trip={trip} onSave={(x, rebuild) => {
+        setEditing(false);
+        const opts = x.options, fresh = rebuild ? planDay({ ...input, options: opts, mustInclude: trip.must }) : null;
+        if (fresh) { setNote('Here’s a new day with those details.'); put(fresh, { ...x, own: false, stays: {} }); return; }
+        const neat = trip.own ? null : bestOrder(list, opts);
+        if (rebuild) setNote('Nothing new fits those details, so we kept your stops.');
+        if (neat) put(neat, x, true); else arrange(list, x);
+      }} />}</Sheet>
+      <Sheet open={adding} onClose={() => setAdding(false)} title="Add a stop">{adding && <AddStop trip={trip} taken={list} onPick={add} />}</Sheet>
       <Sheet open={!!shareText} onClose={() => setShareText('')} title="Copy this plan"><T>{shareText}</T></Sheet>
     </View>
   );
+}
+
+function Edit({ trip, onSave }: { trip: Trip; onSave: (x: { title: string; options: DayOptions }, rebuild: boolean) => void }) {
+  const [title, setTitle] = useState(trip.title), [o, setO] = useState(trip.options), was = LONG[trip.options.weekday];
+  // "Friday in White Plains" follows the day, unless someone has named it themselves.
+  const name = title.trim() || trip.title, x = { title: name === trip.title && name.startsWith(was) ? LONG[o.weekday] + name.slice(was.length) : name, options: o };
+  return (
+    <Col gap={20}>
+      <Col gap={8}><T v="item">Name</T><Input label="Name of this day" value={title} onChangeText={setTitle} maxLength={60} /></Col>
+      <DayDetails o={o} onChange={setO} />
+      <Col gap={10}><Button title="Keep my stops" onPress={() => onSave(x, false)} /><Button kind="quiet" title="Suggest new stops" onPress={() => onSave(x, true)} /></Col>
+    </Col>
+  );
+}
+/** Anywhere in the city, with the places near the rest of the day first. */
+function AddStop({ trip, taken, onPick }: { trip: Trip; taken: Place[]; onPick: (p: Place) => void }) {
+  const [near, setNear] = useState(true), places = useMemo(() => placesIn(near ? trip.plan.areas : hoodsOf(trip.cityId).map((h) => h.id)).filter((p) => !taken.includes(p)), [near, trip, taken]), finder = useFinder(places);
+  return <Col gap={14}><Row wrap><Chip title="Near this day" on={near} onPress={() => setNear(true)} /><Chip title="Anywhere here" on={!near} onPress={() => setNear(false)} /></Row><FinderBar finder={finder} /><FinderResults finder={finder} group={false} onPick={onPick} /></Col>;
 }

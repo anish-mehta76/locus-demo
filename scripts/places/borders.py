@@ -4,7 +4,7 @@ pieces that already follow streets, rivers and coastlines, and every piece joins
   Westchester, Long Island census blocks, kept inside each village or hamlet
   everywhere else          census block groups, cut to the city limits
 Run last: it adds "b" (shapes) and "g" (parks) to each state's file, and moves places to the neighborhood they are really in.
-  python borders.py <folder with the downloads listed in README> <public/data>"""
+  python borders.py <folder with the downloads listed in README> <public/data> [state codes] [new: only cities without shapes]"""
 import collections, glob, json, os, sys
 import numpy as np, shapefile, shapely
 from shapely.geometry import shape
@@ -92,17 +92,19 @@ def counties(cid, c):
     return shapes([poly(g.intersection(shore)) for g in shp], None, .0004), []
 
 if __name__ == '__main__':
-    only = sys.argv[3:]; total = moved = blank = 0; bg = None
+    only = [a for a in sys.argv[3:] if a != 'new']; fresh = 'new' in sys.argv; total = moved = blank = 0; bg = None
     for path in sorted(glob.glob(f'{OUT}/??.json')):
         st = os.path.basename(path)[:2]
         if only and st not in only: continue
         data = json.load(open(path))
+        if fresh and all(c.get('b') for c in data.values()): continue
         if bg is None:
             r = read('usbg'); bg = collections.defaultdict(list)
             for i, rec in enumerate(r.iterRecords(fields=['STATEFP', 'ALAND'])):
                 if rec['ALAND'] > 0 and rec['STATEFP'] in FIPS: bg[FIPS[rec['STATEFP']]].append(i)
         geo = tree = None
         for cid, c in data.items():
+            if fresh and c.get('b'): continue
             parks = []
             if cid == 'new-york-ny': shp, parks = newyork(c)
             elif cid in AREA: shp, parks = counties(cid, c)

@@ -12,15 +12,15 @@ export function carryOver(d: Data, moved: MovedFile, area: (cityId: string) => s
   const keyed = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [now(k), v]).filter(([k]) => known(k as string))) as Record<string, T>;
   const { great, fine, no } = d.ranking;
   return {
-    homeHood: moved.hoods[d.homeHood] ?? d.homeHood, checkins: list(d.checkins), favorites: list(d.favorites), least: list(d.least),
+    homeHood: moved.hoods[d.homeHood] ?? d.homeHood, checkins: list(d.checkins), wants: list(d.wants ?? []), favorites: list(d.favorites), least: list(d.least),
     swipes: keyed(d.swipes), tips: keyed(d.tips), ranking: { great: list(great), fine: list(fine), no: list(no) },
     trips: d.trips.flatMap((t) => {
       const stops = t.plan.stops.map((s) => ({ ...s, placeId: now(s.placeId) }));
       if (!stops.every((s) => known(s.placeId))) return [];
       const areas = [...new Set(stops.map((s) => place(s.placeId)!.hoodId))];
-      return [{ ...t, cityId: area(t.cityId), hoodIds: [...new Set([...t.hoodIds.map((h) => moved.hoods[h] ?? h), ...areas])], swipes: keyed(t.swipes), must: list(t.must), later: list(t.later), plan: { ...t.plan, stops, areas } }];
+      return [{ ...t, cityId: area(t.cityId), hoodIds: [...new Set([...t.hoodIds.map((h) => moved.hoods[h] ?? h), ...areas])], swipes: keyed(t.swipes), must: list(t.must), later: list(t.later), ...(t.stays && { stays: keyed(t.stays) }), plan: { ...t.plan, stops, areas } }];
     }),
   };
 }
 /** Every place id in the saved data. */
-export const savedPlaces = (d: Data) => [...d.checkins, ...d.favorites, ...d.least, ...d.ranking.great, ...d.ranking.fine, ...d.ranking.no, ...Object.keys(d.swipes), ...Object.keys(d.tips), ...d.trips.flatMap((t) => t.plan.stops.map((s) => s.placeId))];
+export const savedPlaces = (d: Data) => [...d.checkins, ...(d.wants ?? []), ...d.favorites, ...d.least, ...d.ranking.great, ...d.ranking.fine, ...d.ranking.no, ...Object.keys(d.swipes), ...Object.keys(d.tips), ...d.trips.flatMap((t) => t.plan.stops.map((s) => s.placeId))];

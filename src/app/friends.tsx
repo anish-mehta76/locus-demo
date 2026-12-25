@@ -31,7 +31,7 @@ export default function Friends() {
         {!friends.length && <T>Nobody yet. Add one friend whose picks you’d follow blind.</T>}
         {friends.map((id) => {
           const m = tasteMatch(w, id, place), trusted = Object.keys(s.trust[id] ?? {}) as Category[];
-          return <Press key={id} label={`Open ${name(id)}`} onPress={() => router.push({ pathname: '/friend/[id]', params: { id } })} style={{ paddingBottom: 6 }}><FriendLine id={id} /><Muted style={{ marginLeft: 56 }}>{!canSee(w, id) ? 'Keeps their rankings private' : m === null ? 'Rank a few of the same places to see your match' : `${m}% taste match`}{trusted.length ? `. Trusted on ${trusted.map((c) => CATEGORY_LABEL[c].toLowerCase()).join(', ')}` : ''}</Muted></Press>;
+          return <Press key={id} label={`Open ${name(id)}`} onPress={() => router.push({ pathname: '/friend/[id]', params: { id } })} style={{ paddingBottom: 6 }}><FriendLine id={id} /><Muted style={{ marginLeft: 56 }}>{!canSee(w, id) ? 'Keeps their map and lists private' : `See their map and lists${m === null ? '' : `. ${m}% taste match`}`}{trusted.length ? `. Trusted on ${trusted.map((c) => CATEGORY_LABEL[c].toLowerCase()).join(', ')}` : ''}</Muted></Press>;
         })}
       </Section>
     </Page>

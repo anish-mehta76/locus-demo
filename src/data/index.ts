@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { details } from '@/config/kinds';
 import type { Category, City, Hood, Place, StartPoint } from '@/types';
 import indexJson from '../../public/data/index.json';
-import type { CityFile, IndexFile, StateFile } from './format';
+import type { AboutFile, CityFile, IndexFile, StateFile } from './format';
 import { hash01, slug } from './hash';
-import { loadMoved, loadOutlines, loadState } from './load';
+import { loadAbout, loadMoved, loadOutlines, loadState } from './load';
 import { SHANGHAI } from './shanghai.seed';
 import { STATE_NAMES } from './state-names';
 
@@ -38,7 +38,11 @@ export const placesIn = (hoodIds: string[]) => hoodIds.flatMap((h) => inHood.get
 export const loadedCities = () => [...ready.values()];
 
 const placeId = (cityId: string, name: string, lat: number, lng: number) => `${cityId}~${Math.floor(hash01(name + lat + lng) * 36 ** 6).toString(36)}`;
-function build(c: City, f: CityFile, demo = false): CityData {
+/** The areas with write-ups and contact details of their own. */
+const DEEP = ['new-york-ny', 'westchester-ny', 'long-island-ny'], lines = new Map<string, string>();
+/** One line on what a neighborhood is like, where we have one. */
+export const hoodLine = (id: string) => lines.get(id);
+function build(c: City, f: CityFile, demo = false, about?: AboutFile | null): CityData {
   const taken = new Set<string>();
   const hs = f.h.map(([name, lat, lng, borough, count]): Hood => {
     let key = slug(name);
@@ -54,6 +58,10 @@ function build(c: City, f: CityFile, demo = false): CityData {
     const path = Array.from({ length: flat.length / 2 }, (_, i) => ({ lat: flat[i * 2] / 1e5, lng: flat[i * 2 + 1] / 1e5 })), { lat, lng } = path[0], [category, k] = index.kinds[kind];
     ps.push({ ...details(k), id: placeId(c.id, name, lat, lng), name, category: category as Category, kind: k, lat, lng, hoodId: hs[h].id, cityId: c.id, address: '', demo, fame: fame as Place['fame'], minutes, blurb: line, path, end: path[path.length - 1], km: length });
   });
+  if (about) {
+    Object.entries(about.h).forEach(([id, line]) => lines.set(id, line));
+    for (const p of ps) { const x = about.p[p.id]; if (x) p.more = { about: x.b, highlights: x.h, tip: x.t, cuisine: x.c, web: x.w, phone: x.n, year: x.y, outdoor: !!x.o, vegan: !!x.v, veggie: !!x.g, reserve: !!x.r, access: !!x.a }; }
+  }
   hs.forEach((h) => hoods.set(h.id, h));
   hs.forEach((h) => inHood.set(h.id, []));
   ps.forEach((p) => { places.set(p.id, p); inHood.get(p.hoodId)!.push(p); });
@@ -80,8 +88,9 @@ export async function loadCity(asked: string): Promise<CityData> {
   const c = cityById.get(id);
   if (!c) throw new Error('No such city');
   if (!states.has(c.state)) states.set(c.state, loadState(c.state).catch((e) => { states.delete(c.state); throw e; }));
-  const file = await states.get(c.state)!;
-  return ready.get(id) ?? build(c, file[id]);
+  // The write-ups are a bonus: without them the city still opens.
+  const [file, about] = await Promise.all([states.get(c.state)!, DEEP.includes(id) ? loadAbout(id).catch(() => null) : null]);
+  return ready.get(id) ?? build(c, file[id], false, about);
 }
 /** Loads a city for a screen, with a retry for bad connections. */
 export function useCity(id: string) {
@@ -96,10 +105,13 @@ export function townFor(q: string, c: City) {
   if (k.length < 2 || c.name.toLowerCase().startsWith(k)) return undefined;
   return all.find((t) => t.toLowerCase() === k) ?? all.find((t) => t.toLowerCase().startsWith(k));
 }
+/** What people type, and what the map calls it. The Strip isn't legally in Las Vegas, but in a town called Paradise. */
+const SHORT: Record<string, string> = { nyc: 'new york', sf: 'san francisco', 'san fran': 'san francisco', la: 'los angeles', dc: 'washington', 'washington dc': 'washington', philly: 'philadelphia', nola: 'new orleans', vegas: 'las vegas', 'las vegas strip': 'paradise', 'the strip': 'paradise', bmore: 'baltimore', stl: 'saint louis' };
+const spelled = (s: string) => s.toLowerCase().replace(/^st\.? /, 'saint ').replace(/^ft\.? /, 'fort ');
 export function searchCities(q: string, limit = 8) {
-  const k = q.trim().toLowerCase();
+  const typed = q.trim().toLowerCase().replace(/,.*$/, ''), k = SHORT[typed.replace(/\./g, '')] ?? spelled(typed);
   if (!k) return [];
-  const score = (c: City) => { const n = c.name.toLowerCase(); return n === k ? 3 : n.startsWith(k) ? 2 : n.includes(k) || stateName(c.state).toLowerCase().startsWith(k) ? 1 : 0; };
+  const score = (c: City) => { const n = spelled(c.name); return n === k ? 3 : n.startsWith(k) ? 2 : n.includes(k) || stateName(c.state).toLowerCase().startsWith(k) ? 1 : 0; };
   const viaTown = (c: City) => { const n = townFor(q, c)?.toLowerCase(); return !n ? 0 : n === k ? 2.5 : 1.5; };
   return CITIES.map((c) => ({ c, s: Math.max(score(c), viaTown(c)) })).filter((x) => x.s).sort((a, b) => b.s - a.s || b.c.population - a.c.population).slice(0, limit).map((x) => x.c);
 }

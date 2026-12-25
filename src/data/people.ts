@@ -46,3 +46,24 @@ export function sampleRatings(p: Place): Rating[] {
   cache.set(p.id, rows);
   return rows;
 }
+/**
+ * The places on a sample friend's map. The rating views above give friends a score on thousands of places, far
+ * more than one person visits, so this keeps a believable handful: shared places, then home, then around town.
+ */
+export function sampleBeen(u: User, places: Place[], shared: string[] = []): Rating[] {
+  const both = new Set(shared), order = (p: Place) => (both.has(p.id) ? 0 : p.hoodId === u.homeHood ? 1 : 2);
+  const sorted = places.map((p) => ({ p, o: order(p), h: hash01(u.id + p.id + 'been') })).sort((a, b) => a.o - b.o || a.h - b.h);
+  const out: Rating[] = [], taken = [0, 0, 0], room = [8, u.cityId === places[0]?.cityId ? 8 : 0, u.cityId === places[0]?.cityId ? 10 : 6];
+  for (const { p, o } of sorted) {
+    if (taken[o] >= room[o]) { if (o === 2) break; continue; }
+    const r = sampleRatings(p).find((x) => x.userId === u.id);
+    if (r) { out.push(r); taken[o]++; }
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+/** Places a sample friend hasn't been to, leaning to what they like most. */
+export function sampleWants(u: User, places: Place[]): string[] {
+  if (!SAMPLE_PEOPLE) return [];
+  return places.filter((p) => u.taste[p.category] >= 55).map((p) => ({ p, h: hash01(u.id + p.id + 'want') })).sort((a, b) => a.h - b.h)
+    .filter(({ p }) => !sampleRatings(p).some((r) => r.userId === u.id)).slice(0, 7).map((x) => x.p.id);
+}

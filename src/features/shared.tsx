@@ -1,11 +1,13 @@
 import { router } from 'expo-router';
-import { Bike, ChevronRight, Clapperboard, Footprints, Landmark, MapPin, Mountain, Music, Search, ShoppingBag, Trees, Utensils, Wine, type LucideIcon } from '@/ui/icons';
+import { Bike, ChevronRight, Clapperboard, Coffee, FerrisWheel, Footprints, Landmark, MapPin, Mountain, Search, ShoppingBag, Ticket, Trees, Utensils, Wine, type LucideIcon } from '@/ui/icons';
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import Animated, { LinearTransition, useReducedMotion } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { city, hood, hoodWord, searchCities, stateName, townFor } from '@/data';
+import { TAG, tagOf, type Tag } from '@/config/tags';
 import { FRIENDS } from '@/data/people';
+import { summary, whatItIs } from '@/logic/describe';
 import { miles } from '@/logic/geo';
 import { canSee, rank, viewScore, type ViewScore } from '@/logic/ratings';
 import { statusFor } from '@/logic/status';
@@ -53,15 +55,23 @@ export function TooFew({ s }: { s: ViewScore }) {
   return <Row wrap style={{ justifyContent: 'space-between' }}><Muted>{who}</Muted><Button kind="plain" title={next} onPress={() => set({ view: { ...v, view: s.wider! } })} /></Row>;
 }
 /** "Pizza", or for a route, "Walk, 1.4 miles". */
-export const kindLine = (p: Place) => `${p.kind[0].toUpperCase()}${p.kind.slice(1)}${p.km ? `, ${miles(p.km)}` : ''}`;
+export const kindLine = (p: Place) => `${whatItIs(p)}${p.km ? `, ${miles(p.km)}` : ''}`;
+export const priceLine = (p: Place) => (p.path ? '' : p.price ? '$'.repeat(p.price) : p.category === 'shopping' ? '' : 'free');
+/** "Italian restaurant, SoHo, $$" */
+export const factLine = (p: Place, withCity = false) => [kindLine(p), hood(p.hoodId).name, withCity && city(p.cityId).name, priceLine(p)].filter(Boolean).join(', ');
+/** What sort of outing this is, in one glance. */
+export function TagPill({ place, tag = tagOf(place!) }: { place?: Place; tag?: Tag }) {
+  const t = useTheme(), [bg, fg] = TAG[tag][t.dark ? 'dark' : 'light'];
+  return <View style={{ backgroundColor: bg, borderRadius: t.pill, paddingHorizontal: 9, paddingVertical: 2, alignSelf: 'flex-start' }}><T v="small" bold lines={1} color={fg} style={{ fontSize: 12, lineHeight: 17 }}>{TAG[tag].one}</T></View>;
+}
 export const openPlace = (id: string) => router.push({ pathname: '/place/[id]', params: { id } });
-export function PlaceRow({ place, score, n, onPress, right, note }: { place: Place; score?: ViewScore; n?: number; onPress?: () => void; right?: ReactNode; note?: string }) {
+export function PlaceRow({ place, score, n, onPress, right, note, full, withCity }: { place: Place; score?: ViewScore; n?: number; onPress?: () => void; right?: ReactNode; note?: string; /** Say what it's like, not only what it is. */ full?: boolean; withCity?: boolean }) {
   const t = useTheme(), been = useStore((s) => s.checkins.includes(place.id));
   return (
-    <Press label={`${place.name}, ${place.kind}, ${hood(place.hoodId).name}`} onPress={onPress ?? (() => openPlace(place.id))}>
-      <Row gap={12} style={{ paddingVertical: 8 }}>
+    <Press label={`${place.name}, ${factLine(place)}`} onPress={onPress ?? (() => openPlace(place.id))}>
+      <Row gap={12} style={{ paddingVertical: 8, alignItems: full ? 'flex-start' : 'center' }}>
         <KindDot category={place.category} kind={place.kind} />
-        <View style={{ flex: 1 }}><T v="item" lines={2}>{n ? <T v="item" color={t.c.muted}>{n}  </T> : null}{place.name}</T><Muted lines={2}>{note ?? `${kindLine(place)}, ${hood(place.hoodId).name}${place.path ? '' : place.price ? `, ${'$'.repeat(place.price)}` : ', free'}${been ? '. Been here' : ''}`}</Muted></View>
+        <View style={{ flex: 1 }}><T v="item" lines={2}>{n ? <T v="item" color={t.c.muted}>{n}  </T> : null}{place.name}</T><Muted lines={2}>{note ?? `${factLine(place, withCity)}${been ? '. Been here' : ''}`}</Muted>{full && <T v="small" lines={2} style={{ marginTop: 2 }}>{summary(place, hood(place.hoodId))}</T>}<View style={{ marginTop: 5 }}><TagPill place={place} /></View></View>
         {right ?? (score && <Score score={score.score} count={score.count} />)}
       </Row>
     </Press>
@@ -112,10 +122,10 @@ export function TasteBars({ taste, onChange }: { taste: Taste; onChange?: (c: Ca
 }
 export const Gap = () => <View style={{ height: SPACE.s }} />;
 
-const ICON: Record<Category, LucideIcon> = { food: Utensils, drinks: Wine, museums: Landmark, landmarks: Mountain, parks: Trees, walks: Footprints, movies: Clapperboard, stage: Music, shopping: ShoppingBag };
-export function KindDot({ category, kind, size = 46 }: { category: Category; kind?: string; size?: number }) {
-  const t = useTheme(), Icon = kind === 'bike ride' ? Bike : ICON[category];
-  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: t.c.surface, alignItems: 'center', justifyContent: 'center' }}><Icon size={size * 0.42} color={t.c.ink} strokeWidth={2} /></View>;
+export const TAG_ICON: Record<Tag, LucideIcon> = { eat: Utensils, cafe: Coffee, drinks: Wine, museums: Landmark, sights: Mountain, fun: FerrisWheel, outdoors: Trees, walks: Footprints, movies: Clapperboard, live: Ticket, shopping: ShoppingBag };
+export function KindDot({ kind = '', size = 46 }: { category?: Category; kind?: string; size?: number }) {
+  const t = useTheme(), tag = tagOf({ kind }), Icon = kind === 'bike ride' ? Bike : TAG_ICON[tag], [bg, fg] = TAG[tag][t.dark ? 'dark' : 'light'];
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}><Icon size={size * 0.42} color={fg} strokeWidth={2} /></View>;
 }
 export function SearchBox({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (s: string) => void; placeholder: string }) {
   const t = useTheme();
@@ -127,11 +137,11 @@ export function CityRow({ c, onPress, note }: { c: City; onPress: () => void; no
   return <Press label={`${c.name}, ${stateName(c.state)}`} onPress={onPress}><Row gap={14} style={{ minHeight: 60 }}><View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: t.c.surface, alignItems: 'center', justifyContent: 'center' }}><MapPin size={19} color={t.c.ink} strokeWidth={2.2} /></View><View style={{ flex: 1 }}><T v="item" lines={1}>{c.name}</T><Muted lines={1}>{note ?? cityLine(c)}</Muted></View><ChevronRight size={18} color={t.c.muted} /></Row></Press>;
 }
 /** Type to find any city. Shows nothing until there's something to match. */
-export function CityResults({ q, onPick }: { q: string; onPick: (c: City) => void }) {
+export function CityResults({ q, onPick, quiet }: { q: string; onPick: (c: City, town?: string) => void; /** Something else on the page has results, so finding no city isn't worth mentioning. */ quiet?: boolean }) {
   const found = useMemo(() => searchCities(q), [q]);
   if (!q.trim()) return null;
-  if (!found.length) return <T>Nothing called “{q.trim()}” here yet. We keep the top spots in each neighborhood, so try the area or a bigger city.</T>;
-  return <View>{found.map((c) => { const town = townFor(q, c); return <CityRow key={c.id} c={c} note={town ? `${town} is in here, with ${c.hoodCount - 1} other towns` : undefined} onPress={() => onPick(c)} />; })}</View>;
+  if (!found.length) return quiet ? null : <T>Nothing called “{q.trim()}” here yet. We keep the top spots in each neighborhood, so try the area or a bigger city.</T>;
+  return <View>{found.map((c) => { const town = townFor(q, c); return <CityRow key={c.id} c={c} note={town ? `${town} is in here, with ${c.hoodCount - 1} other towns` : undefined} onPress={() => onPick(c, town)} />; })}</View>;
 }
 /** A city can have hundreds of neighborhoods, so: borough first where there is one, then search, then the busiest. */
 export function HoodPicker({ hoods, picked, onPick, role = 'radio', limit = 18 }: { hoods: Hood[]; picked: string[]; onPick: (id: string) => void; role?: 'radio' | 'checkbox' | 'button'; limit?: number }) {
@@ -142,7 +152,7 @@ export function HoodPicker({ hoods, picked, onPick, role = 'radio', limit = 18 }
   return (
     <Col gap={12}>
       {boroughs.length > 1 && <Row wrap>{boroughs.map((x) => <Chip key={x} title={x} on={b === x} onPress={() => { setB(b === x ? null : x); setAll(false); }} />)}</Row>}
-      {hoods.length > limit && <SearchBox label="Find a neighborhood" placeholder={`Search ${b ?? 'all'} ${hoods.filter((h) => !b || h.borough === b).length} neighborhoods`} value={q} onChange={setQ} />}
+      {hoods.length > limit && <SearchBox label={`Find a ${hoodWord(hoods[0].cityId, 1)}`} placeholder={`Search ${b ?? 'all'} ${hoods.filter((h) => !b || h.borough === b).length} ${hoodWord(hoods[0].cityId, 2)}`} value={q} onChange={setQ} />}
       <Row wrap>{shown.map((h) => <Chip key={h.id} role={role} title={h.name} on={picked.includes(h.id)} onPress={() => onPick(h.id)} />)}</Row>
       {!match.length && <Muted>Nothing by that name here.</Muted>}
       {match.length > shown.length && <View style={{ alignItems: 'flex-start' }}><Button kind="plain" title={`Show all ${match.length}`} onPress={() => setAll(true)} /></View>}

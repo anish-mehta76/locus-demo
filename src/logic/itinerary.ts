@@ -1,11 +1,14 @@
-import { BUDGETS, MEALS, PRICE_USD, ROUTE, SEARCH } from '@/config/rules';
+import { BUDGETS, MEALS, PRICE_USD, ROUTE, SCOPES, SEARCH } from '@/config/rules';
 import type { Hood, LatLng, Place, TravelMode } from '@/types';
 import { estimateTravel, km, type TravelTime } from './geo';
 
 export type DayOptions = {
   start: number; end: number; weekday: number; budget: keyof typeof BUDGETS; travel: TravelMode;
   startPoint?: LatLng; endPoint?: LatLng;
+  /** Stay in one neighborhood, link a few close together, or see the whole city. */ scope?: Scope;
 };
+export type Scope = keyof typeof SCOPES;
+const rulesFor = (o: DayOptions) => SCOPES[o.scope ?? 'near'];
 export type Stop = { placeId: string; arrive: number; leave: number; travelFromPrev: number; meal?: 'lunch' | 'dinner' };
 export type Plan = { stops: Stop[]; areas: string[]; travelTotal: number; travelToEnd: number; spend: number };
 export type PlanInput = { places: Place[]; hoods: Hood[]; scoreOf: (p: Place) => number; options: DayOptions; mustInclude?: string[]; travelTime?: TravelTime };
@@ -22,7 +25,7 @@ const up5 = (n: number) => Math.ceil(n / 5) * 5;
 
 type State = { t: number; at?: LatLng; stops: Stop[]; places: Place[]; areas: string[]; travel: number; wait: number; spend: number };
 const budgetOf = (o: DayOptions) => BUDGETS[o.budget];
-const travelCap = (o: DayOptions) => (o.end - o.start) * ROUTE.maxTravelShare;
+const travelCap = (o: DayOptions) => (o.end - o.start) * rulesFor(o).maxTravelShare;
 
 /** Adds a stop if every rule allows it; otherwise returns null. The single source of truth for "is this plan possible". */
 function visit(s: State, p: Place, o: DayOptions, tt: TravelTime): State | null {
@@ -30,7 +33,7 @@ function visit(s: State, p: Place, o: DayOptions, tt: TravelTime): State | null 
   const area = s.areas[s.areas.length - 1];
   if (p.hoodId !== area && s.areas.includes(p.hoodId)) return null; // never go back
   const go = s.at ? tt(s.at, p, o.travel) : 0;
-  if (s.stops.length && go > ROUTE.maxLegMinutes) return null;
+  if (s.stops.length && go > rulesFor(o).maxLegMinutes) return null;
   let at = up5(Math.max(s.t + go, p.open));
   let meal: Stop['meal'];
   if (isMeal(p)) {
@@ -72,22 +75,23 @@ function value(s: State, score: Map<string, number>, o: DayOptions, must: string
   if (s.places.some(isOutdoors)) v += ROUTE.outdoorsBonus;
   v -= (seen.movies ?? 0) * ROUTE.moviePenalty;
   for (const m of mealsNeeded(o)) if (s.t > MEALS[m].to && !s.stops.some((x) => x.meal === m)) v -= ROUTE.missedMealPenalty;
-  return v - s.travel * ROUTE.travelPenaltyPerMin - s.wait * ROUTE.waitPenaltyPerMin - Math.max(0, s.areas.length - 1) * ROUTE.extraAreaPenalty;
+  return v - s.travel * rulesFor(o).travelPenaltyPerMin - s.wait * ROUTE.waitPenaltyPerMin - Math.max(0, s.areas.length - 1) * rulesFor(o).extraAreaPenalty;
 }
 /**
  * A big city has hundreds of neighborhoods, so only the strongest are tried as the start of a day,
  * each with its closest neighbors as places to move on to.
  */
-function areaSequences(hoods: Hood[], strength: Map<string, number>, must: Set<string>): Hood[][] {
+function areaSequences(hoods: Hood[], strength: Map<string, number>, must: Set<string>, o: DayOptions): Hood[][] {
+  const { neighborKm, maxAreas } = rulesFor(o), far = o.scope === 'city', pull = (h: Hood, x: Hood) => (strength.get(x.id) ?? 0) - km(h, x) * 12;
   const out: Hood[][] = [];
   const near = new Map<string, Hood[]>();
   const next = (h: Hood) => {
-    if (!near.has(h.id)) near.set(h.id, hoods.filter((o) => o !== h && km(h, o) <= ROUTE.neighborKm).sort((a, b) => km(h, a) - km(h, b)).slice(0, SEARCH.neighbors));
+    if (!near.has(h.id)) near.set(h.id, hoods.filter((o) => o !== h && km(h, o) <= neighborKm).sort((a, b) => (far ? pull(h, b) - pull(h, a) : km(h, a) - km(h, b))).slice(0, SEARCH.neighbors));
     return near.get(h.id)!;
   };
   const grow = (seq: Hood[]) => {
     // Only full-length runs need a search: days that stop early in one are considered along the way.
-    const on = seq.length < ROUTE.maxAreas ? next(seq[seq.length - 1]).filter((h) => !seq.includes(h)) : [];
+    const on = seq.length < maxAreas ? next(seq[seq.length - 1]).filter((h) => !seq.includes(h)) : [];
     if (on.length) on.forEach((h) => grow([...seq, h])); else out.push(seq);
   };
   const ranked = [...hoods].sort((a, b) => (strength.get(b.id) ?? 0) - (strength.get(a.id) ?? 0));
@@ -126,7 +130,7 @@ export function planDay({ places, hoods, scoreOf, options: o, mustInclude = [], 
     strength.set(h.id, mine.map((p) => score.get(p.id)!).sort((a, b) => b - a).slice(0, target).reduce((a, b) => a + b, 0));
   }
   let best: { s: State; v: number } | null = null;
-  for (const seq of areaSequences(within(hoods, o, tt), strength, mustHoods)) {
+  for (const seq of areaSequences(within(hoods, o, tt), strength, mustHoods, o)) {
     if ([...mustHoods].some((h) => !seq.some((x) => x.id === h))) continue;
     const order = seq.map((h) => h.id);
     let beam: { s: State; v: number }[] = [{ s: begin(o), v: 0 }];
@@ -191,6 +195,43 @@ export function bestOrder(stops: Place[], o: DayOptions, tt: TravelTime = estima
   };
   walk(begin(o));
   return best ? finish((best as { s: State }).s, o, tt) : null;
+}
+
+/** Lays stops out in exactly this order, whatever it takes. Used once someone arranges the day themselves; `problems` says what doesn't work. */
+export function layOut(stops: Place[], o: DayOptions, stays: Record<string, number> = {}, tt: TravelTime = estimateTravel): Plan {
+  let t = o.start, at = o.startPoint, travel = 0;
+  const out: Stop[] = [];
+  for (const p of stops) {
+    const go = at ? tt(at, p, o.travel) : 0;
+    let arrive = up5(t + go);
+    if (arrive < p.open && p.open - arrive <= 60 && !p.closedDays.includes(o.weekday)) arrive = up5(p.open);
+    // Nobody wants dinner at half past three. Leave a gap to wander instead.
+    for (const [m, wait] of [['lunch', 60], ['dinner', 120]] as const) if (isMeal(p) && arrive < MEALS[m].from && MEALS[m].from - arrive <= wait && !out.some((x) => x.meal === m)) { arrive = MEALS[m].from; break; }
+    const meal = isMeal(p) ? (['lunch', 'dinner'] as const).find((m) => arrive >= MEALS[m].from - 30 && arrive <= MEALS[m].to + 45 && !out.some((x) => x.meal === m)) : undefined;
+    t = arrive + (stays[p.id] ?? p.minutes); at = leavesAt(p); travel += go;
+    out.push({ placeId: p.id, arrive, leave: t, travelFromPrev: go, meal });
+  }
+  const travelToEnd = o.endPoint && at ? tt(at, o.endPoint, o.travel) : 0;
+  return { stops: out, areas: [...new Set(stops.map((p) => p.hoodId))], spend: stops.reduce((s, p) => s + PRICE_USD[p.price], 0), travelToEnd, travelTotal: travel + travelToEnd };
+}
+/** What someone should know about a stop in a day they arranged themselves. */
+export function problems(s: Stop, p: Place, o: DayOptions): string[] {
+  const sure = p.hoursKnown ? '' : 'probably ';
+  return [
+    p.closedDays.includes(o.weekday) ? `${p.hoursKnown ? 'Closed' : 'Probably closed'} that day` : s.arrive < p.open ? `It ${sure}opens at ${clock(p.open)}` : s.leave > p.close ? `It ${sure}closes at ${clock(p.close)}` : '',
+    s.leave > o.end ? 'Runs past the end of your day' : '',
+    s.travelFromPrev > 45 ? `A long way from the stop before: ${s.travelFromPrev} min` : '',
+  ].filter(Boolean);
+}
+/** Where a new stop adds the least travel. Dinner places prefer the evening end of the day. */
+export function insertAt(stops: Place[], p: Place, o: DayOptions, tt: TravelTime = estimateTravel) {
+  let best = { i: stops.length, cost: Infinity };
+  for (let i = 0; i <= stops.length; i++) {
+    const plan = layOut([...stops.slice(0, i), p, ...stops.slice(i)], o, {}, tt), bad = plan.stops.reduce((n, s) => n + problems(s, s.placeId === p.id ? p : stops.find((x) => x.id === s.placeId)!, o).length, 0);
+    const cost = plan.travelTotal + bad * 60 + (isMeal(p) && !plan.stops[i].meal ? 40 : 0);
+    if (cost < best.cost) best = { i, cost };
+  }
+  return best.i;
 }
 
 /** Replacements for one stop that still make a legal day, best first. */

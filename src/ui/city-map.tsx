@@ -3,7 +3,7 @@ import { Platform, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, G, Path } from 'react-native-svg';
-import { useCity } from '@/data';
+import { hoodLine, useCity } from '@/data';
 import { around, bordersOf, type Borders, type Box } from '@/data/borders';
 import type { Hood, LatLng } from '@/types';
 import { Press, T } from './kit';
@@ -21,6 +21,7 @@ type Props = {
   cityId: string; /** Zoom to these points instead of the whole city. */ fit?: LatLng[]; /** Zoom to these neighborhoods instead. */ focus?: string[];
   /** Drawn with a dark edge, like a picked state on the US map. */ picked?: string;
   pins?: Pin[]; route?: LatLng[]; /** Walks and rides, drawn as lines with a dot at each end. */ paths?: LatLng[][]; active?: string;
+  /** Tapping a pin opens another page, even though one is marked active. */ leaves?: boolean;
   onPin?: (id: string) => void; onHood?: (id: string) => void; fill?: (h: Hood) => string; height: number;
   /** What to call the starting view and the pins when they are too close together to draw apart. */ names?: { back?: string; pile?: string };
 };
@@ -36,7 +37,7 @@ export function CityMap(props: Props) {
   return (
     <Expandable title={on?.name} full={(size, close) => {
       // Tapping something either picks it here or leads to another page, and then this has to get out of the way.
-      const leave = (f?: (id: string) => void) => f && ((id: string) => { if (props.active === undefined) close(); f(id); });
+      const leave = (f?: (id: string) => void) => f && ((id: string) => { if (props.active === undefined || props.leaves) close(() => f(id)); else f(id); });
       return <MapView {...props} {...size} full onPin={leave(props.onPin)} onHood={leave(props.onHood)} />;
     }}>{(open) => <MapView {...props} onFull={open} />}</Expandable>
   );
@@ -67,23 +68,48 @@ function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, act
   const to = useMemo(() => (p: LatLng) => { const q = borders!.flat(p); return { x: (q.x - v!.x) * v!.s + w / 2, y: (q.y - v!.y) * v!.s + height / 2 }; }, [borders, v, w, height]);
   const ready = !!borders && !!v;
   // Pulled back far enough, a day's stops would pile up on each other. One marker says where they are instead.
+  const hoodLines = !!borders?.shapes.some((s) => hoodLine(s.h.id));
   const pile = useMemo(() => {
     if (!ready || !home || pins.length < 2 || v.s > home.s * 0.6) return null;
     const q = pins.map(to), xs = q.map((p) => p.x), ys = q.map((p) => p.y);
     return Math.max(...xs) - Math.min(...xs) < 32 * Math.sqrt(pins.length) * 1.6 && Math.max(...ys) - Math.min(...ys) < 32 * Math.sqrt(pins.length) * 1.6 ? { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: Math.min(...ys) } : null;
   }, [ready, home, pins, v, to]);
+  // Pins that would touch are drawn as one, which opens up when tapped. A day's stops are numbered, so those are nudged apart instead.
+  const deepest = !!home && !!whole && !!v && v.s >= Math.min(home.s * 6, whole.s * 60) * 0.9, bunch = !route && !deepest;
+  const groups = useMemo(() => {
+    if (!ready || !bunch || pile) return [];
+    const out: { x: number; y: number; at: number[] }[] = [];
+    pins.map(to).forEach((q, i) => {
+      const g = out.find((o) => Math.hypot(o.x - q.x, o.y - q.y) < 30);
+      if (!g) { out.push({ ...q, at: [i] }); return; }
+      g.x = (g.x * g.at.length + q.x) / (g.at.length + 1); g.y = (g.y * g.at.length + q.y) / (g.at.length + 1); g.at.push(i);
+    });
+    // A bubble is wider than a pin, and joining pins shifts it, so keep going until nothing touches.
+    for (let again = true; again;) {
+      again = false;
+      for (let a = 0; a < out.length && !again; a++) for (let b = a + 1; b < out.length; b++) {
+        const A = out[a], B = out[b], wide = 22 + (A.at.length > 1 ? 16 : 0) + (B.at.length > 1 ? 16 : 0) + 16;
+        if (Math.abs(A.x - B.x) >= wide || Math.abs(A.y - B.y) >= 32) continue;
+        const n = A.at.length + B.at.length;
+        out[a] = { x: (A.x * A.at.length + B.x * B.at.length) / n, y: (A.y * A.at.length + B.y * B.at.length) / n, at: [...A.at, ...B.at] };
+        out.splice(b, 1); again = true; break;
+      }
+    }
+    return out;
+  }, [ready, bunch, pile, pins, to]);
   // Nudge pins apart so every one can be read and tapped.
   const spots = useMemo(() => {
     if (!ready) return [];
     const q = pins.map((p) => ({ ...to(p) })), gap = 32;
     if (pile) return q;
+    if (bunch) { groups.forEach((g) => g.at.forEach((i) => { q[i].x = g.x; q[i].y = g.y; })); return q; }
     for (let n = 0; n < 60; n++) for (let i = 0; i < q.length; i++) for (let j = 0; j < i; j++) {
       const dx = q[i].x - q[j].x || 0.1, dy = q[i].y - q[j].y || 0.1, d = Math.hypot(dx, dy);
       if (d < gap) { const k = (gap - d) / 2 / d; q[i].x += dx * k; q[i].y += dy * k; q[j].x -= dx * k; q[j].y -= dy * k; }
     }
     // In the starting view everything is meant to be visible. Once someone has moved the map, let pins leave the edge.
     return look ? q : q.map((o) => ({ x: Math.max(18, Math.min(w - 18, o.x)), y: Math.max(18, Math.min(height - (home === whole ? 18 : bottom - 4), o.y)) }));
-  }, [ready, pins, to, pile, look, w, height, home, whole, bottom]);
+  }, [ready, pins, to, pile, look, w, height, home, whole, bottom, bunch, groups]);
   const line = route && ready ? route.map((r, i) => (pins.length === route.length ? spots[i] : to(r))) : [];
   const length = line.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - line[i].x, p.y - line[i].y), 0) + 1;
   const drawn = useSharedValue(still ? 1 : 0);
@@ -95,22 +121,34 @@ function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, act
   const ax = at?.x, ay = at?.y, loose = still || moving || !!look;
   useEffect(() => { if (ax !== undefined && ay !== undefined) me.value = loose ? { x: ax, y: ay } : withTiming({ x: ax, y: ay }, { duration: MOTION.slow, easing: MOTION.inOut }); }, [ax, ay, loose, me]);
   const meStyle = useAnimatedStyle(() => ({ transform: [{ translateX: me.value.x - 24 }, { translateY: me.value.y - 24 }] }));
-  // Biggest neighborhoods get their names first; a name that would touch another name or a pin is left out.
+  const openGroup = (at: number[]) => {
+    const q = at.map((i) => borders!.flat(pins[i])), l = frame(around(q.map((p): Box => [p.x, p.y, p.x, p.y])), 60, top, bottom), s = Math.min(Math.max(l.s, v!.s * 2), Math.min(home!.s * 6, whole!.s * 60));
+    go({ ...l, s }, { ...l, s });
+  };
+  // Pulled back, only a handful of names people would look for. Closer in, a neighborhood is named once its name fits inside it.
   const labels = useMemo(() => {
     if (!ready || moving) return [];
+    const wideView = !group && v.s < whole!.s * 1.6, boroughs = wideView ? [...new Set(borders.shapes.flatMap((s) => s.h.borough ?? []))] : [];
     const taken = pile ? [[pile.x - 50, pile.y - 46, pile.x + 50, pile.y + 14]] : spots.map((p) => [p.x - 17, p.y - 15, p.x + 17, p.y + 15]);
     taken.push([w - 64, height - 120 - inset.bottom, w, height], [w - 64, 0, w, 64 + inset.top], [0, height - 64 - inset.bottom, 210, height]);
-    return borders.shapes.filter((s) => !group || group.has(s.h.id)).sort((a, b) => Number(b.h.id === picked) - Number(a.h.id === picked) || b.h.count - a.h.count || a.h.name.length - b.h.name.length).flatMap(({ h }) => {
+    if (boroughs.length > 1) return boroughs.flatMap((name) => {
+      const b = around(borders.shapes.filter((s) => s.h.borough === name).map((s) => s.box)), half = name.length * 4.4 + 6, x = ((b[0] + b[2]) / 2 - v.x) * v.s + w / 2, y0 = ((b[1] + b[3]) / 2 - v.y) * v.s + height / 2;
+      for (const dy of [0, 24, -24, 46, -46, 68, -68]) { const y = y0 + dy, c = [x - half, y - 11, x + half, y + 11]; if (taken.some((q) => c[0] < q[2] && c[2] > q[0] && c[1] < q[3] && c[3] > q[1])) continue; taken.push(c); return [{ id: name, name, x, y, half, big: true, h: undefined }]; }
+      return [];
+    });
+    const fits = (s: (typeof borders.shapes)[number]) => (s.box[2] - s.box[0]) * v.s > s.h.name.length * 7 + 6 && (s.box[3] - s.box[1]) * v.s > 20, air = wideView ? 16 : 7, known = (h: Hood) => Number(!!hoodLine(h.id));
+    return borders.shapes.filter((s) => (!group || group.has(s.h.id)) && (s.h.id === picked || fits(s) || (wideView && (known(s.h) || !hoodLines)))).sort((a, b) => Number(b.h.id === picked) - Number(a.h.id === picked) || known(b.h) - known(a.h) || b.h.count - a.h.count || a.h.name.length - b.h.name.length).flatMap(({ h }) => {
       const half = h.name.length * 3.5 + 4, p = to(h);
-      for (const dy of pins.length ? [0, 26, -26, 40] : [0]) {
-        const b = [p.x - half, p.y + dy - 9, p.x + half, p.y + dy + 9];
-        if (b[0] < 6 || b[2] > w - 6 || b[1] < 6 || b[3] > height - 6 || taken.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) continue;
+      for (const dy of pins.length ? [0, 26, -26] : [0]) {
+        const b = [p.x - half - air, p.y + dy - 9 - air / 2, p.x + half + air, p.y + dy + 9 + air / 2];
+        if (b[0] < 0 || b[2] > w || b[1] < 6 || b[3] > height - 6 || taken.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) continue;
         taken.push(b);
-        return [{ h, x: p.x, y: p.y + dy, half }];
+        return [{ id: h.id, name: h.name, h, x: p.x, y: p.y + dy, half, big: false }];
       }
       return [];
-    }).slice(0, w > 500 ? 30 : 16);
-  }, [ready, moving, borders, group, spots, pile, picked, to, w, height, pins.length, inset]);
+    }).slice(0, wideView ? (w > 500 ? 9 : 6) : w > 500 ? 22 : 11);
+  }, [ready, moving, borders, group, spots, pile, picked, to, w, height, pins.length, inset, v, whole, hoodLines]);
+  const bunched = new Set(groups.flatMap((g) => (g.at.length > 1 ? g.at : [])));
   const seen = (q: { x: number; y: number }) => q.x > -20 && q.y > -20 && q.x < w + 20 && q.y < height + 20;
   const away = !!look && !moving, pileName = names?.pile ?? `${pins.length} places`;
   return (
@@ -123,9 +161,10 @@ function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, act
             {line.length > 1 && <APath d={`M${line.map((p) => `${p.x} ${p.y}`).join('L')}`} fill="none" stroke={t.c.route} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={[length, length]} animatedProps={routeProps} />}
             {line.map((p, i) => <Circle key={i} cx={p.x} cy={p.y} r={4} fill={t.c.route} />)}
           </Svg>
-          {labels.map(({ h, x, y, half }) => <View key={h.id} style={{ position: 'absolute', left: x - half - 10, top: y - 9, width: half * 2 + 20, pointerEvents: 'none' }}><T v="small" bold center lines={1} color={fill && fill(h) === t.c.levels[4] ? t.c.onLevels[4] : t.c.ink} style={{ fontSize: 12, lineHeight: 18, opacity: 0.82 }}>{h.name}</T></View>)}
+          {labels.map(({ id, name, h, x, y, half, big }) => { const onDark = !!h && !!fill && fill(h) === t.c.levels[4]; return <View key={id} style={{ position: 'absolute', left: x - half - 10, top: y - 9, width: half * 2 + 20, pointerEvents: 'none' }}><T v="small" bold center lines={1} color={onDark ? t.c.onLevels[4] : t.c.ink} style={{ fontSize: big ? 14 : 12, lineHeight: 18, ...(!onDark && { textShadowColor: t.c.land, textShadowRadius: 4, textShadowOffset: { width: 0, height: 0 } }) }}>{name}</T></View>; })}
           {activePin && at && seen(at) && <Animated.View style={[{ position: 'absolute', width: 48, height: 48, borderRadius: 24, borderWidth: 4, borderColor: t.c.accent, pointerEvents: 'none' }, meStyle]} />}
-          {!pile && pins.map((p, i) => { const q = spots[i]; return seen(q) && <PinDot key={p.id} pin={p} x={q.x} y={q.y} i={i} on={p.id === active} onPress={onPin ? () => { if (tapped()) onPin(p.id); } : undefined} />; })}
+          {groups.filter((g) => g.at.length > 1 && seen(g)).map((g) => <Bunch key={g.at.join()} n={g.at.length} on={g.at.some((i) => pins[i].id === active)} x={g.x} y={g.y} onPress={() => { if (tapped()) openGroup(g.at); }} />)}
+          {!pile && pins.map((p, i) => { const q = spots[i]; return !bunched.has(i) && seen(q) && <PinDot key={p.id} pin={p} x={q.x} y={q.y} i={i} on={p.id === active} onPress={onPin ? () => { if (tapped()) onPin(p.id); } : undefined} />; })}
           {pile && seen(pile) && <Press label={`Zoom in to ${pileName.toLowerCase()}`} onPress={() => go(home!, null)} style={{ position: 'absolute', left: pile.x - 60, top: pile.y - 50, width: 120, minHeight: 44, alignItems: 'center' }}><View style={{ paddingHorizontal: 12, height: 30, borderRadius: 15, justifyContent: 'center', backgroundColor: t.c.accent, borderWidth: 2, borderColor: t.c.card, ...t.shadow }}><T v="small" bold color={t.c.onAccent} style={{ lineHeight: 18 }}>{pileName}</T></View></Press>}
           {onFull && <View style={{ position: 'absolute', right: 12, top: 12 }}><OpenFull onPress={onFull} /></View>}
           <View style={{ position: 'absolute', right: 12, bottom: 12 + inset.bottom }}><ZoomButtons by={by} least={v.s <= whole!.s * 1.001} /></View>
@@ -155,6 +194,17 @@ const Hoods = memo(function Hoods({ list, fill, onHood, base }: { list: Borders[
   return <>{list.map(({ h, d }) => <Path key={h.id} d={d} fill={fill ? fill(h) : base} fillRule="evenodd" {...svgPress(onHood ? () => onHood(h.id) : undefined)} />)}</>;
 });
 const Parks = memo(function Parks({ list, color }: { list: Borders['parks']; color: string }) { return <G pointerEvents="none">{list.map((p) => <Path key={p.d.slice(0, 40)} d={p.d} fill={color} fillRule="evenodd" />)}</G>; });
+/** Several pins in one spot. */
+function Bunch({ n, x, y, on, onPress }: { n: number; x: number; y: number; on: boolean; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <View style={{ position: 'absolute', left: x - 40, top: y - 22, width: 80, alignItems: 'center', zIndex: on ? 5 : 3, pointerEvents: 'box-none' }}>
+      <Press label={`${n} places close together. Zoom in`} onPress={onPress} style={{ height: 44, alignItems: 'center' }}>
+        <View style={{ height: 28, paddingHorizontal: 10, borderRadius: 14, justifyContent: 'center', backgroundColor: t.c.ink, borderWidth: 2, borderColor: t.c.card, ...t.shadow }}><T v="small" bold color={t.c.bg} lines={1} style={{ lineHeight: 18 }}>{n} spots</T></View>
+      </Press>
+    </View>
+  );
+}
 function PinDot({ pin, x, y, i, on, onPress }: { pin: Pin; x: number; y: number; i: number; on: boolean; onPress?: () => void }) {
   const t = useTheme(), still = useReducedMotion();
   const k = useSharedValue(still ? 1 : 0);

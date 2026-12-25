@@ -16,6 +16,13 @@ export type Place = LatLng & {
   price: 0 | 1 | 2 | 3 | 4; open: number; close: number; closedDays: number[]; minutes: number; blurb: string; demo: boolean; hoursKnown?: boolean;
   /** Walks and rides only: the route itself, which starts at lat/lng and finishes at `end`. */
   path?: LatLng[]; end?: LatLng; km?: number;
+  more?: More;
+};
+/** What we know beyond the pin. Write-ups are ours; the rest comes from OpenStreetMap, where someone has filled it in. */
+export type More = {
+  about?: string; highlights?: string[]; tip?: string;
+  cuisine?: string[]; web?: string; phone?: string; year?: number;
+  outdoor?: boolean; vegan?: boolean; veggie?: boolean; reserve?: boolean; access?: boolean;
 };
 export type StartPoint = LatLng & { id: string; name: string };
 export type Privacy = 'everyone' | 'friends' | 'me';
