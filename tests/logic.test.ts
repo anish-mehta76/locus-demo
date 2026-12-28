@@ -1,10 +1,11 @@
+import { walkingRoutes, passingStop, routeParts } from '@/logic/walks';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { MEALS, ROUTE } from '@/config/rules';
 import { CITIES, city, cityData, hoodsOf, loadCity, place as P0, placesIn, searchCities, stateName } from '@/data';
 import { FRIENDS, sampleRatings, sampleUser } from '@/data/people';
 import { flightGeo } from '@/features/flight-geo';
 import { greatCircle, km } from '@/logic/geo';
-import { alternatives, bestOrder, buildDeck, isMeal, mealsNeeded, planDay, type DayOptions, type Plan } from '@/logic/itinerary';
+import { alternatives, bestOrder, layOut, buildDeck, isMeal, mealsNeeded, planDay, type DayOptions, type Plan } from '@/logic/itinerary';
 import { canSee, rowsFor, steady, tasteMatch, viewScore, type World } from '@/logic/ratings';
 import { placeScore, reasonFor, type ScoreInput } from '@/logic/score';
 import { statusFor } from '@/logic/status';
@@ -184,6 +185,32 @@ describe('flight path', () => {
   });
 });
 
+describe('walking experiences', () => {
+  it('features selectable shopping and park walks as single NYC stops', () => {
+    const featured = walkingRoutes(cityData(NY)!.places, Infinity, false).slice(0, 2);
+    expect(featured.map(p => p.name)).toEqual([expect.stringContaining('Fifth Avenue'), expect.stringContaining('Central Park')]);
+    for (const walk of featured) {
+      const result = plan(NY, {}, { scope: 'one' }, [walk.id]).plan;
+      expect(result?.stops.filter(s => s.placeId === walk.id)).toHaveLength(1);
+    }
+  });
+  it('filters by duration and keeps bike rides out of walks', () => {
+    const walks = walkingRoutes(cityData(NY)!.places, 60, false);
+    expect(walks.length).toBeGreaterThan(1);
+    expect(walks.every(p => p.path && p.minutes <= 60 && p.kind !== 'bike ride')).toBe(true);
+  });
+  it('plans a shopping walk as one stop with its own endpoint', () => {
+    const data = cityData('shanghai')!;
+    const [walk] = walkingRoutes(data.places, 60, true);
+    expect(walk.name).toContain('West Nanjing Road');
+    expect(walk.end).toEqual(walk.path!.at(-1));
+    expect(walk.blurb).toContain('Plaza 66');
+    expect(data.city.placeCount).toBe(data.places.length);
+    const result = plan('shanghai', {}, {}, [walk.id]).plan;
+    expect(result?.stops.filter(s => s.placeId === walk.id)).toHaveLength(1);
+  });
+});
+
 describe('the map of places', () => {
   it('covers every state and all five boroughs', () => {
     const us = CITIES.filter((c) => c.id !== 'shanghai');
@@ -208,4 +235,46 @@ describe('the map of places', () => {
     for (const p of cityData(NY)!.places.slice(0, 600)) for (const r of sampleRatings(p)) { expect(r.score).toBeGreaterThanOrEqual(6); expect(r.tip).toBeUndefined(); }
     expect(FRIENDS.every((f) => f.demo)).toBe(true);
   });
+});
+
+describe('connected activities', () => {
+  it('deals walks between other activities in the regular deck', () => {
+    for (const city of [NY, CHI, 'bozeman-mt', 'shanghai']) {
+      const deck = buildDeck(cityData(city)!.places, () => 50, 12);
+      expect(deck[2].path, city).toBeTruthy();
+      expect(deck[1].path).toBeUndefined();
+      expect(deck[3].path).toBeUndefined();
+      expect(new Set(deck.map(p => p.id)).size).toBe(deck.length);
+    }
+  });
+  it('can pause between waypoints, resume the walk and leave from its end', () => {
+    const path = [{ lat: 40, lng: -74 }, { lat: 40.02, lng: -74 }];
+    const walk = { ...walkingRoutes(cityData(NY)!.places, Infinity, false)[0], ...path[0], path, end: path[1], minutes: 60, open: 0, close: 1440, closedDays: [] };
+    const cafe = { ...first(FH, 'food'), lat: 40.01, lng: -74, hoodId: walk.hoodId, kind: 'coffee', minutes: 20, open: 0, close: 1440, closedDays: [] };
+    const park = { ...first(FH, 'parks'), ...path[1], hoodId: walk.hoodId, minutes: 20, open: 0, close: 1440, closedDays: [] };
+    const places = [walk, cafe, park];
+    const options = { ...day, travel: 'walk' as const, startPoint: path[0], endPoint: path[1] };
+    for (const plan of [bestOrder(places, options)!, layOut(places, options)]) {
+      expect(plan.stops.map(s => s.placeId)).toEqual(places.map(p => p.id));
+      const [a, b, c] = plan.stops;
+      expect(b.resume?.remaining).toBe(30);
+      expect(a.leave - a.arrive).toBe(30);
+      expect(c.arrive).toBeGreaterThanOrEqual(b.leave + 30);
+      expect(c.travelFromPrev).toBe(2);
+      const trace = routeParts(places, plan.stops);
+      expect(trace[0].path?.at(-1)).toEqual(b.resume?.point);
+      expect(trace[1].path?.at(-1)).toEqual(path[1]);
+    }
+    expect(passingStop(walk, { ...cafe, lng: -73.99 })).toBeNull();
+  });
+});
+
+it('distinguishes aquariums from zoos and caps shows across all neighborhoods', () => {
+  for (const id of [CHI, NY, 'shanghai']) {
+    const places = cityData(id)!.places;
+    const deck = buildDeck(places, p => ['movies', 'stage'].includes(p.category) ? 100 : 50, 12);
+    expect(deck.filter(p => ['movies', 'stage'].includes(p.category)).length).toBeLessThanOrEqual(1);
+    expect(deck.some(p => p.kind === 'aquarium' && /aquarium/i.test(p.name))).toBe(true);
+    expect(deck.some(p => p.kind === 'zoo')).toBe(true);
+  }
 });

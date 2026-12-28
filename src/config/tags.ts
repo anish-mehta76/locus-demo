@@ -1,6 +1,6 @@
 import type { Place } from '@/types';
 /** What sort of outing a place is. Shown as a colored tag on every place, and used to filter and group lists. */
-export const TAGS = ['eat', 'cafe', 'drinks', 'live', 'museums', 'sights', 'fun', 'outdoors', 'walks', 'movies', 'shopping'] as const;
+export const TAGS = ['eat', 'cafe', 'drinks', 'live', 'museums', 'sights', 'aquarium', 'zoo', 'fun', 'outdoors', 'walks', 'movies', 'shopping'] as const;
 export type Tag = (typeof TAGS)[number];
 type Look = { many: string; one: string; /** Background and text, light then dark. */ light: [string, string]; dark: [string, string]; kinds: string[] };
 export const TAG: Record<Tag, Look> = {
@@ -10,7 +10,9 @@ export const TAG: Record<Tag, Look> = {
   live: { many: 'Shows and music', one: 'Show', light: ['#E5DFFB', '#4A2F9E'], dark: ['#2C2450', '#C4B5FA'], kinds: ['music', 'theater', 'comedy', 'opera house'] },
   museums: { many: 'Museums and art', one: 'Museum or art', light: ['#DCE8FB', '#1D4A8C'], dark: ['#1B3050', '#A9CBFA'], kinds: ['museum', 'gallery', 'cultural center'] },
   sights: { many: 'Sights', one: 'Sight', light: ['#FFEFC2', '#6B4A00'], dark: ['#3F3210', '#FFD977'], kinds: ['landmark', 'bridge', 'historic site'] },
-  fun: { many: 'Family fun', one: 'Family fun', light: ['#FFDCE6', '#96204A'], dark: ['#4A1C2D', '#FFAAC4'], kinds: ['zoo', 'amusement park', 'stadium'] },
+  aquarium: { many: 'Aquariums', one: 'Aquarium', light: ['#CBF2F7', '#075563'], dark: ['#133941', '#A0E9F4'], kinds: ['aquarium'] },
+  zoo: { many: 'Zoos', one: 'Zoo', light: ['#DFF3CE', '#345915'], dark: ['#243816', '#CBEEA7'], kinds: ['zoo'] },
+  fun: { many: 'Family fun', one: 'Family fun', light: ['#FFDCE6', '#96204A'], dark: ['#4A1C2D', '#FFAAC4'], kinds: ['amusement park', 'stadium'] },
   outdoors: { many: 'Parks and beaches', one: 'Outdoors', light: ['#DBF3DD', '#17602F'], dark: ['#173B28', '#8BE5AE'], kinds: ['park', 'garden', 'trail', 'beach'] },
   walks: { many: 'Walks and rides', one: 'Walk or ride', light: ['#D6F2EF', '#0B5A55'], dark: ['#123B39', '#86E0D8'], kinds: ['walk', 'bike ride', 'shopping street'] },
   movies: { many: 'Movies', one: 'Movies', light: ['#E4E7EC', '#36424F'], dark: ['#2C363F', '#C6D1DB'], kinds: ['cinema'] },
@@ -25,8 +27,8 @@ export type Mood = (typeof MOODS)[number];
 export const MOOD_LABEL: Record<Mood, string> = { date: 'Date night', kids: 'With kids', rain: 'Rainy day', group: 'Big group', late: 'Late night', outside: 'Outdoor seating', free: 'Free' };
 const FITS: Partial<Record<Mood, string[]>> = {
   date: ['wine bar', 'sushi', 'steak', 'music', 'opera house', 'theater', 'garden', 'comedy'],
-  kids: ['zoo', 'amusement park', 'beach', 'park', 'dessert', 'cinema', 'pizza', 'stadium'],
-  rain: ['museum', 'gallery', 'cultural center', 'cinema', 'books', 'records', 'department store', 'market hall', 'theater', 'coffee'],
+  kids: ['zoo', 'aquarium', 'amusement park', 'beach', 'park', 'dessert', 'cinema', 'pizza', 'stadium'],
+  rain: ['aquarium', 'museum', 'gallery', 'cultural center', 'cinema', 'books', 'records', 'department store', 'market hall', 'theater', 'coffee'],
   group: ['brewery', 'dumplings', 'market hall', 'bar', 'stadium', 'beach', 'park'],
 };
 export function moodsOf(p: Place): Mood[] {

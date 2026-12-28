@@ -52,7 +52,7 @@ export default function Explore() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>{Object.entries(STATE_NAMES).map(([code, name]) => <Chip key={code} title={name} on={code === state} onPress={() => pick(code)} />)}</ScrollView>
         </View>
         <View style={{ flex: wide ? 1 : undefined, gap: 26 }}>{list}
-          <Section title="Further out"><CityRow c={CITIES[CITIES.length - 1]} note={`${cityLine(CITIES[CITIES.length - 1])} (made up)`} onPress={() => open('shanghai')} /></Section>
+          <Section title="Further out"><CityRow c={CITIES[CITIES.length - 1]} note={`${cityLine(CITIES[CITIES.length - 1])} (demo)`} onPress={() => open('shanghai')} /></Section>
         </View>
       </View>}
     </Page>

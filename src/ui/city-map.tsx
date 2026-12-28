@@ -1,7 +1,7 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useRef, useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { hoodLine, useCity } from '@/data';
 import { around, bordersOf, type Borders, type Box } from '@/data/borders';
@@ -20,12 +20,38 @@ export type Pin = LatLng & { id: string; label: string; name: string; tone?: 'ho
 type Props = {
   cityId: string; /** Zoom to these points instead of the whole city. */ fit?: LatLng[]; /** Zoom to these neighborhoods instead. */ focus?: string[];
   /** Drawn with a dark edge, like a picked state on the US map. */ picked?: string;
-  pins?: Pin[]; route?: LatLng[]; /** Walks and rides, drawn as lines with a dot at each end. */ paths?: LatLng[][]; active?: string;
+  pins?: Pin[]; route?: (LatLng & { path?: LatLng[] })[]; /** Walks and rides, drawn as lines with a dot at each end. */ paths?: LatLng[][]; active?: string;
   /** Tapping a pin opens another page, even though one is marked active. */ leaves?: boolean;
   onPin?: (id: string) => void; onHood?: (id: string) => void; fill?: (h: Hood) => string; height: number;
   /** What to call the starting view and the pins when they are too close together to draw apart. */ names?: { back?: string; pile?: string };
 };
-const APath = Animated.createAnimatedComponent(Path);
+type Point = { x: number; y: number };
+const lineD = (points: Point[]) => 'M' + points.map(p => p.x + ' ' + p.y).join('L');
+
+// Only this small SVG layer updates per frame. Each leg pauses at its destination.
+function Tracer({ points, color, outline }: { points: Point[]; color: string; outline: string }) {
+  const [fraction, setFraction] = useState(0);
+  useEffect(() => {
+    const start = Date.now();
+    let frame = 0;
+    function tick() {
+      const f = Math.min(1, (Date.now() - start) / 1150);
+      setFraction(f);
+      if (f < 1) frame = requestAnimationFrame(tick);
+    }
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const lengths = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
+  let distance = fraction * lengths.reduce((a, b) => a + b, 0), i = 0;
+  while (i < lengths.length - 1 && distance > lengths[i]) distance -= lengths[i++];
+  const a = points[i], b = points[i + 1], f = lengths[i] ? distance / lengths[i] : 1;
+  const tip = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+  return <G>
+    <Path d={lineD([...points.slice(0, i + 1), tip])} fill="none" stroke={color} strokeWidth={5} strokeLinejoin="round" />
+    <Circle cx={tip.x} cy={tip.y} r={8} fill={color} stroke={outline} strokeWidth={3} />
+  </G>;
+}
 const HUANGPU: [number, number][] = [[121.515, 31.29], [121.508, 31.255], [121.496, 31.246], [121.4935, 31.236], [121.5, 31.222], [121.499, 31.2], [121.49, 31.17], [121.496, 31.17], [121.506, 31.2], [121.5065, 31.222], [121.499, 31.236], [121.501, 31.243], [121.513, 31.252], [121.521, 31.29]];
 /** Mostly surrounded by water, so the space around them is drawn as water. */
 const WATERY = ['new-york-ny', 'long-island-ny', 'shanghai'];
@@ -107,14 +133,50 @@ function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, act
       const dx = q[i].x - q[j].x || 0.1, dy = q[i].y - q[j].y || 0.1, d = Math.hypot(dx, dy);
       if (d < gap) { const k = (gap - d) / 2 / d; q[i].x += dx * k; q[i].y += dy * k; q[j].x -= dx * k; q[j].y -= dy * k; }
     }
+    // Clamping after separation can stack stops along the same edge again.
+    // Pick the nearest clear spot inside the route frame for each numbered pin.
+    if (route && !look) {
+      const placed: { x: number; y: number }[] = [];
+      const bound = (x: number, y: number) => ({
+        x: Math.max(22, Math.min(w - 22, x)),
+        y: Math.max(top, Math.min(height - bottom, y)),
+      });
+      const clear = (p: typeof q[number]) => (p.x > 148 || p.y > 73 + inset.top) && placed.every(a => Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y)) >= 32);
+      for (const point of q) {
+        let best = bound(point.x, point.y);
+        if (!clear(best)) {
+          let distance = Infinity;
+          for (let y = top; y <= height - bottom; y += 4) {
+            for (let x = 22; x <= w - 22; x += 4) {
+              const d = (point.x - x) ** 2 + (point.y - y) ** 2;
+              if (d < distance && clear({ x, y })) { distance = d; best = { x, y }; }
+            }
+          }
+        }
+        placed.push(best);
+      }
+      return placed;
+    }
     // In the starting view everything is meant to be visible. Once someone has moved the map, let pins leave the edge.
     return look ? q : q.map((o) => ({ x: Math.max(18, Math.min(w - 18, o.x)), y: Math.max(18, Math.min(height - (home === whole ? 18 : bottom - 4), o.y)) }));
-  }, [ready, pins, to, pile, look, w, height, home, whole, bottom, bunch, groups]);
-  const line = route && ready ? route.map((r, i) => (pins.length === route.length ? spots[i] : to(r))) : [];
-  const length = line.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - line[i].x, p.y - line[i].y), 0) + 1;
-  const drawn = useSharedValue(still ? 1 : 0);
-  useEffect(() => { drawn.value = still ? 1 : 0; if (!still && ready) drawn.value = withDelay(200, withTiming(1, { duration: 1100, easing: MOTION.inOut })); }, [route, ready, still, drawn]);
-  const routeProps = useAnimatedProps(() => ({ strokeDashoffset: length * (1 - drawn.value) }));
+  }, [ready, pins, to, pile, look, w, height, home, whole, bottom, bunch, groups, route, top, inset.top]);
+  const legs = route && ready ? route.map((p, i) => [
+    spots[i], ...(p.path?.slice(1).map(pt => to(pt)) ?? []), ...(spots[i + 1] ? [spots[i + 1]] : []),
+  ]).filter(leg => leg.length > 1) : [];
+  const [tracing, trace] = useState<number | null>(null);
+  const pick = useRef(onPin);
+  pick.current = onPin;
+  useEffect(() => { trace(null); }, [route]);
+  useEffect(() => {
+    if (tracing === null || !route || !ready) return;
+    const id = pins[tracing]?.id;
+    if (id) pick.current?.(id);
+    const timer = setTimeout(() => {
+      if (tracing + 1 < legs.length) trace(tracing + 1);
+      else { trace(null); if (pins[tracing + 1]) pick.current?.(pins[tracing + 1].id); }
+    }, 1450);
+    return () => clearTimeout(timer);
+  }, [tracing, route, ready, legs.length]);
   const me = useSharedValue({ x: 0, y: 0 });
   const activePin = pile ? undefined : pins.find((p) => p.id === active);
   const at = activePin && ready ? spots[pins.indexOf(activePin)] : undefined;
@@ -158,14 +220,21 @@ function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, act
           <Svg width={w} height={height} style={{ position: 'absolute' }}>
             <G transform={`translate(${w / 2 - v.x * v.s} ${height / 2 - v.y * v.s}) scale(${v.s})`}><Land borders={borders} px={1 / v.s} fill={paint} onHood={tapHood} picked={picked} shanghai={cityId === 'shanghai'} /></G>
             {paths?.map((path, i) => { const q = path.map(to), ends = [q[0], q[q.length - 1]]; return <G key={i}><Path d={`M${q.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('L')}`} fill="none" stroke={t.c.ink} strokeWidth={pile ? 3 : 5} strokeLinejoin="round" strokeLinecap="round" />{!pile && ends.map((p, k) => <Circle key={k} cx={p.x} cy={p.y} r={7} fill={k ? t.c.ink : t.c.accent} stroke={t.c.card} strokeWidth={2.5} />)}</G>; })}
-            {line.length > 1 && <APath d={`M${line.map((p) => `${p.x} ${p.y}`).join('L')}`} fill="none" stroke={t.c.route} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={[length, length]} animatedProps={routeProps} />}
-            {line.map((p, i) => <Circle key={i} cx={p.x} cy={p.y} r={4} fill={t.c.route} />)}
+            {legs.map((leg, i) => <G key={i}>
+              <Path d={lineD(leg)} fill="none" stroke={t.c.card} strokeWidth={8} strokeLinejoin="round" strokeLinecap="round" />
+              <Path d={lineD(leg)} fill="none" stroke={t.c.route} strokeOpacity={tracing !== null && i >= tracing ? .25 : 1}
+                strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" />
+            </G>)}
+            {!still && tracing !== null && legs[tracing] && <Tracer key={tracing} points={legs[tracing]} color={t.c.route} outline={t.c.card} />}
           </Svg>
           {labels.map(({ id, name, h, x, y, half, big }) => { const onDark = !!h && !!fill && fill(h) === t.c.levels[4]; return <View key={id} style={{ position: 'absolute', left: x - half - 10, top: y - 9, width: half * 2 + 20, pointerEvents: 'none' }}><T v="small" bold center lines={1} color={onDark ? t.c.onLevels[4] : t.c.ink} style={{ fontSize: big ? 14 : 12, lineHeight: 18, ...(!onDark && { textShadowColor: t.c.land, textShadowRadius: 4, textShadowOffset: { width: 0, height: 0 } }) }}>{name}</T></View>; })}
           {activePin && at && seen(at) && <Animated.View style={[{ position: 'absolute', width: 48, height: 48, borderRadius: 24, borderWidth: 4, borderColor: t.c.accent, pointerEvents: 'none' }, meStyle]} />}
           {groups.filter((g) => g.at.length > 1 && seen(g)).map((g) => <Bunch key={g.at.join()} n={g.at.length} on={g.at.some((i) => pins[i].id === active)} x={g.x} y={g.y} onPress={() => { if (tapped()) openGroup(g.at); }} />)}
-          {!pile && pins.map((p, i) => { const q = spots[i]; return !bunched.has(i) && seen(q) && <PinDot key={p.id} pin={p} x={q.x} y={q.y} i={i} on={p.id === active} onPress={onPin ? () => { if (tapped()) onPin(p.id); } : undefined} />; })}
+          {!pile && pins.map((p, i) => { const q = spots[i]; return !bunched.has(i) && seen(q) && <PinDot key={p.id} pin={p} x={q.x} y={q.y} i={i} on={p.id === active} onPress={onPin ? () => { if (tapped()) { trace(null); onPin(p.id); } } : undefined} />; })}
           {pile && seen(pile) && <Press label={`Zoom in to ${pileName.toLowerCase()}`} onPress={() => go(home!, null)} style={{ position: 'absolute', left: pile.x - 60, top: pile.y - 50, width: 120, minHeight: 44, alignItems: 'center' }}><View style={{ paddingHorizontal: 12, height: 30, borderRadius: 15, justifyContent: 'center', backgroundColor: t.c.accent, borderWidth: 2, borderColor: t.c.card, ...t.shadow }}><T v="small" bold color={t.c.onAccent} style={{ lineHeight: 18 }}>{pileName}</T></View></Press>}
+          {!!legs.length && <View style={{ position: 'absolute', left: 12, top: 12 + inset.top }}>
+            <Pill title={tracing === null ? 'Trace route' : 'Stop trace'} onPress={() => trace(tracing === null ? 0 : null)} />
+          </View>}
           {onFull && <View style={{ position: 'absolute', right: 12, top: 12 }}><OpenFull onPress={onFull} /></View>}
           <View style={{ position: 'absolute', right: 12, bottom: 12 + inset.bottom }}><ZoomButtons by={by} least={v.s <= whole!.s * 1.001} /></View>
           {(away || home !== whole) && <View style={{ position: 'absolute', left: 12, bottom: 12 + inset.bottom }}><Pill title={away ? names?.back ?? 'Reset the map' : `See all of ${data.city.name}`} onPress={() => (away ? go(home!, null) : go(whole!, whole!))} /></View>}

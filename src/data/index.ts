@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { suggestWalks } from '@/logic/suggest-walks';
 import { details } from '@/config/kinds';
 import type { Category, City, Hood, Place, StartPoint } from '@/types';
 import indexJson from '../../public/data/index.json';
@@ -15,7 +16,7 @@ import { STATE_NAMES } from './state-names';
 const index = indexJson as unknown as IndexFile;
 export type CityData = { city: City; hoods: Hood[]; places: Place[]; shapes?: number[][][]; parks?: [name: string, ...rings: number[][]][]; starts: StartPoint[] };
 
-const ABROAD: City = { id: 'shanghai', name: 'Shanghai', state: 'China', lat: 31.227, lng: 121.47, population: 24870000, hoodCount: 4, placeCount: 20 };
+const ABROAD: City = { id: 'shanghai', name: 'Shanghai', state: 'China', lat: 31.227, lng: 121.47, population: 24870000, hoodCount: SHANGHAI.length, placeCount: SHANGHAI.reduce((n, h) => n + h.places.length, 1) };
 export const CITIES: City[] = [...index.cities.map(([id, name, state, lat, lng, population, hoodCount, placeCount]) => ({ id, name, state, lat, lng, population, hoodCount, placeCount })), ABROAD];
 const cityById = new Map(CITIES.map((c) => [c.id, c]));
 const hoods = new Map<string, Hood>(), places = new Map<string, Place>(), inHood = new Map<string, Place[]>(), ready = new Map<string, CityData>(), states = new Map<string, Promise<StateFile>>();
@@ -51,13 +52,21 @@ function build(c: City, f: CityFile, demo = false, about?: AboutFile | null): Ci
     return { id: `${c.id}:${key}`, cityId: c.id, name, lat, lng, borough: borough || undefined, count };
   });
   const ps = f.p.map(([name, kind, lat, lng, h, address, fame = 0, hours]): Place => {
-    const [category, k] = index.kinds[kind];
+    const [category, sourceKind] = index.kinds[kind];
+    // Older catalog files use one code for both kinds of animal attraction.
+    const k = sourceKind === 'zoo' && /aquarium|oceanarium/i.test(name) ? 'aquarium' : sourceKind;
     return { id: placeId(c.id, name, lat, lng), name, category: category as Category, kind: k, lat, lng, hoodId: hs[h].id, cityId: c.id, address, demo, fame: fame as Place['fame'], ...details(k), ...(hours && { open: hours[0], close: hours[1], closedDays: hours[2], hoursKnown: true }) };
   });
   f.w?.forEach(([name, kind, h, minutes, length, line, flat, fame]) => {
     const path = Array.from({ length: flat.length / 2 }, (_, i) => ({ lat: flat[i * 2] / 1e5, lng: flat[i * 2 + 1] / 1e5 })), { lat, lng } = path[0], [category, k] = index.kinds[kind];
     ps.push({ ...details(k), id: placeId(c.id, name, lat, lng), name, category: category as Category, kind: k, lat, lng, hoodId: hs[h].id, cityId: c.id, address: '', demo, fame: fame as Place['fame'], minutes, blurb: line, path, end: path[path.length - 1], km: length });
   });
+  if (!demo) {
+    const walks = suggestWalks(hs, ps);
+    const byId = new Map(hs.map(h => [h.id, h]));
+    for (const walk of walks) byId.get(walk.hoodId)!.count++;
+    ps.push(...walks);
+  }
   if (about) {
     Object.entries(about.h).forEach(([id, line]) => lines.set(id, line));
     for (const p of ps) { const x = about.p[p.id]; if (x) p.more = { about: x.b, highlights: x.h, tip: x.t, cuisine: x.c, web: x.w, phone: x.n, year: x.y, outdoor: !!x.o, vegan: !!x.v, veggie: !!x.g, reserve: !!x.r, access: !!x.a }; }
@@ -74,9 +83,17 @@ function buildShanghai(): CityData {
     const a = j * 2.4 + i, r = 0.0035 + j * 0.0012;
     return [name, index.kinds.findIndex(([c, k]) => c === category && k === kind), +(h.lat + r * Math.sin(a)).toFixed(5), +(h.lng + r * Math.cos(a)).toFixed(5), i, ''];
   }));
-  const d = build(ABROAD, { h: SHANGHAI.map((h) => [h.hood, h.lat, h.lng, 0, h.places.length]), p, o: [], s: [['People’s Square', 31.2323, 121.4737], ['Jing’an Temple metro', 31.2236, 121.4451]] }, true);
+  // Approximate waypoints from Jing’an Temple past Plaza 66 to West Nanjing Road station.
+  const shopping = index.kinds.findIndex(([c, k]) => c === 'walks' && k === 'shopping street');
+  const start = SHANGHAI.findIndex(h => h.hood === 'Jing’an');
+  const w: CityFile['w'] = [[
+    'West Nanjing Road window walk', shopping, start, 60, 1.9,
+    'Start at Jing’an Temple and head east along West Nanjing Road. Take your time with the window displays around Plaza 66, then keep going to West Nanjing Road station.',
+    [3122492, 12144392, 3122680, 12144570, 3122870, 12144900, 3122960, 12145350, 3122985, 12145997], 2,
+  ]];
+  const d = build(ABROAD, { h: SHANGHAI.map((h, i) => [h.hood, h.lat, h.lng, 0, h.places.length + Number(i === start)]), p, w, o: [], s: [['People’s Square', 31.2323, 121.4737], ['Jing’an Temple metro', 31.2236, 121.4451]] }, true);
   const lines = SHANGHAI.flatMap((h) => h.places.map((x) => x[3]));
-  d.places.forEach((x, i) => { x.blurb = lines[i]; });
+  lines.forEach((line, i) => { d.places[i].blurb = line; });
   return d;
 }
 export { loadMoved, loadOutlines };

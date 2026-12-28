@@ -131,3 +131,23 @@ describe('friends’ guides', () => {
 });
 
 describe('sounds', () => { it('are short and quiet', () => { for (const notes of Object.values(sounds)) { expect(Math.max(...notes.map((n) => n.at + n.len))).toBeLessThan(0.75); expect(Math.max(...notes.map((n) => n.vol))).toBeLessThanOrEqual(0.4); } }); });
+
+describe('group picks', () => {
+  it('fits the aquarium and two different cafés into every Shanghai option', async () => {
+    const data = await loadCity('shanghai');
+    const must = ['Pudong Ocean Aquarium', 'Yongkang Coffee', 'Bund Clocktower Coffee'].map(name => data.places.find(p => p.name === name)!.id);
+    const choices = run(input('shanghai', { ...day, scope: 'city' }, { must }));
+    expect(choices.length).toBeGreaterThan(0);
+    for (const c of choices) for (const id of must) expect(c.plan.stops.filter(s => s.placeId === id)).toHaveLength(1);
+    expect(run(input('shanghai', { ...day, end: 645 }, { must }))).toHaveLength(0);
+  });
+  it('keeps multiple coffee stops in US cities too', () => {
+    const cafes = all('chicago-il').filter(p => p.kind === 'coffee');
+    const same = cafes.map(cafe => cafes.filter(p => p.hoodId === cafe.hoodId)).find(group => group.length >= 2)!.slice(0, 2);
+    const must = same.map(p => p.id);
+    expect(must).toHaveLength(2);
+    const choices = run(input('chicago-il', { ...day, scope: 'one' }, { must }));
+    expect(choices.length).toBeGreaterThan(0);
+    for (const c of choices) for (const id of must) expect(c.plan.stops.some(s => s.placeId === id)).toBe(true);
+  });
+});

@@ -28,7 +28,8 @@ export default function Onboarding() {
   const near = useMemo(() => (home && data ? data.places.map((p) => ({ p, d: p.hoodId === home.id ? 0 : km(home, p) })).sort((a, b) => a.d - b.d).map((x) => x.p) : []), [home, data]);
   const deck = useMemo(() => {
     const picked = [...s.favorites, ...s.least];
-    return buildDeck(near.filter((p) => !picked.includes(p.id)).slice(0, 60), () => 1, 15);
+    const available = near.filter(p => !picked.includes(p.id));
+    return buildDeck(available.slice(0, 60), () => 1, 15, available.filter(p => p.category === 'walks').slice(0, 4));
     // The deck is dealt once, when this step opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);

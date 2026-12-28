@@ -1,3 +1,4 @@
+import { passingStop } from './walks';
 import type { Hood, Place } from '@/types';
 import { km } from './geo';
 
@@ -28,6 +29,7 @@ const KIND: Record<string, [noun: string, expect: string, tip: string]> = {
   museum: ['museum', 'Give it an hour or two, and don’t try to see everything.', 'Many museums have a free or pay-what-you-wish time. Check theirs.'],
   gallery: ['art gallery', 'Usually free, and quick to walk through. Shows change often.', 'You can just walk in. Nobody expects you to buy.'],
   'cultural center': ['cultural center', 'What’s on changes by the week, from exhibitions to performances.', 'Look at the calendar before you go.'],
+  aquarium: ['aquarium', 'Explore underwater habitats and see marine animals up close.', 'Check the schedule for keeper talks before you go.'],
   zoo: ['zoo', 'A half day outdoors, more with children.', 'Animals are most active first thing in the morning.'],
   landmark: ['landmark', 'A good stop to see up close, and to photograph.', 'Early light means fewer people in your picture.'],
   bridge: ['bridge', 'Worth seeing from the middle as well as from below.', 'It’s always windier up there than you think.'],
@@ -87,6 +89,7 @@ export function describe(p: Place, hood: Hood, around: Place[] = []): { text: st
 }
 /** One or two sentences for a card. */
 export function summary(p: Place, hood: Hood) {
+  if (p.path && p.blurb) return p.blurb;
   if (p.more?.about) { const s = p.more.about.match(/[^.!?]+[.!?]+(\s|$)/g) ?? [p.more.about]; return (s[0].length < 70 && s[1] ? s[0] + s[1] : s[0]).trim(); }
   if (p.demo || p.path) return p.blurb;
   return `${cap(an(noun(p)))} in ${area(hood.name)}. ${of(p)[1]}`;
@@ -94,6 +97,11 @@ export function summary(p: Place, hood: Hood) {
 /** Two or three things close by of a different sort, to turn one stop into an outing. */
 export function pairings(p: Place, around: Place[], tag: (p: Place) => string, n = 4) {
   const from = p.end ?? p, used = new Set([tag(p)]);
-  return around.filter((x) => x !== p && !x.path && km(from, x) < 1.2).map((x) => ({ x, v: km(from, x) - x.fame * 0.12 - (x.more?.about ? 0.15 : 0) })).sort((a, b) => a.v - b.v)
-    .flatMap(({ x }) => (used.has(tag(x)) || used.size > n ? [] : (used.add(tag(x)), [{ place: x, minutes: minutesOnFoot(km(from, x)) }])));
+  return around.filter(x => x !== p && !x.path && !p.waypoints?.includes(x.id))
+    .map(x => {
+      const pause = passingStop(p, x);
+      const distance = km(pause?.point ?? from, x);
+      return { x, distance, along: !!pause, v: distance - x.fame * .12 - (x.more?.about ? .15 : 0) - (pause ? .3 : 0) };
+    }).filter(x => x.distance < 1.2).sort((a, b) => a.v - b.v)
+    .flatMap(({ x, distance, along }) => (used.has(tag(x)) || used.size > n ? [] : (used.add(tag(x)), [{ place: x, minutes: minutesOnFoot(distance), along }])));
 }

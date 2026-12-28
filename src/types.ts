@@ -15,7 +15,7 @@ export type Place = LatLng & {
   /** Price and visit length are typical for the kind of place. So are the hours, unless hoursKnown. */
   price: 0 | 1 | 2 | 3 | 4; open: number; close: number; closedDays: number[]; minutes: number; blurb: string; demo: boolean; hoursKnown?: boolean;
   /** Walks and rides only: the route itself, which starts at lat/lng and finishes at `end`. */
-  path?: LatLng[]; end?: LatLng; km?: number;
+  waypoints?: string[]; path?: LatLng[]; end?: LatLng; km?: number;
   more?: More;
 };
 /** What we know beyond the pin. Write-ups are ours; the rest comes from OpenStreetMap, where someone has filled it in. */

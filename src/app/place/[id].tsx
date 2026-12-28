@@ -67,10 +67,11 @@ function Details({ p, around }: { p: Place; around: Place[] }) {
         top={<View style={{ height: tablet ? 260 : 200, width: '100%', borderBottomLeftRadius: 32, borderBottomRightRadius: 32, overflow: 'hidden' }}><Art category={p.category} kind={p.kind} seed={p.id} height="100%" /></View>}>
         <Back />
         <Row gap={16} style={{ alignItems: 'flex-start' }}>
-          <Col gap={8} style={{ flex: 1 }}><TagPill place={p} /><T v="title">{p.name}</T><T>{p.path ? `${kindLine(p)}, about ${p.minutes} min` : factLine(p)}</T>{p.demo && <Muted>Made-up demo place</Muted>}</Col>
+          <Col gap={8} style={{ flex: 1 }}><TagPill place={p} /><T v="title">{p.name}</T><T>{p.path ? `${kindLine(p)}, about ${p.minutes} min` : factLine(p)}</T>{p.demo && <Muted>{p.path ? 'Approximate demo route' : 'Made-up demo place'}</Muted>}</Col>
           <View style={{ alignItems: 'center', gap: 4 }}><Score score={main.score} size={70} /><Muted center>{label}{'\n'}{main.count} {main.count === 1 ? 'rating' : 'ratings'}</Muted></View>
         </Row>
-        {p.path && <Col gap={8}><CityMap cityId={p.cityId} fit={p.path} paths={[p.path]} height={tablet ? 340 : 260} names={NAMES} /><Muted>Starts in {h.name}, at the colored dot.{p.kind === 'bike ride' ? ' A rental bike runs about $15.' : ''}</Muted></Col>}
+        {p.path && <Col gap={8}><CityMap cityId={p.cityId} fit={p.path} paths={[p.path]} height={tablet ? 340 : 260} names={NAMES} /><Muted>Starts in {h.name}, at the colored dot.{p.waypoints && ' Suggested stops only. Lines and distances are straight between points. Check Google Maps for a walkable route.'}{p.kind === 'bike ride' ? ' A rental bike runs about $15.' : ''}</Muted></Col>}
+        {p.waypoints && <Section title="Along the way">{p.waypoints.map((id, i) => <Button key={id} kind="plain" title={`${i + 1}. ${place(id)?.name}`} onPress={() => openPlace(id)} />)}</Section>}
         {pile && <Row gap={14} style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 16 }}><Score score={scoreOf(s.ranking, id)} /><View style={{ flex: 1 }}><T v="item">Number {s.ranking[pile].indexOf(id) + 1} of {s.ranking[pile].length} on your list</T><Muted>{BUCKETS.find((b) => b.id === pile)!.label}</Muted></View></Row>}
         <Row wrap gap={10}><WantButton id={p.id} /><Button kind="quiet" icon={Sparkles} title="Build a day around it" onPress={() => router.push({ pathname: '/plan', params: { to: p.cityId, around: p.id } })} /></Row>
         <Section title={about.written ? 'About' : 'What to expect'}>
@@ -81,7 +82,7 @@ function Details({ p, around }: { p: Place; around: Place[] }) {
         <View style={{ backgroundColor: t.c.accentSoft, borderRadius: t.radius, padding: 18, gap: 4 }}><T v="item">Good to know</T><T>{about.tip}</T></View>
         {!p.demo && <Section title="Before you go">
           <View>
-            <Fact icon={Clock} title={p.path ? 'Best in daylight' : p.open === 0 && p.close === 1440 ? 'Usually always open' : `${p.hoursKnown ? 'Open' : 'Usually open'} ${clock(p.open)} to ${clock(p.close)}`} note={p.path ? 'The route follows real paths, but check for closures.' : [days && `${p.hoursKnown ? 'Closed' : 'Often closed'} ${days}`, p.hoursKnown ? 'Some days may differ' : 'Typical for this kind of place, not confirmed', `Most people stay about ${p.minutes} min`].filter(Boolean).join('. ')} />
+            <Fact icon={Clock} title={p.path ? 'Best in daylight' : p.open === 0 && p.close === 1440 ? 'Usually always open' : `${p.hoursKnown ? 'Open' : 'Usually open'} ${clock(p.open)} to ${clock(p.close)}`} note={p.waypoints ? 'Suggested waypoints. Check walking directions before setting out.' : p.path ? 'The route follows real paths, but check for closures.' : [days && `${p.hoursKnown ? 'Closed' : 'Often closed'} ${days}`, p.hoursKnown ? 'Some days may differ' : 'Typical for this kind of place, not confirmed', `Most people stay about ${p.minutes} min`].filter(Boolean).join('. ')} />
             {!p.path && <Fact icon={Ticket} title={!p.price && p.category === 'shopping' ? 'Free to browse' : PRICE[p.price]} note="Typical for this kind of place" />}
             <Fact icon={MapPin} title={p.path ? `Starts in ${h.name}` : p.address || h.name} note="Get directions" onPress={() => openLink(directionsUrl(p))} />
             {m?.web && <Fact icon={Globe} title={m.web.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0]} note="Official website" onPress={() => openLink(m.web!)} />}
@@ -92,7 +93,7 @@ function Details({ p, around }: { p: Place; around: Place[] }) {
         </Section>}
         {!!near.length && <Section title="Make a day of it">
           <Muted>Close by, and a change of pace.</Muted>
-          <View>{near.map(({ place: x, minutes }, i) => <PlaceRow key={x.id} n={i + 1} place={x} note={`${factLine(x)}. ${minutes} min on foot`} right={<View />} />)}</View>
+          <View>{near.map(({ place: x, minutes, along }, i) => <PlaceRow key={x.id} n={i + 1} place={x} note={`${factLine(x)}. ${minutes} min ${along ? "off the walk" : p.path ? "from the finish" : "on foot"}`} right={<View />} />)}</View>
           {!p.path && <CityMap cityId={p.cityId} fit={pins} pins={pins} active={p.id} leaves height={tablet ? 320 : 260} onPin={(x) => x !== p.id && openPlace(x)} names={{ back: `Back to ${p.name}` }} />}
         </Section>}
         <Section title="Ratings">

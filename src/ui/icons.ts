@@ -52,3 +52,6 @@ export { default as FerrisWheel } from 'lucide-react-native/icons/ferris-wheel';
 export { default as Bookmark } from 'lucide-react-native/icons/bookmark';
 export { default as ChevronDown } from 'lucide-react-native/icons/chevron-down';
 export type { LucideIcon } from 'lucide-react-native';
+
+export { default as Fish } from 'lucide-react-native/icons/fish';
+export { default as PawPrint } from 'lucide-react-native/icons/paw-print';

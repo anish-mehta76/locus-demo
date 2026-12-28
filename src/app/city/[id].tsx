@@ -1,3 +1,4 @@
+import { CityBanner } from '@/ui/city-banner';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
@@ -26,7 +27,8 @@ function Loaded({ data: { city: c, hoods: every, places }, first }: { data: City
   const map = <Col gap={10}>{boroughs.length > 1 && <Row wrap><Chip title={`All of ${c.name}`} on={!borough} onPress={() => setBorough(null)} />{boroughs.map((b) => <Chip key={b} title={b} on={borough === b} onPress={() => setBorough(b)} />)}</Row>}<CityMap cityId={c.id} focus={focus} pins={pins} height={wide ? 600 : 380} onPin={openPlace} onHood={openHood} names={{ back: `Back to ${borough ?? c.name}` }} /><Muted>Tap a {hoodWord(c.id, 1)} or a score to open it. {c.id === 'shanghai' ? 'Borders are made up.' : hoodWord(c.id, 1) === 'town' ? 'Land between towns goes with the nearest one.' : 'Neighborhoods have no official borders, so these are our best guess.'}</Muted></Col>;
   return (
     <Page back max={wide ? 1180 : 760}>
-      <Row style={{ justifyContent: 'space-between' }} gap={14} wrap><View><T v="title">{borough ?? c.name}</T><Muted>{all.length.toLocaleString('en-US')} places in {hoods.length} {hoodWord(c.id, hoods.length)}{c.id === 'shanghai' ? '. All made up' : `, ${borough ? c.name : stateName(c.state)}`}</Muted></View><Button title="Plan a day here" onPress={() => router.replace({ pathname: '/plan', params: { to: c.id } })} /></Row>
+      <CityBanner id={c.id} title={borough ?? undefined} />
+      <Row style={{ justifyContent: 'space-between' }} gap={14} wrap><View><Muted>{all.length.toLocaleString('en-US')} places in {hoods.length} {hoodWord(c.id, hoods.length)}{c.id === 'shanghai' ? '. Demo data' : `, ${borough ? c.name : stateName(c.state)}`}</Muted></View><Button title="Plan a day here" onPress={() => router.replace({ pathname: '/plan', params: { to: c.id } })} /></Row>
       <ViewSwitcher cityId={c.id} />
       <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 40 : 26 }}>
         <Col gap={28} style={{ flex: wide ? 1 : undefined }}>

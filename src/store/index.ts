@@ -15,7 +15,7 @@ import type { Category, Mode, Place, Privacy, Rating, Swipe, Taste, TrustLevel, 
 
 export type Trip = {
   id: string; title: string; cityId: string; hoodIds: string[]; mode: Mode; options: DayOptions; startName?: string; endName?: string;
-  swipes: Record<string, Swipe>; view?: ViewChoice; must: string[]; later: string[]; plan: Plan; guide?: 'public' | 'private';
+  swipes: Record<string, Swipe>; view?: ViewChoice; must: string[]; pickedBy?: Record<string, string>; later: string[]; plan: Plan; guide?: 'public' | 'private';
   /** Set once someone arranges the day themselves: from then on their order stands, and these are the visits they've made longer or shorter. */ own?: boolean; stays?: Record<string, number>;
   /** The friend whose guide this started from. */ from?: string;
 };

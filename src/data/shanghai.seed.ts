@@ -7,6 +7,7 @@ export const SHANGHAI: { hood: string; lat: number; lng: number; places: [name: 
     ['Lane 98 Cocktails', 'drinks', 'bar', 'Knock at the barbershop.'],
     ['Golden Roof Temple', 'landmarks', 'landmark', 'Gold roofs, glass towers behind.'],
     ['Sculpture Garden North', 'parks', 'park', 'A blue dinosaur of tangled steel.'],
+    ['Jing’an Garden Zoo', 'museums', 'zoo', 'Walk through the aviary and linger by the otter pool.'],
   ] },
   { hood: 'The Bund', lat: 31.2375, lng: 121.4855, places: [
     ['Harbor Crab House', 'food', 'seafood', 'Hairy crab in season, crab noodles always.'],
@@ -14,6 +15,7 @@ export const SHANGHAI: { hood: string; lat: number; lng: number; places: [name: 
     ['Old Bank Museum', 'museums', 'museum', 'Vault doors, ledgers, marble floors.'],
     ['Rockbund Screening Room', 'movies', 'cinema', 'Restored Shanghai classics, English subtitles.'],
     ['Jinling Arcade Market', 'shopping', 'market', 'Buttons, ribbon, snacks, more buttons.'],
+    ['Bund Clocktower Coffee', 'food', 'coffee', 'Espresso by the river before the ferry ride.'],
   ] },
   { hood: 'French Concession', lat: 31.2085, lng: 121.452, places: [
     ['Plane Tree Kitchen', 'food', 'dinner', 'Red-cooked pork in a lane house.'],
@@ -28,5 +30,7 @@ export const SHANGHAI: { hood: string; lat: number; lng: number; places: [name: 
     ['River Loop Park', 'parks', 'park', 'Evening runners and every light at once.'],
     ['Pudong Glass Gallery', 'museums', 'museum', 'Modern art with a river for a wall.'],
     ['Tower Concert Hall', 'stage', 'music', 'Serious acoustics, cheap seats behind the choir.'],
+    ['Pudong Ocean Aquarium', 'museums', 'zoo', 'Follow the glass tunnel past rays and schools of fish.'],
+    ['Riverbend Coffee', 'food', 'coffee', 'A quiet table overlooking the water.'],
   ] },
 ];

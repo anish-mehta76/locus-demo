@@ -1,8 +1,11 @@
+import { GroupPicks } from '@/features/group-picks';
+import { CityBanner } from '@/ui/city-banner';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { CITIES, city, cityData, hood, hoodsOf, inCity, isArea, loadCity, place, placesIn } from '@/data';
 import { CityResults, CityRow, HoodPicker, SearchBox } from '@/features/shared';
+import { isWalk, passingStop, walkingRoutes } from '@/logic/walks';
 import { Deck } from '@/features/deck';
 import { BUDGET, DayDetails, DAYS, LONG, SCOPE } from '@/features/day-details';
 import { Flight } from '@/features/flight';
@@ -10,7 +13,7 @@ import { FriendGuides } from '@/features/friend-guides';
 import { PlanCard } from '@/features/plan-card';
 import { defaultOptions, travelFor } from '@/features/guide';
 import { km } from '@/logic/geo';
-import { buildDeck, clock, strongAreas, type DayOptions, type Scope } from '@/logic/itinerary';
+import { buildDeck, clock, isShow, strongAreas, type DayOptions, type Scope } from '@/logic/itinerary';
 import { choiceMakers, defaultScope, type Choice } from '@/logic/options';
 import { placeScore } from '@/logic/score';
 import { useScoreInput, useStore, useViewLabel, type Trip } from '@/store';
@@ -37,6 +40,7 @@ export default function Plan() {
   const [mode, setMode] = useState<Mode>('mix'), [useView, setUseView] = useState(false), [areas, setAreas] = useState<string[] | null>(inHood ? [inHood] : null), [more, setMore] = useState(false);
   const [o, setO] = useState<DayOptions>(() => ({ ...defaultOptions(to), scope: to ? (inHood ? 'one' : scopeFor(to)) : 'near' })), [startId, setStartId] = useState<string | null>(null), [endId, setEndId] = useState<string | null>(null);
   const [swipes, setSwipes] = useState<Record<string, Swipe>>({}), [keep, setKeep] = useState(false);
+  const [pickedBy, setPickedBy] = useState<Record<string, string>>({});
   const [must, setMust] = useState<string[]>(around ? [around] : NONE), [town, setTown] = useState<string>(), [seed, setSeed] = useState(0), [q, setQ] = useState(''), [state, setState] = useState('IL');
   const c = city(dest), hoods = hoodsOf(dest), starts = cityData(dest)?.starts ?? [];
   const chosen = useMemo(() => (areas?.length ? areas : hoods.map((h) => h.id)), [areas, hoods]);
@@ -44,12 +48,24 @@ export default function Plan() {
   const deck = useMemo(() => {
     // In a big city, only show cards from areas the day could really end up in.
     const known = new Map<string, number>(), rate = (p: Place) => { if (!known.has(p.id)) known.set(p.id, placeScore(score, p)); return known.get(p.id)!; };
-    const best = strongAreas(placesIn(chosen), hoods.filter((h) => chosen.includes(h.id)), rate, 6).map((h) => h.id), places = placesIn(best);
-    return buildDeck(places, rate, Math.min(12, places.length));
+    const best = strongAreas(placesIn(chosen), hoods.filter((h) => chosen.includes(h.id)), rate, 6).map((h) => h.id), places = placesIn(best).filter(p => !must.includes(p.id));
+    const walks = placesIn(chosen).filter(p => isWalk(p) && !must.includes(p.id) && p.minutes <= o.end - o.start);
+    const deck = buildDeck(places, rate, 12, walks, placesIn(chosen).filter(p => !must.includes(p.id) &&
+      !p.closedDays.includes(o.weekday) && Math.max(p.open, o.start) + p.minutes <= Math.min(p.close, o.end)));
+    // Offer a nearby activity with the same left/right choice as the walk itself.
+    for (const walk of walkingRoutes(walks, Infinity, false).slice(0, 2)) {
+      const i = deck.indexOf(walk);
+      if (i < 0 || !deck[i + 1] || isWalk(deck[i + 1]) || ['zoo', 'aquarium'].includes(deck[i + 1].kind)) continue;
+      const onTheWay = placesIn(chosen).filter(p => !p.path && !isShow(p) && !must.includes(p.id) && !deck.includes(p) &&
+        !walk.waypoints?.includes(p.id) && p.kind !== 'stadium' && !p.closedDays.includes(o.weekday) &&
+        Math.abs(walk.lat - p.lat) * 111 <= (walk.km ?? 10) + .2 && passingStop(walk, p));
+      if (onTheWay.length) deck[i + 1] = onTheWay.sort((a, b) => rate(b) - rate(a))[0];
+    }
+    return deck;
     // Dealt once when swiping starts, so cards don't reshuffle under your thumb.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step === 'swipe']);
-  const fly = (id: string, inTown?: string) => { setDest(id); setTown(inTown); setMust(NONE); setO((x) => ({ ...x, travel: travelFor(id), scope: inTown ? 'one' : scopeFor(id) })); setAreas(null); setSwipes({}); setStartId(null); setEndId(null); setStep('fly'); };
+  const fly = (id: string, inTown?: string) => { setDest(id); setTown(inTown); setMust(NONE); setPickedBy({}); setO((x) => ({ ...x, travel: travelFor(id), scope: inTown ? 'one' : scopeFor(id) })); setAreas(null); setSwipes({}); setStartId(null); setEndId(null); setStep('fly'); };
   const load = useCallback(() => loadCity(dest), [dest]);
   const landed = useCallback(() => { const k = `${home.id}>${dest}`; const d = useStore.getState(); if (!d.flown.includes(k)) d.set({ flown: [...d.flown, k] });
     // Searching for a town inside a bigger area means that town, not the whole area.
@@ -64,14 +80,14 @@ export default function Plan() {
     const all = hoodsOf(dest), point = (id: string | null) => cityData(dest)?.starts.find((p) => p.id === id);
     // Staying in one neighborhood still needs that neighborhood, even when it's the one a must-see is in.
     const only = must.length && o.scope === 'one' ? [place(must[0])!.hoodId] : chosen, inside = new Set([...only, ...must.map((m) => place(m)!.hoodId)]);
-    return choiceMakers({ places: placesIn([...inside]).filter((p) => swipes[p.id] !== 'dislike'), hoods: all.filter((h) => inside.has(h.id)), scoreOf: (p) => placeScore(score, p), options: { ...o, startPoint: point(startId), endPoint: point(endId) }, picked: areas ?? NONE, must }, seed);
+    return choiceMakers({ places: placesIn([...inside]).filter((p) => swipes[p.id] !== 'dislike'), hoods: all.filter((h) => inside.has(h.id)), scoreOf: (p) => placeScore(score, p) + (swipes[p.id] === 'like' ? 20 : 0), options: { ...o, startPoint: point(startId), endPoint: point(endId) }, picked: areas ?? NONE, must }, seed);
   }, [step, dest, chosen, areas, swipes, score, o, startId, endId, must, seed]);
   const { out: choices, done } = useTrickle<Choice>(jobs);
   const choose = (x: Choice) => {
     const point = (id: string | null) => starts.find((p) => p.id === id);
     if (keep) Object.entries(swipes).forEach(([id, w]) => s.swipe(id, w));
     const single = x.plan.areas.length === 1 && o.scope === 'one';
-    const trip: Trip = { id: `t${Date.now().toString(36)}`, title: `${LONG[o.weekday]} ${single ? `in ${hood(x.plan.areas[0]).name}` : inCity(c)}`, cityId: dest, hoodIds: single ? x.plan.areas : [...new Set([...chosen, ...x.plan.areas])], mode, options: { ...o, startPoint: point(startId), endPoint: point(endId) }, startName: point(startId)?.name, endName: point(endId)?.name, swipes, view: useView ? s.view : undefined, must, later: [], plan: x.plan };
+    const trip: Trip = { id: `t${Date.now().toString(36)}`, title: `${LONG[o.weekday]} ${single ? `in ${hood(x.plan.areas[0]).name}` : inCity(c)}`, cityId: dest, hoodIds: single ? x.plan.areas : [...new Set([...chosen, ...x.plan.areas])], mode, options: { ...o, startPoint: point(startId), endPoint: point(endId) }, startName: point(startId)?.name, endName: point(endId)?.name, swipes, view: useView ? s.view : undefined, must, pickedBy, later: [], plan: x.plan };
     s.saveTrip(trip);
     router.push({ pathname: '/trip/[id]', params: { id: trip.id } });
   };
@@ -87,7 +103,14 @@ export default function Plan() {
     <Col gap={8}><T v="item">End near</T><Row wrap><Chip title="Doesn’t matter" on={!endId} onPress={() => setEndId(null)} />{starts.map((p) => <Chip key={p.id} title={p.name} on={endId === p.id} onPress={() => setEndId(p.id)} />)}</Row></Col>
   </DayDetails>;
   const dayLine = <View style={{ flex: 1 }}><T v="item">{DAYS[o.weekday]}, {clock(o.start)} to {clock(o.end)}</T><Muted>{BUDGET[o.budget]} each, {{ walk: 'on foot', transit: 'by transit', car: 'by car' }[o.travel]}</Muted></View>;
-  const mustLine = must.length > 0 && <Row style={{ backgroundColor: t.c.accentSoft, borderRadius: t.radius, paddingLeft: 18, paddingRight: 8, justifyContent: 'space-between' }}><T style={{ flex: 1 }}>Every option includes {must.map((m) => place(m)?.name).join(' and ')}.</T><Button kind="plain" title="Remove" onPress={() => setMust(NONE)} style={{ paddingHorizontal: 10 }} /></Row>;
+  const mustLine = <GroupPicks key={dest} cityId={dest} ids={must} owners={pickedBy} change={(ids, names) => {
+    setMust(ids); setPickedBy(names); setSeed(0);
+    setSwipes(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => !ids.includes(id))));
+    const neighborhoods = new Set(ids.map(id => place(id)!.hoodId));
+    if (neighborhoods.size > 1 && o.scope === 'one') setO({ ...o, scope: hoods.length > 3 ? 'city' : 'near' });
+    if (areas?.length && [...neighborhoods].some(id => !areas.includes(id))) setAreas(null);
+  }} />;
+  const pickNote = (p: Place) => must.includes(p.id) ? 'Must-see · ' + (pickedBy[p.id] || 'Me') : undefined;
 
   if (step === 'fly') return <Flight from={home} to={c} short={s.flown.includes(`${home.id}>${dest}`)} load={load} onDone={landed} onCancel={() => setStep('where')} />;
   if (step === 'where') return (
@@ -111,22 +134,24 @@ export default function Plan() {
     return (
       <Page max={wide ? 1080 : 760}>
         <Col gap={4}><View style={{ alignItems: 'flex-start' }}><Button kind="plain" title="Back" onPress={() => setStep('how')} /></View><T v="title">Pick your day {areas?.length === 1 && o.scope === 'one' ? `in ${hood(areas[0]).name}` : inCity(c)}</T><Muted>{pickOne && !must.length ? 'Each of these stays in a different neighborhood.' : 'Same place, different days. You can change anything after you choose.'}</Muted></Col>
+        <CityBanner id={c.id} />
         {mustLine}
         <Row wrap>{(Object.keys(SCOPE) as Scope[]).filter((k) => k !== 'city' || hoods.length > 3).map((k) => <Chip key={k} title={isArea(dest) ? SCOPE[k].town : SCOPE[k].title} on={(o.scope ?? 'near') === k} onPress={() => { setSeed(0); setO({ ...o, scope: k }); if (k === 'city') setAreas(null); }} />)}</Row>
         <Press label="Change the details" onPress={() => setMore(!more)} style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 18 }}><Row>{dayLine}<T bold>{more ? 'Done' : 'Change'}</T></Row></Press>
         {more && <Col gap={24}>{details}{o.scope !== 'city' && areaPicker}</Col>}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>{choices.map((x) => <View key={x.id} style={{ width: wide ? '48.9%' : '100%' }}><PlanCard title={x.title} line={x.line} plan={x.plan} action="Choose this day" onPress={() => choose(x)} /></View>)}</View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>{choices.map((x) => <View key={x.id} style={{ width: wide ? '48.9%' : '100%' }}><PlanCard noteFor={pickNote} title={x.title} line={x.line} plan={x.plan} action="Choose this day" onPress={() => choose(x)} /></View>)}</View>
         {!done && <Muted>{choices.length ? 'Working on another…' : 'Putting a few days together…'}</Muted>}
-        {done && !choices.length && <Col gap={12} style={{ alignItems: 'flex-start' }}><T v="heading">Nothing fits those details</T><T>{must.length ? 'That place may be closed that day, or too far from the rest.' : 'Not enough is open, close together and in budget.'} A longer day, a bigger budget or a wider area usually fixes it.</T><Button title="Change the details" onPress={() => setMore(true)} /></Col>}
+        {done && !choices.length && <Col gap={12} style={{ alignItems: 'flex-start' }}><T v="heading">Nothing fits those details</T><T>{must.length ? 'We couldn’t fit every pick. Check opening hours, distance and budget, or remove a pick above.' : 'Not enough is open, close together and in budget.'} A longer day, a bigger budget or a wider area usually fixes it.</T><Button title="Change the details" onPress={() => setMore(true)} /></Col>}
         {done && choices.length > 0 && pickOne && !areas?.length && !must.length && <Row><Button kind="quiet" title={seed ? 'Back to the first ones' : 'Show other neighborhoods'} onPress={() => setSeed(seed ? 0 : 8)} /></Row>}
-        <FriendGuides cityId={dest} picked={areas?.length ? areas : undefined} columns={wide ? 2 : 1} />
+        {!must.length && <FriendGuides cityId={dest} picked={areas?.length ? areas : undefined} columns={wide ? 2 : 1} />}
       </Page>
     );
   }
 
   return (
-    <Page footer={<Row><Button kind="quiet" title="Skip to plans" onPress={() => { setSwipes({}); build(); }} style={{ flex: 1 }} /><Button title="Start swiping" onPress={() => { setSwipes({}); setStep('swipe'); }} style={{ flex: 1.4 }} /></Row>}>
+    <Page footer={<Row><Button kind="quiet" title={must.length ? 'Build our day' : 'Skip to plans'} onPress={() => { setSwipes({}); build(); }} style={{ flex: 1 }} /><Button title="Start swiping" onPress={() => { setSwipes({}); setStep('swipe'); }} style={{ flex: 1.4 }} /></Row>}>
       <Col gap={0}><View style={{ alignItems: 'flex-start' }}><Button kind="plain" title="Back" onPress={() => setStep('where')} /></View><T v="title">A day {areas?.length === 1 && o.scope === 'one' ? `in ${hood(areas[0]).name}` : inCity(c)}</T></Col>
+      <CityBanner id={c.id} />
       {mustLine}
       <Section title="How much do you want to see?">{scopes}{o.scope === 'one' && !must.length && areaPicker}</Section>
       <Col gap={0}>
@@ -136,7 +161,7 @@ export default function Plan() {
       </Col>
       <Press label="Change day details" onPress={() => setMore(!more)} style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 18 }}><Row>{dayLine}<T bold>{more ? 'Done' : 'Change'}</T></Row></Press>
       {more && <Col gap={20}>{details}{o.scope === 'near' && areaPicker}<Row><Chip role="checkbox" title="Save these swipes to my taste too" on={keep} onPress={() => setKeep(!keep)} /></Row></Col>}
-      <FriendGuides cityId={dest} picked={areas?.length ? areas : undefined} />
+      {!must.length && <FriendGuides cityId={dest} picked={areas?.length ? areas : undefined} />}
     </Page>
   );
 }

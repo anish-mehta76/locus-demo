@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Bike, ChevronRight, Clapperboard, Coffee, FerrisWheel, Footprints, Landmark, MapPin, Mountain, Search, ShoppingBag, Ticket, Trees, Utensils, Wine, type LucideIcon } from '@/ui/icons';
+import { Fish, PawPrint, Bike, ChevronRight, Clapperboard, Coffee, FerrisWheel, Footprints, Landmark, MapPin, Mountain, Search, ShoppingBag, Ticket, Trees, Utensils, Wine, type LucideIcon } from '@/ui/icons';
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import Animated, { LinearTransition, useReducedMotion } from 'react-native-reanimated';
@@ -55,7 +55,7 @@ export function TooFew({ s }: { s: ViewScore }) {
   return <Row wrap style={{ justifyContent: 'space-between' }}><Muted>{who}</Muted><Button kind="plain" title={next} onPress={() => set({ view: { ...v, view: s.wider! } })} /></Row>;
 }
 /** "Pizza", or for a route, "Walk, 1.4 miles". */
-export const kindLine = (p: Place) => `${whatItIs(p)}${p.km ? `, ${miles(p.km)}` : ''}`;
+export const kindLine = (p: Place) => `${whatItIs(p)}${p.km ? `, ${miles(p.km) + (p.waypoints ? ' between points' : '')}` : ''}`;
 export const priceLine = (p: Place) => (p.path ? '' : p.price ? '$'.repeat(p.price) : p.category === 'shopping' ? '' : 'free');
 /** "Italian restaurant, SoHo, $$" */
 export const factLine = (p: Place, withCity = false) => [kindLine(p), hood(p.hoodId).name, withCity && city(p.cityId).name, priceLine(p)].filter(Boolean).join(', ');
@@ -122,7 +122,7 @@ export function TasteBars({ taste, onChange }: { taste: Taste; onChange?: (c: Ca
 }
 export const Gap = () => <View style={{ height: SPACE.s }} />;
 
-export const TAG_ICON: Record<Tag, LucideIcon> = { eat: Utensils, cafe: Coffee, drinks: Wine, museums: Landmark, sights: Mountain, fun: FerrisWheel, outdoors: Trees, walks: Footprints, movies: Clapperboard, live: Ticket, shopping: ShoppingBag };
+export const TAG_ICON: Record<Tag, LucideIcon> = { eat: Utensils, cafe: Coffee, drinks: Wine, museums: Landmark, sights: Mountain, aquarium: Fish, zoo: PawPrint, fun: FerrisWheel, outdoors: Trees, walks: Footprints, movies: Clapperboard, live: Ticket, shopping: ShoppingBag };
 export function KindDot({ kind = '', size = 46 }: { category?: Category; kind?: string; size?: number }) {
   const t = useTheme(), tag = tagOf({ kind }), Icon = kind === 'bike ride' ? Bike : TAG_ICON[tag], [bg, fg] = TAG[tag][t.dark ? 'dark' : 'light'];
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}><Icon size={size * 0.42} color={fg} strokeWidth={2} /></View>;
