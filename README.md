@@ -5,7 +5,7 @@ One Expo codebase for iPhone and web.
 
 Website: https://anish-mehta76.github.io/locus-demo/ (updates on every push to `main`)
 
-The US places are real: every state, 863 cities and areas, and all five boroughs of New York. The people and their scores are samples,
+The US places are real: every state, 887 cities and areas, and all five boroughs of New York. The people and their scores are samples,
 and Shanghai's places are invented; the app says so. To drop the sample people, set `SAMPLE_PEOPLE` to `false` in `src/config/rules.ts`.
 
 ## Get it on your computer
@@ -120,6 +120,9 @@ an article on them):
 python ../locus-demo/scripts/places/famous_pull.py ../locus-demo/public/data
 python ../locus-demo/scripts/places/famous.py ../locus-demo/public/data
 ```
+
+Small towns only come in if they are listed in `cities.py`: `COLLEGE` has the ones beside a top 100 university (`tests/colleges.test.ts` checks
+that every one of those schools has a town).
 
 To add cities that are missing without touching the others, put `us_place:usplace` from the Census in `borders/` as well and run
 `cities.py <public/data>`, `pull.py pl raw/boxes.json`, `build.py <public/data> add`, `borders.py borders <public/data> new`,

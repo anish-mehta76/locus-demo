@@ -123,7 +123,7 @@ export function townFor(q: string, c: City) {
   return all.find((t) => t.toLowerCase() === k) ?? all.find((t) => t.toLowerCase().startsWith(k));
 }
 /** What people type, and what the map calls it. The Strip isn't legally in Las Vegas, but in a town called Paradise. */
-const SHORT: Record<string, string> = { nyc: 'new york', sf: 'san francisco', 'san fran': 'san francisco', la: 'los angeles', dc: 'washington', 'washington dc': 'washington', philly: 'philadelphia', nola: 'new orleans', vegas: 'las vegas', 'las vegas strip': 'paradise', 'the strip': 'paradise', bmore: 'baltimore', stl: 'saint louis' };
+const SHORT: Record<string, string> = { nyc: 'new york', sf: 'san francisco', 'san fran': 'san francisco', la: 'los angeles', dc: 'washington', 'washington dc': 'washington', philly: 'philadelphia', nola: 'new orleans', vegas: 'las vegas', 'las vegas strip': 'paradise', 'the strip': 'paradise', bmore: 'baltimore', stl: 'saint louis', villanova: 'radnor' };
 const spelled = (s: string) => s.toLowerCase().replace(/^st\.? /, 'saint ').replace(/^ft\.? /, 'fort ');
 export function searchCities(q: string, limit = 8) {
   const typed = q.trim().toLowerCase().replace(/,.*$/, ''), k = SHORT[typed.replace(/\./g, '')] ?? spelled(typed);

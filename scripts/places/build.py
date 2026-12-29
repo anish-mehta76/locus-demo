@@ -24,7 +24,7 @@ for r in us[us.subtype == 'county'].itertuples():
 edges = shapely.STRtree(polys)
 hoods = defaultdict(list)
 for r in us[us.subtype.isin(['neighborhood', 'microhood', 'macrohood'])].itertuples():
-    if not isinstance(r.n, str) or r.n in BORO or re.search(r'Community Board|Census|District \d|Historic District|Homeowner|Subdivision|Apartments|Mobile|Trailer|Estates$|\d{3}|Triangle( |$)(?!Park)|Plaza|Houses$|Veterans Square|^Urban Plaza|Beastie|Duffy Square|Bartel|Junction$|Monument|Loop Gate|Paseo|^The Hole$|Theatre District$', r.n): continue
+    if not isinstance(r.n, str) or r.n in BORO or re.search(r'Community Board|Census|District \d|Historic District|Homeowner|Subdivision|Apartments|Mobile|Trailer|Estates$|\d{3}|Triangle( |$)(?!Park)|Plaza|Houses$|Veterans Square|^Urban Plaza|Beastie|Duffy Square|Bartel|Junction$|Monument|Loop Gate|Paseo|^The Hole$|Theatre District$|Condos$|^The \w+ ([Aa]t|on) |^Brownstones at|\d Block$|AmVets', r.n): continue
     chain = [z for h in r.hierarchies for z in h]
     j = next((city_ix[z['division_id']] for z in chain if z['division_id'] in city_ix), None)
     if j is None: j = next((int(i) for i in edges.query(shapely.Point(r.x, r.y), 'within')), None)

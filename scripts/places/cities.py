@@ -6,6 +6,12 @@ import numpy as np, pandas as pd, pyarrow.parquet as pq, shapefile, shapely
 from shapely.geometry import shape
 BORO = {'Brooklyn', 'Queens', 'Manhattan', 'The Bronx', 'Staten Island'}
 ALSO = {('Annapolis', 'US-MD'), ('Charlottesville', 'US-VA'), ('Hoboken', 'US-NJ')}  # small, but people go
+# Small towns beside a top 100 university (U.S. News national universities, 2027). The other schools' towns are big enough to be in anyway.
+COLLEGE = {('Princeton', 'US-NJ'), ('Hanover', 'US-NH'), ('Ithaca', 'US-NY'), ('University City', 'US-MO'), ('Decatur', 'US-GA'), ('Urbana', 'US-IL'), ('Radnor', 'US-PA'),  # Radnor: Villanova
+  ('Goleta', 'US-CA'), ('Isla Vista', 'US-CA'), ('College Park', 'US-MD'), ('Blacksburg', 'US-VA'), ('Williamsburg', 'US-VA'), ('State College', 'US-PA'), ('West Lafayette', 'US-IN'),
+  ('Coral Gables', 'US-FL'), ('Amherst', 'US-MA'), ('East Lansing', 'US-MI'), ('Binghamton', 'US-NY'), ('Storrs', 'US-CT'), ('Clemson', 'US-SC'), ('Golden', 'US-CO'), ('Malibu', 'US-CA'),
+  ('University Park', 'US-TX'), ('Elon', 'US-NC')}
+ALSO |= COLLEGE
 plain = lambda s: re.sub(r'[^a-z]', '', re.sub(r'^st\.? ', 'saint ', s.lower()))
 def tight(g):
     """Leaves out far-off specks, like the Farallon Islands, which belong to San Francisco."""
@@ -21,12 +27,12 @@ def census(rows):
         if near: out[r.id] = tight(min(near, key=lambda g: g.distance(shapely.Point(r.x, r.y))))
     return out
 def choose(us, have=None):
-    """`have`: (name, state) of cities already in the app, to get only the others. New York State is left out then, since metro.py covers it."""
+    """`have`: (name, state) of cities already in the app, to get only the others. New York State is left out then, except places in ALSO, since metro.py covers it."""
     loc = us[(us.subtype == 'locality') & us.population.notna() & us.region.notna() & ~((us.region == 'US-NY') & us.n.isin(BORO))].sort_values('population', ascending=False).drop_duplicates(['n', 'region'])
     loc = loc[~loc.n.str.contains(r'Township|Charter|County|Town of|CDP|Unorganized', na=True)]
     also = loc[[k in ALSO for k in zip(loc.n, loc.region)]]
     pick = pd.concat([loc[loc.population > 50000], loc.groupby('region').head(3), also]).drop_duplicates('id').sort_values('population', ascending=False)
-    if have is not None: pick = pick[[(n, r[3:]) not in have and r != 'US-NY' for n, r in zip(pick.n, pick.region)]]
+    if have is not None: pick = pick[[(n, r[3:]) not in have and (r != 'US-NY' or (n, r) in ALSO) for n, r in zip(pick.n, pick.region)]]
     geom = {}
     if os.path.exists('raw/area.parquet'):
         a = pq.read_table('raw/area.parquet').to_pandas(); geom = {i: shapely.make_valid(shapely.from_wkb(g)) for i, g in zip(a.division_id, a.geometry) if i in set(pick.id)}
