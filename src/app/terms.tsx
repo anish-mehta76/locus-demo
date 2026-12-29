@@ -1,14 +1,54 @@
 import { BRAND } from '@/config/brand';
-import { Page, T } from '@/ui/kit';
+import { LEGAL } from '@/config/legal';
+import { LegalPage, type Clause } from '@/features/legal';
 
+const CLAUSES: Clause[] = [
+  ['What the app does',
+    `${BRAND.name} suggests places and builds day plans from your taste and other people’s ratings. The friends, ratings and tips from other people in this version are samples, not real reviews, and Shanghai’s places are invented.`,
+    `This is a free demo without accounts. We may change it or take it down at any time, and what you saved in it could be lost.`,
+  ],
+  ['Who can use it',
+    `You need to be at least 13. If you’re under 18, a parent or guardian needs to agree to these terms for you.`,
+  ],
+  ['Check before you go',
+    `Places close, move and change. Many opening hours, and all prices and visit lengths, are typical values for that kind of place, not facts about that one. Neighborhood borders and travel times are estimates. Check with the place before you rely on any of it.`,
+    `Plans, walks and bike rides are suggestions. You’re responsible for your own safety, for following local laws and for deciding whether a route or place is right for you.`,
+  ],
+  ['What you add',
+    `Your tips, ratings and plans stay on your device and stay yours. We don’t receive them.`,
+  ],
+  ['Fair use',
+    `Don’t break into, overload or copy data in bulk from the website. The open map data below has its own licenses, and nothing here limits your rights under them.`,
+  ],
+  ['Other companies’ services',
+    `Links to Google Maps and to places’ own websites lead to services we don’t run. Their terms apply there. Listing a place doesn’t mean it endorses us, or that we endorse it.`,
+  ],
+  ['Map data',
+    `Map data: © OpenStreetMap contributors and the Overture Maps Foundation. Landmarks: Wikidata. State, town and neighborhood shapes: US Census Bureau and NYC Open Data. World map: Natural Earth.`,
+    `OpenStreetMap data is available under the Open Database License, at openstreetmap.org/copyright.`,
+    `The rest of ${BRAND.name}, including its name, design and code, belongs to us or to the people who license it to us.`,
+  ],
+  ['No guarantees',
+    `${BRAND.name} is provided “as is” and “as available”. As far as the law allows, we make no warranties, express or implied, including of merchantability, fitness for a particular purpose, accuracy and non-infringement.`,
+  ],
+  ['Limits on what we owe',
+    `As far as the law allows, we aren’t liable for indirect, incidental, special, consequential or punitive damages, or for lost data or profits. Our total liability for everything connected to the app is limited to US$100 or what you paid us in the past 12 months, whichever is more.`,
+    `Some places don’t allow limits like these, so parts may not apply to you. Nothing here takes away rights the law says you can’t give up.`,
+  ],
+  ['If you got the app from Apple',
+    `These terms are between you and us, not Apple. We, not Apple, are responsible for the app, its content, support, and any claims about it, including product liability, legal compliance, consumer protection, privacy and intellectual property claims.`,
+    `You may use the app on Apple devices you own or control, as the App Store’s Usage Rules allow. If the app fails to meet a warranty that applies, you can tell Apple and it will refund the price you paid, if any. Apple has no other warranty obligation.`,
+    `You confirm that you aren’t in a country under a US government embargo or on a US list of prohibited or restricted parties. Apple and its subsidiaries are third-party beneficiaries of these terms and may enforce them against you.`,
+  ],
+  ['Law and disputes',
+    `The laws of ${LEGAL.law} apply to these terms, leaving aside its rules on conflicts of law. Disputes go to the state or federal courts there, unless the law where you live gives you the right to use your own.`,
+    `Please email ${LEGAL.email} first. Most things can be sorted out that way.`,
+  ],
+  ['Changes and contact',
+    `If we change these terms, we’ll update the date at the top. If you keep using the app after that, the new terms apply. If part of these terms can’t be enforced, the rest still counts.`,
+    `Questions go to ${LEGAL.owner} at ${LEGAL.email}.`,
+  ],
+];
 export default function Terms() {
-  return (
-    <Page back>
-      <T v="title">Terms</T>
-      <T>PLACEHOLDER. This page needs real text before {BRAND.name} goes to the App Store.</T>
-      <T>To complete: [legal entity name], [contact email], [governing law], [data collected and why], [how long it is kept], [how to delete it], [effective date].</T>
-      <T>Map data: © OpenStreetMap contributors and the Overture Maps Foundation. Landmarks: Wikidata. State, town and neighborhood shapes: US Census Bureau and NYC Open Data. World map: Natural Earth.</T>
-      <T>In this demo your picks and rankings stay in this browser or phone. The web version downloads place lists by state, so its host can see which states you open.</T>
-    </Page>
-  );
+  return <LegalPage title="Terms" intro={`These terms are an agreement between you and ${LEGAL.owner} (“we”). By using ${BRAND.name}, you agree to them. If you don’t agree, please don’t use it.`} clauses={CLAUSES} />;
 }

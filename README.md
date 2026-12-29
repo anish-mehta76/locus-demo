@@ -140,4 +140,5 @@ neighborhood areas ODbL; walks and New York opening hours ODbL). Landmarks: Wiki
 - **Streets on the map.** `src/ui/city-map.tsx` draws real borders and coordinates without streets. Apple Maps or Google Maps can go behind the same component.
 - **Live Google details in the app** (photos, today's hours). This needs your own Google Places API key, kept on a server.
 - **Share links.** Sharing sends the plan as text. Links need the accounts work.
-- **Location, offline check, landing-page scroll animation, photo-expand transition, App Store checklist, privacy and terms text.**
+- **Location, offline check, landing-page scroll animation, photo-expand transition, App Store checklist.**
+- **Privacy and terms details.** The text is written. Fill in the names and dates in `src/config/legal.ts`, and have a lawyer read both pages before launch.
