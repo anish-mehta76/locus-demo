@@ -1,4 +1,4 @@
-import { Check, EyeOff, Info, Undo2, Volume2, VolumeX, X } from '@/ui/icons';
+import { Check, CircleHelp, EyeOff, Info, Undo2, Volume2, VolumeX, X } from '@/ui/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
@@ -14,14 +14,21 @@ import { feel, MOTION } from '@/ui/motion';
 import { useTheme } from '@/ui/theme';
 import { factLine, TagPill } from './shared';
 
-export function Deck({ places, onSwipe, onUndo, onDone }: { places: Place[]; onSwipe: (p: Place, s: Swipe) => void; onUndo: (p: Place) => void; onDone: () => void }) {
+/** At home you're asked about places you may know. Somewhere new, only whether a place appeals. */
+const ASK = {
+  been: { title: 'Know these places?', yes: 'Like', no: 'Not for me', up: 'Haven’t been', stamps: ['Yes', 'Nope', 'Haven’t been'], icon: EyeOff },
+  interest: { title: 'Does this look interesting?', yes: 'Interested', no: 'Not for me', up: 'Not sure', stamps: ['Interested', 'Pass', 'Not sure'], icon: CircleHelp },
+} as const;
+type Ask = keyof typeof ASK;
+
+export function Deck({ places, ask, onSwipe, onUndo, onDone }: { places: Place[]; ask: Ask; onSwipe: (p: Place, s: Swipe) => void; onUndo: (p: Place) => void; onDone: () => void }) {
   const t = useTheme(), { height, width } = useWindowDimensions();
   const [i, setI] = useState(0);
   const [fling, setFling] = useState<{ s: Swipe; n: number } | null>(null);
   const busy = useRef(false), [info, setInfo] = useState<Place | null>(null), sound = useStore((s) => s.sound), set = useStore((s) => s.set);
   // How far the top card is toward each answer, so the buttons and the cards behind can lean in with it.
   const lean = useSharedValue({ x: 0, y: 0 }), armed = useCallback(() => feel('tick', sound), [sound]);
-  const cardH = Math.max(270, Math.min(520, height - 370));
+  const say = ASK[ask], cardH = Math.max(270, Math.min(520, height - 416));
   const send = useCallback((s: Swipe) => { if (busy.current || i >= places.length) return; busy.current = true; setFling({ s, n: i }); }, [i, places.length]);
   const settled = useCallback((s: Swipe) => {
     const last = i + 1 >= places.length;
@@ -43,15 +50,16 @@ export function Deck({ places, onSwipe, onUndo, onDone }: { places: Place[]; onS
   const stack = places.slice(i, i + 3);
   return (
     <View style={{ gap: 18 }}>
+      <T v="heading" center>{say.title}</T>
       <Row gap={12}><View style={{ flex: 1 }}><Bar value={i / places.length} /></View><Muted bold>{Math.min(i + 1, places.length)} of {places.length}</Muted><IconButton size={44} icon={sound ? Volume2 : VolumeX} label={sound ? 'Turn swipe sounds off' : 'Turn swipe sounds on'} onPress={() => set({ sound: !sound })} /></Row>
       <View style={{ height: cardH + 14, width: '100%', maxWidth: 460, alignSelf: 'center' }}>
-        {[...stack].reverse().map((p) => { const k = stack.indexOf(p); return <Card key={p.id} place={p} depth={k} height={cardH} fling={k === 0 && fling?.n === i ? fling.s : null} onSettled={settled} lean={lean} onArmed={armed} onInfo={() => setInfo(p)} />; })}
+        {[...stack].reverse().map((p) => { const k = stack.indexOf(p); return <Card key={p.id} place={p} depth={k} height={cardH} fling={k === 0 && fling?.n === i ? fling.s : null} onSettled={settled} lean={lean} stamps={say.stamps} onArmed={armed} onInfo={() => setInfo(p)} />; })}
       </View>
       <Row gap={width < 350 ? 10 : 18} style={{ justifyContent: 'center', alignItems: 'flex-start' }}>
         <Labelled text="Undo"><IconButton icon={Undo2} label="Undo last swipe" onPress={undo} disabled={!i} size={48} /></Labelled>
-        <Labelled text="Not for me" lean={lean} side="left"><IconButton icon={X} label="Not for me" onPress={() => send('dislike')} size={64} fill={t.c.no} color={t.c.onNo} /></Labelled>
-        <Labelled text="Like" lean={lean} side="right"><IconButton icon={Check} label="Like" onPress={() => send('like')} size={64} fill={t.c.great} color={t.c.onGreat} /></Labelled>
-        <Labelled text="Haven’t been" lean={lean} side="up"><IconButton icon={EyeOff} label="Haven’t been" onPress={() => send('unseen')} size={48} /></Labelled>
+        <Labelled text={say.no} lean={lean} side="left"><IconButton icon={X} label={say.no} onPress={() => send('dislike')} size={64} fill={t.c.no} color={t.c.onNo} /></Labelled>
+        <Labelled text={say.yes} lean={lean} side="right"><IconButton icon={Check} label={say.yes} onPress={() => send('like')} size={64} fill={t.c.great} color={t.c.onGreat} /></Labelled>
+        <Labelled text={say.up} lean={lean} side="up"><IconButton icon={say.icon} label={say.up} onPress={() => send('unseen')} size={48} /></Labelled>
       </Row>
       <Sheet open={!!info} onClose={() => setInfo(null)} title={info?.name ?? ''}>{info && <About p={info} />}</Sheet>
     </View>
@@ -72,7 +80,7 @@ function Labelled({ text, children, lean, side }: { text: string; children: Reac
   return <View style={{ alignItems: 'center', width: 72, gap: 4 }}><Animated.View style={[{ height: 64, justifyContent: 'center' }, grow]}>{children}</Animated.View><Muted center style={{ fontSize: 13, lineHeight: 16 }}>{text}</Muted></View>;
 }
 
-function Card({ place, depth, height, fling, onSettled, lean, onArmed, onInfo }: { place: Place; depth: number; height: number; fling: Swipe | null; onSettled: (s: Swipe) => void; lean: Lean; /** The card has gone far enough to count. */ onArmed: () => void; onInfo: () => void }) {
+function Card({ place, depth, height, fling, onSettled, lean, stamps, onArmed, onInfo }: { place: Place; depth: number; height: number; fling: Swipe | null; onSettled: (s: Swipe) => void; lean: Lean; stamps: readonly [string, string, string]; /** The card has gone far enough to count. */ onArmed: () => void; onInfo: () => void }) {
   const t = useTheme(), still = useReducedMotion(), { width: W } = useWindowDimensions();
   const x = useSharedValue(0), y = useSharedValue(0), d = useSharedValue(depth);
   const out = Math.min(W, 900);
@@ -121,7 +129,7 @@ function Card({ place, depth, height, fling, onSettled, lean, onArmed, onInfo }:
           <T lines={3}>{summary(place, h)}</T>
           <Muted lines={1}>{factLine(place)}{place.demo ? '. Demo place' : ''}</Muted>
         </View>
-        {stamp('Yes', t.c.great, t.c.onGreat, { left: 16 }, yes)}{stamp('Nope', t.c.no, t.c.onNo, { right: 16 }, no)}{stamp('Haven’t been', t.c.card, t.c.ink, { alignSelf: 'center' }, up)}
+        {stamp(stamps[0], t.c.great, t.c.onGreat, { left: 16 }, yes)}{stamp(stamps[1], t.c.no, t.c.onNo, { right: 16 }, no)}{stamp(stamps[2], t.c.card, t.c.ink, { alignSelf: 'center' }, up)}
         {top && <View style={{ position: 'absolute', right: 14, bottom: 14 }}><IconButton icon={Info} label={`More about ${place.name}`} size={44} onPress={onInfo} /></View>}
       </Animated.View>
     </GestureDetector>

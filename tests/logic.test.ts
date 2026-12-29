@@ -1,9 +1,9 @@
 import { walkingRoutes, passingStop, routeParts } from '@/logic/walks';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { MEALS, ROUTE } from '@/config/rules';
+import { LIKED_BONUS, MEALS, ROUTE } from '@/config/rules';
 import { CITIES, city, cityData, hoodsOf, loadCity, place as P0, placesIn, searchCities, stateName } from '@/data';
 import { FRIENDS, sampleRatings, sampleUser } from '@/data/people';
-import { flightGeo } from '@/features/flight-geo';
+import { flightGeo, type LocalInput } from '@/features/flight-geo';
 import { greatCircle, km } from '@/logic/geo';
 import { alternatives, bestOrder, layOut, buildDeck, isMeal, mealsNeeded, planDay, type DayOptions, type Plan } from '@/logic/itinerary';
 import { canSee, rowsFor, steady, tasteMatch, viewScore, type World } from '@/logic/ratings';
@@ -182,6 +182,41 @@ describe('flight path', () => {
       });
       expect(f[240].p).toBeCloseTo(1, 3);
     }
+  });
+});
+
+describe('short trips', () => {
+  const close = (to: string): LocalInput => ({ from: cityData(NY)!, to: cityData(to)!, homeHood: FH, outlines: null });
+  const spot = { ...city(NY), lat: 40.72, lng: -73.845 }; // Forest Hills
+  it('looks around town instead of filling the screen with the state', () => {
+    const g = flightGeo(spot, spot, 390, 844, close(NY)), a = g.at(0), z = g.at(1);
+    expect(g.crossed).toEqual([]);
+    expect(g.local!.home).not.toBe('');
+    expect(g.local!.spots.length).toBeGreaterThan(5);
+    expect(a.k / z.k).toBeGreaterThan(1.2);
+    // Every spot has appeared, and is on screen, by the end.
+    for (const s of g.local!.spots) { expect(s.from).toBeLessThan(0.9); expect(Math.abs((s.x - z.cx) * z.k)).toBeLessThan(195); expect(Math.abs((s.y - z.cy) * z.k)).toBeLessThan(422); }
+  });
+  it('never fills a state the trip does not leave', async () => {
+    await loadCity('westchester-ny');
+    expect(flightGeo(spot, city('westchester-ny'), 390, 844, close('westchester-ny')).crossed).toEqual([]);
+    expect(flightGeo(city(NY), city('buffalo-ny'), 390, 844).crossed.some((c) => c.role === 'start' || c.role === 'end')).toBe(false);
+  });
+});
+
+describe('convenience', () => {
+  it('keeps whole-city days compact', () => {
+    const { plan: p } = plan(CHI, {}, { scope: 'city' });
+    expect(Math.max(...p!.stops.slice(1).map((s) => s.travelFromPrev))).toBeLessThanOrEqual(25);
+  });
+  it('lets a like win nearby but not drag the day across town', () => {
+    const o = { ...day, scope: 'city' as const }, hoods = hoodsOf(CHI), places = placesIn(hoods.map((h) => h.id));
+    const run = (like?: string) => planDay({ places, hoods, options: o, scoreOf: (p) => 50 + p.fame * 4 + (p.id === like ? 10 + LIKED_BONUS : 0) })!;
+    const base = run(), used = base.stops.map((s) => s.placeId), mid = P(used[0]);
+    const open = places.filter((p) => !used.includes(p.id) && !p.path && !isMeal(p) && !p.fame && !p.closedDays.includes(6)).sort((a, b) => km(a, mid) - km(b, mid));
+    const kept = (l: Place[]) => l.filter((p) => run(p.id).stops.some((s) => s.placeId === p.id)).length;
+    expect(kept(open.slice(-6))).toBe(0);
+    expect(kept(open.slice(0, 6))).toBeGreaterThan(0);
   });
 });
 

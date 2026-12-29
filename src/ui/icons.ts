@@ -19,6 +19,7 @@ export { default as ChevronLeft } from 'lucide-react-native/icons/chevron-left';
 export { default as ChevronRight } from 'lucide-react-native/icons/chevron-right';
 export { default as Compass } from 'lucide-react-native/icons/compass';
 export { default as ExternalLink } from 'lucide-react-native/icons/external-link';
+export { default as CircleHelp } from 'lucide-react-native/icons/circle-question-mark';
 export { default as EyeOff } from 'lucide-react-native/icons/eye-off';
 export { default as Footprints } from 'lucide-react-native/icons/footprints';
 export { default as House } from 'lucide-react-native/icons/house';

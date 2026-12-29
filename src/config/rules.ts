@@ -16,7 +16,10 @@ export const ROUTE = {
   minutesPerStop: 95,
   maxWait: 45,
   beamWidth: 12,
-  travelPenaltyPerMin: 1.2,
+  travelPenaltyPerMin: 1.6,
+  /** A leg longer than this breaks up the day, so every minute past it costs extra on top of travel. */
+  easyLegMinutes: 10,
+  longLegPenaltyPerMin: 1.5,
   /** How much a place's own score counts against travel, variety and pace. */
   scoreWeight: 1.8,
   waitPenaltyPerMin: 0.4,
@@ -36,12 +39,13 @@ export const ROUTE = {
 
 /**
  * How far a day may roam. `near` is the default and uses ROUTE as it is. `one` stays in a single neighborhood.
- * `city` is for a first visit: it accepts longer rides to link the best of a whole city, and favors places everyone has heard of.
+ * `city` is for a first visit: it may cross town to link the best of a whole city, and favors places everyone has heard of.
+ * Even then a ride has to earn its place: what's convenient beats what's slightly better and far away.
  */
 export const SCOPES = {
   one: { ...ROUTE, maxAreas: 1 },
   near: ROUTE,
-  city: { ...ROUTE, maxAreas: 4, neighborKm: 14, maxLegMinutes: 40, maxTravelShare: 0.28, travelPenaltyPerMin: 0.7, extraAreaPenalty: -10 },
+  city: { ...ROUTE, maxAreas: 4, neighborKm: 8, maxLegMinutes: 30, maxTravelShare: 0.2, travelPenaltyPerMin: 1.2, extraAreaPenalty: 0 },
 };
 /** Extra points in a whole-city day, by fame 0-3. */
 export const CITY_FAME = [0, 6, 16, 26];
@@ -69,6 +73,9 @@ export const WEIGHTS = {
   mix: { taste: 0.3, community: 0.35, friends: 0.15, swipes: 0.2 },
   local: { taste: 0, community: 0.85, friends: 0, swipes: 0.15 },
 } as const;
+
+/** Extra points for a card liked while planning this day. Enough to win a close call, not enough to drag the day across town. */
+export const LIKED_BONUS = 10;
 
 /** Points for being well known, by fame 0-3. Local picks ignore it: that's the point of them. */
 export const FAME = { taste: [0, 3, 8, 13], mix: [0, 3, 8, 13], local: [0, 0, 0, 0] } as const;

@@ -70,7 +70,7 @@ export default function Onboarding() {
       </Page>
     );
   }
-  if (step === 'swipe') return <Page>{top}<Deck places={deck} onSwipe={(p, x) => s.swipe(p.id, x)} onUndo={(p) => s.swipe(p.id)} onDone={onDone} /></Page>;
+  if (step === 'swipe') return <Page>{top}<Deck ask="been" places={deck} onSwipe={(p, x) => s.swipe(p.id, x)} onUndo={(p) => s.swipe(p.id)} onDone={onDone} /></Page>;
   return (
     <Page footer={<Button title="Looks right" onPress={finish} />}>{top}
       <T v="title">{tasteSummary(taste)}</T>

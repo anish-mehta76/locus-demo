@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import { CITIES, city, cityData, hood, hoodsOf, inCity, isArea, loadCity, place, placesIn } from '@/data';
 import { CityResults, CityRow, HoodPicker, SearchBox } from '@/features/shared';
 import { isWalk, passingStop, walkingRoutes } from '@/logic/walks';
+import { LIKED_BONUS } from '@/config/rules';
 import { Deck } from '@/features/deck';
 import { BUDGET, DayDetails, DAYS, LONG, SCOPE } from '@/features/day-details';
 import { Flight } from '@/features/flight';
@@ -80,7 +81,7 @@ export default function Plan() {
     const all = hoodsOf(dest), point = (id: string | null) => cityData(dest)?.starts.find((p) => p.id === id);
     // Staying in one neighborhood still needs that neighborhood, even when it's the one a must-see is in.
     const only = must.length && o.scope === 'one' ? [place(must[0])!.hoodId] : chosen, inside = new Set([...only, ...must.map((m) => place(m)!.hoodId)]);
-    return choiceMakers({ places: placesIn([...inside]).filter((p) => swipes[p.id] !== 'dislike'), hoods: all.filter((h) => inside.has(h.id)), scoreOf: (p) => placeScore(score, p) + (swipes[p.id] === 'like' ? 20 : 0), options: { ...o, startPoint: point(startId), endPoint: point(endId) }, picked: areas ?? NONE, must }, seed);
+    return choiceMakers({ places: placesIn([...inside]).filter((p) => swipes[p.id] !== 'dislike'), hoods: all.filter((h) => inside.has(h.id)), scoreOf: (p) => placeScore(score, p) + (swipes[p.id] === 'like' ? LIKED_BONUS : 0), options: { ...o, startPoint: point(startId), endPoint: point(endId) }, picked: areas ?? NONE, must }, seed);
   }, [step, dest, chosen, areas, swipes, score, o, startId, endId, must, seed]);
   const { out: choices, done } = useTrickle<Choice>(jobs);
   const choose = (x: Choice) => {
@@ -112,7 +113,7 @@ export default function Plan() {
   }} />;
   const pickNote = (p: Place) => must.includes(p.id) ? 'Must-see · ' + (pickedBy[p.id] || 'Me') : undefined;
 
-  if (step === 'fly') return <Flight from={home} to={c} short={s.flown.includes(`${home.id}>${dest}`)} load={load} onDone={landed} onCancel={() => setStep('where')} />;
+  if (step === 'fly') return <Flight from={home} spot={hood(s.homeHood)} to={c} short={s.flown.includes(`${home.id}>${dest}`)} load={load} onDone={landed} onCancel={() => setStep('where')} />;
   if (step === 'where') return (
     <Page max={wide ? 1080 : 720}>
       <Col gap={4}><T v="title">Where’s the day?</T><Muted>Leaving from {home.name}</Muted></Col>
@@ -128,7 +129,7 @@ export default function Plan() {
       {s.trips.some((x) => !x.guide) && <Section title="Saved plans">{s.trips.filter((x) => !x.guide).slice(0, 5).map((x) => <Press key={x.id} label={`Open ${x.title}`} onPress={() => router.push({ pathname: '/trip/[id]', params: { id: x.id } })}><T v="item">{x.title}</T><Muted>{x.plan.stops.length} stops</Muted></Press>)}</Section>}
     </Page>
   );
-  if (step === 'swipe') return <Page><Row style={{ justifyContent: 'space-between' }}><Button kind="plain" title="Back" onPress={() => setStep('how')} /><Button kind="plain" title="Skip to the plans" onPress={build} /></Row><Deck places={deck} onSwipe={(p, x) => setSwipes((m) => ({ ...m, [p.id]: x }))} onUndo={(p) => setSwipes((m) => { const n = { ...m }; delete n[p.id]; return n; })} onDone={build} /></Page>;
+  if (step === 'swipe') return <Page><Row style={{ justifyContent: 'space-between' }}><Button kind="plain" title="Back" onPress={() => setStep('how')} /><Button kind="plain" title="Skip to the plans" onPress={build} /></Row><Deck ask="interest" places={deck} onSwipe={(p, x) => setSwipes((m) => ({ ...m, [p.id]: x }))} onUndo={(p) => setSwipes((m) => { const n = { ...m }; delete n[p.id]; return n; })} onDone={build} /></Page>;
   if (step === 'choose') {
     const pickOne = o.scope === 'one' && areas?.length !== 1;
     return (

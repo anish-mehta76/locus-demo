@@ -89,8 +89,8 @@ function value(s: State, score: Map<string, number>, o: DayOptions, must: string
   for (let i = 1; i < s.stops.length; i++) {
     const leg = s.stops[i];
     if (leg.resume) v += 24;
-    else if (leg.travelFromPrev <= 10) v += (11 - leg.travelFromPrev) * (isWalk(s.places[i - 1]) || isWalk(s.places[i]) ? 2 : 1);
-    else v -= Math.min(16, leg.travelFromPrev - 10);
+    else if (leg.travelFromPrev <= ROUTE.easyLegMinutes) v += (ROUTE.easyLegMinutes + 1 - leg.travelFromPrev) * (isWalk(s.places[i - 1]) || isWalk(s.places[i]) ? 2 : 1);
+    else v -= (leg.travelFromPrev - ROUTE.easyLegMinutes) * ROUTE.longLegPenaltyPerMin;
   }
   if (s.places.some(isOutdoors)) v += ROUTE.outdoorsBonus;
   v -= (seen.movies ?? 0) * ROUTE.moviePenalty;

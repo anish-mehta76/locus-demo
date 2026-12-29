@@ -9,7 +9,7 @@ export const BUDGET = { low: 'About $60', medium: 'About $160', high: 'About $32
 export const SCOPE = {
   one: { title: 'One neighborhood', town: 'One town', line: 'Stay put and get to know it, mostly on foot.' },
   near: { title: 'A few close together', town: 'A few towns close together', line: 'Up to three neighbors, with short hops between.' },
-  city: { title: 'See the whole city', town: 'See the whole area', line: 'Stops from all over, with longer rides between. Best for a first visit.' },
+  city: { title: 'See the whole city', town: 'See the whole area', line: 'Stops from all over, without long rides between. Best for a first visit.' },
 } as const;
 
 export function Stepper({ label, text, less, more, onLess, onMore }: { label: string; text: string; less?: boolean; more?: boolean; onLess: () => void; onMore: () => void }) {
