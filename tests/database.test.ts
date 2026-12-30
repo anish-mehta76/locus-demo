@@ -55,6 +55,24 @@ describe('saving an account', () => {
     await expect(save(A, { ...data, name: 'Changed', visits: {}, checkins: ['p1', 'nowhere'] }, 4)).rejects.toMatchObject({ code: '23503' });
     expect(sameData((await load(A))!.data, data)).toBe(true); // the order of check-ins carries no meaning
   });
+  it('starts over: empties one account, keeps the account, and won’t let an old copy back in', async () => {
+    const C = '00000000-0000-0000-0000-00000000000c';
+    await db.exec(`insert into auth.users values ('${C}')`); await as(C, `select claim_username('cleo')`);
+    await as(C, `select ask_friend('bea')`); await as(B, `select answer_friend('${C}', true)`);
+    await save(C, data, 0);
+    const other = (await load(A))!;
+    expect((await as<{ n: number }>(C, 'select reset_my_data() n'))[0].n).toBe(1);
+    const now = (await load(C))! as { rev: number; username: string; onboarded: boolean; resets: number; data: Synced };
+    expect(now).toMatchObject({ rev: 2, resets: 1, username: 'cleo', onboarded: false });
+    expect(now.data).toMatchObject({ name: 'Ana', privacy: 'friends', checkins: [], wants: [], favorites: [], swipes: {}, tips: {}, trips: [], ranking: { great: [], fine: [], no: [] } });
+    for (const t of ['home_picks', 'swipes', 'checkins', 'wants', 'ratings', 'taste_profiles', 'itineraries', 'history']) expect((await db.query(`select 1 from ${t} where user_id = '${C}'`)).rows, t).toEqual([]);
+    expect((await db.query(`select 1 from friendships where accepted and '${C}' in (requester::text, addressee::text)`)).rows).toHaveLength(1);
+    await expect(save(C, data, 2)).rejects.toMatchObject({ code: 'PT409' }); // an old app that never heard of the reset
+    expect(await save(C, { ...data, resets: 1 } as Synced, 2)).toBe(3);
+    expect(await load(A)).toEqual(other);
+    await expect(as(null, 'select reset_my_data()')).rejects.toMatchObject({ code: '42501' });
+    await as(C, 'select delete_my_account()');
+  });
   it('keeps people out of each other’s accounts', async () => {
     expect((await load(B))!.data.checkins).toEqual([]);
     for (const t of ['home_picks', 'swipes', 'checkins', 'wants', 'ratings', 'taste_profiles', 'itinerary_private', 'history']) expect(await as(B, `select * from ${t}`), t).toEqual([]);

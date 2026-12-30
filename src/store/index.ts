@@ -35,7 +35,7 @@ export type Data = {
   /** Looking around as Sam. None of it belongs to a real person, so it never goes to an account. */
   sample: boolean;
   /** What this device and the account last agreed on. Kept with the data it describes, so two open tabs can't mix them up. */
-  account: { owner: string; base: Synced | null; rev: number } | null;
+  account: { owner: string; base: Synced | null; rev: number; /** The account's count of resets when this device last looked. */ resets?: number } | null;
 };
 type Actions = {
   set(p: Partial<Data>): void;

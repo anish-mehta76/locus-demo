@@ -81,7 +81,7 @@ async function google(placeId) {
 
 const RPC = {
   ask_friend: ['wanted'], answer_friend: ['who', 'yes'], drop_friend: ['who'], block_person: ['who'], unblock_everyone: [], set_trust: ['who', 'on_category', 'how'], report_tip: ['who', 'place'], my_people: [], city_ratings: ['in_city'],
-  claim_username: ['wanted'], load_my_data: [], save_my_data: ['d', 'scores', 'base'], delete_my_account: [] };
+  claim_username: ['wanted'], load_my_data: [], save_my_data: ['d', 'scores', 'base'], delete_my_account: [], reset_my_data: [] };
 async function route(req, url, body) {
   const bearer = (req.headers.authorization ?? '').replace('Bearer ', ''), path = url.pathname;
   if (path === '/auth/v1/signup') {
@@ -99,7 +99,14 @@ async function route(req, url, body) {
   if (path === '/auth/v1/token') { const u = await byId(read(body.refresh_token, 'refresh')); if (!u) throw fail(400, 'refresh_token_not_found', 'Invalid Refresh Token'); return session(u); }
   if (path === '/auth/v1/logout') return null;
   const u = await byId(read(bearer, 'access'));
-  if (path === '/auth/v1/user') { if (!u) throw fail(401, 'bad_jwt', 'Not signed in'); return userJson(u); }
+  if (path === '/auth/v1/user') { if (!u) throw fail(401, 'bad_jwt', 'Not signed in');
+    if (req.method === 'PUT' && body.password) {
+      if (body.password.length < 6) throw fail(422, 'weak_password', 'Password should be at least 6 characters.');
+      if (matches(body.password, u.password)) throw fail(422, 'same_password', 'New password should be different from the old password.');
+      await db.query('update auth.users set password = $2 where id = $1', [u.id, hash(body.password)]);
+    }
+    return userJson(u);
+  }
   if (path === '/functions/v1/google-details') {
     if (!u) throw fail(401, 'signed-out', 'Not signed in');
     if (typeof body.placeId !== 'string') throw fail(400, 'bad-request', 'Which place?');
@@ -118,7 +125,7 @@ async function route(req, url, body) {
 createServer(async (req, res) => {
   res.setHeader('access-control-allow-origin', `http://localhost:${APP_PORT}`);
   res.setHeader('access-control-allow-headers', req.headers['access-control-request-headers'] ?? '*');
-  res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
+  res.setHeader('access-control-allow-methods', 'GET, POST, PUT, OPTIONS');
   if (req.method === 'OPTIONS') return res.writeHead(204).end();
   const send = (status, o) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
   try {

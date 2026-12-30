@@ -2,9 +2,9 @@ import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { ACCOUNTS } from '@/data/account';
-import { signUpProblem, TOO_YOUNG, typeBirthday } from '@/logic/age';
+import { BAD_USERNAME, passwordProblem, signUpProblem, TOO_YOUNG, typeBirthday, USERNAME } from '@/logic/age';
 import { useStore } from '@/store';
-import { claimUsername, signIn, signOut, signUp, useSync } from '@/store/sync';
+import { changePassword, claimUsername, signIn, signOut, signUp, useSync } from '@/store/sync';
 import { Check } from '@/ui/icons';
 import { Button, Col, Input, Muted, Page, Press, Row, Segments, T } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
@@ -17,6 +17,8 @@ const SAY: Record<string, string> = {
   confirm_email: 'Almost there. Open the link we emailed you, then sign in here.',
   over_email_send_rate_limit: 'Too many emails went out this hour. Try again later.',
   over_request_rate_limit: 'Too many tries. Wait a minute and try again.',
+  wrong_password: 'That isn’t your current password.',
+  same_password: 'That’s the password you have now. Pick a new one.',
   '23505': 'Someone has that one. Try another.',
   '23514': 'Use 3 to 20 letters, numbers or underscores.',
 };
@@ -26,6 +28,38 @@ const say = (e: unknown) => SAY[(e as { code?: string })?.code ?? ''] ?? 'That d
 let tooYoung = false;
 const AGREE = 'I agree to the Terms and Privacy Policy. If I’m under 18, my parent or guardian agrees too.';
 const Field = ({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) => <Col gap={6}><T v="item">{title}</T>{children}{!!hint && <Muted>{hint}</Muted>}</Col>;
+
+const clean = (x: string) => x.toLowerCase().replace(/^@/, '').trim();
+
+/** Change your username or password. One is open at a time. */
+function Details({ username }: { username: string }) {
+  const [open, setOpen] = useState<'name' | 'password' | null>(null), [name, setName] = useState(username), [current, setCurrent] = useState(''), [fresh, setFresh] = useState(''), [seen, setSeen] = useState(false);
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState('');
+  const show = (x: typeof open) => { setOpen(x); setMsg(''); setName(username); setCurrent(''); setFresh(''); setSeen(false); };
+  const save = async (problem: string | null, job: () => Promise<string>) => {
+    if (busy) return;
+    if (problem) return setMsg(problem);
+    setBusy(true); setMsg('');
+    try { const done = await job(); show(null); setMsg(done); } catch (e) { setMsg(say(e)); }
+    setBusy(false);
+  };
+  const rename = () => save(!USERNAME.test(name) ? BAD_USERNAME : name === username ? 'That’s already your username.' : null, async () => { await claimUsername(name); return `You’re @${name} now.`; });
+  const repass = () => save(passwordProblem(current, fresh), async () => ((await changePassword(current, fresh)).othersOut ? 'Password changed. Your other devices will need to sign in again.' : 'Password changed. Other devices may still be signed in.'));
+  const buttons = (go: () => void, title: string) => <Row gap={20} wrap><Button title={busy ? 'One moment…' : title} disabled={busy} onPress={go} /><Button kind="plain" title="Cancel" disabled={busy} onPress={() => show(null)} /></Row>;
+  return (
+    <Col gap={18}>
+      {open === 'name' && <Field title="New username" hint={`Friends stay friends. Someone else can take @${username} once you change it.`}><Input label="New username" value={name} onChangeText={(x) => setName(clean(x))} autoCapitalize="none" autoCorrect={false} autoComplete="off" maxLength={20} onSubmitEditing={rename} /></Field>}
+      {open === 'password' && <>
+        <Field title="Current password"><Input label="Current password" value={current} onChangeText={setCurrent} secureTextEntry={!seen} autoCapitalize="none" autoCorrect={false} autoComplete="current-password" /></Field>
+        <Field title="New password" hint="At least 8 characters."><Input label="New password" value={fresh} onChangeText={setFresh} secureTextEntry={!seen} autoCapitalize="none" autoCorrect={false} autoComplete="new-password" onSubmitEditing={repass} />
+          <View style={{ alignItems: 'flex-start' }}><Button kind="plain" title={seen ? 'Hide passwords' : 'Show passwords'} onPress={() => setSeen(!seen)} /></View></Field>
+      </>}
+      {!!msg && <T>{msg}</T>}
+      {open === 'name' ? buttons(rename, 'Save username') : open === 'password' ? buttons(repass, 'Save password')
+        : <Row wrap><Button kind="quiet" title="Change username" onPress={() => show('name')} /><Button kind="quiet" title="Change password" onPress={() => show('password')} /></Row>}
+    </Col>
+  );
+}
 
 export default function Account() {
   const sync = useSync(), [mode, setMode] = useState<'in' | 'new'>('in'), [email, setEmail] = useState(''), [password, setPassword] = useState(''), [name, setName] = useState('');
@@ -38,7 +72,8 @@ export default function Account() {
   if (sync.username) return (
     <Page back>
       <Col gap={6}><T v="title">@{sync.username}</T><Muted>{sync.email}</Muted></Col>
-      <T>{sync.line}</T>{note}
+      <T>{sync.line}</T>
+      <Details username={sync.username} />{note}
       <Col><Button title="Sign out" disabled={busy} onPress={() => run(async () => { await signOut(); router.replace('/'); })} /><Muted>Signing out clears your places from this device. They’ll be back when you sign in.</Muted></Col>
     </Page>
   );

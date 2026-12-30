@@ -5,17 +5,25 @@ export function typeBirthday(text: string) {
   const d = text.replace(/\D/g, '').slice(0, 8);
   return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('/');
 }
+export const USERNAME = /^[a-z0-9_]{3,20}$/, BAD_USERNAME = 'Usernames are 3 to 20 letters, numbers or underscores.';
+const MIN_PASSWORD = 8, SHORT_PASSWORD = `Make the password at least ${MIN_PASSWORD} characters.`;
+/** What's wrong with a password change, or null when it's ready to send. */
+export function passwordProblem(current: string, next: string): string | null {
+  if (!current) return 'Add your current password.';
+  if (next.length < MIN_PASSWORD) return SHORT_PASSWORD;
+  return next === current ? 'That’s the password you have now. Pick a new one.' : null;
+}
 export type NewAccount = { name: string; username: string; birthday: string; email: string; password: string; agreed: boolean };
 export const TOO_YOUNG = `You need to be at least ${MIN_AGE} to make an account.`;
 /** The first thing to fix on the sign-up form, or null when it's ready to send. */
 export function signUpProblem(f: NewAccount, today = new Date()): string | null {
   if (!f.name.trim()) return 'Add your first name.';
-  if (!/^[a-z0-9_]{3,20}$/.test(f.username)) return 'Usernames are 3 to 20 letters, numbers or underscores.';
+  if (!USERNAME.test(f.username)) return BAD_USERNAME;
   const age = ageFrom(f.birthday, today);
   if (age === null) return 'That date of birth doesn’t look right. Use month, day and year, like 07/04/1999.';
   if (age < MIN_AGE) return TOO_YOUNG;
   if (!/^\S+@\S+\.\S+$/.test(f.email.trim())) return 'Check your email address.';
-  if (f.password.length < 8) return 'Make the password at least 8 characters.';
+  if (f.password.length < MIN_PASSWORD) return SHORT_PASSWORD;
   return f.agreed ? null : 'Tick the box to agree to the Terms and Privacy Policy.';
 }
 /** Age in whole years from MM/DD/YYYY, or null when it isn't a real birthday. */

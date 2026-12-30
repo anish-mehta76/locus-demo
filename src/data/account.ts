@@ -8,7 +8,7 @@ export const ACCOUNTS = !!supabase;
 /** The public website is built with this off. Whoever builds the app, the server still answers only the people it lists. */
 export const GOOGLE = ACCOUNTS && process.env.EXPO_PUBLIC_GOOGLE !== 'off';
 
-export type Remote<D> = { rev: number; username: string; onboarded: boolean; data: D };
+export type Remote<D> = { rev: number; /** How often this account has started over. */ resets?: number; username: string; onboarded: boolean; data: D };
 /** Another device saved since this one last looked. */
 export class Stale extends Error {}
 export async function call<T>(fn: string, args?: object): Promise<T> {

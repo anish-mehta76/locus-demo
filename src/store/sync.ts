@@ -25,15 +25,18 @@ async function load(owner: string) {
   const remote = await call<Remote<Synced> | null>('load_my_data');
   if (!remote) { useSync.setState({ nameless: true, username: undefined }); return false; }
   useSync.setState({ nameless: false, username: remote.username });
+  const resets = remote.resets ?? 0, had = agreed();
+  // Started over on another device since this one last saved. What's here is from before, so it goes too.
+  if (had?.base && resets > (had.resets ?? 0)) useStore.getState().set({ ...pick(blank), name: remote.data.name, privacy: remote.data.privacy, onboarded: false, account: { owner, base: null, rev: 0, resets } });
   if (remote.onboarded) {
     // Get the other device's cities ready first. Nothing below waits, so a tap in the meantime can't be lost.
     const theirs = remote.data, moved = await getReady({ ...blank, ...theirs, onboarded: true }), s = useStore.getState();
     // Someone can plan a day before they sign in or set up. That day comes along too.
     const now = pick(s), fresh = pick({ ...blank, ...theirs, ...moved }); // what an older database or app didn't save is filled in empty
     const merged = merge(s.account?.base ? { ...pick(blank), ...s.account.base } /* saved by an older version, it may lack newer fields */ : firstBase(pick(blank), now, fresh), now, fresh);
-    s.set({ ...merged, onboarded: true, account: { owner, base: theirs, rev: remote.rev } });
+    s.set({ ...merged, onboarded: true, account: { owner, base: theirs, rev: remote.rev, resets } });
     stampUndated();
-  } else useStore.getState().set({ account: { owner, base: null, rev: remote.rev } });
+  } else useStore.getState().set({ account: { owner, base: null, rev: remote.rev, resets } });
   stale = false;
   void refreshPeople().catch(() => undefined); // the Friends page offers another try
   return true;
@@ -58,8 +61,8 @@ async function run() {
       if (!useStore.getState().onboarded || (agreed()!.base && sameData(mine, agreed()!.base!))) break;
       useSync.setState({ line: 'Saving…' });
       try {
-        const rev = await call<number>('save_my_data', { d: mine, scores: tasteOf({ ...useStore.getState(), ...mine }), base: agreed()!.rev });
-        useStore.getState().set({ account: { owner, base: mine, rev } });
+        const rev = await call<number>('save_my_data', { d: { ...mine, resets: agreed()!.resets ?? 0 }, scores: tasteOf({ ...useStore.getState(), ...mine }), base: agreed()!.rev });
+        useStore.getState().set({ account: { owner, base: mine, rev, resets: agreed()!.resets } });
       } catch (e) {
         if (!(e instanceof Stale) || tries > 3) throw e;
         stale = true;
@@ -101,11 +104,32 @@ export async function signUp(f: { name: string; username: string; email: string;
   if (taken) throw taken;
 }
 export async function claimUsername(name: string) { await call('claim_username', { wanted: name }); await sync(true); }
+/** Asks for the current password again, so a phone left unlocked isn't enough to take the account. Then signs out every other device. */
+export async function changePassword(current: string, next: string) {
+  const auth = supabase!.auth, checked = await auth.signInWithPassword({ email: useSync.getState().email ?? '', password: current });
+  if (checked.error) throw checked.error.code === 'invalid_credentials' ? Object.assign(new Error('wrong'), { code: 'wrong_password' }) : checked.error;
+  const { error } = await auth.updateUser({ password: next });
+  if (error) throw error;
+  const others = await auth.signOut({ scope: 'others' });
+  return { othersOut: !others.error };
+}
 const forget = (keep: Partial<Data> = {}) => { clearTimeout(timer); clearPeople(); useStore.getState().set({ ...blank, ...keep }); useSync.setState({ email: undefined, username: undefined, nameless: false, line: '' }); };
 /** Saves first. If that fails, you stay signed in, because signing out clears this device. */
 export async function signOut() {
   if (useSync.getState().username) await sync();
   await inLine(async () => { await supabase!.auth.signOut({ scope: 'local' }); const { onboarded, trips } = useStore.getState(); forget(onboarded ? {} : { trips }); }); // nothing is in the account until they've set up
+}
+/** Empties the account, or just this device without one. The account, its username, friends and blocks stay. If it fails, nothing is erased. */
+export async function startOver() {
+  await inLine(async () => {
+    clearTimeout(timer);
+    const s = useStore.getState(), mine = supabase && useSync.getState().username ? s.account : null;
+    if (!mine) return s.set({ ...blank, sound: s.sound });
+    const resets = await call<number>('reset_my_data');
+    s.set({ ...pick(blank), name: s.name, privacy: s.privacy, onboarded: false, account: { owner: mine.owner, base: null, rev: 0, resets } });
+    stale = true;
+  });
+  await sync(true).catch(() => undefined); // it's done by now; this only fetches the new version number
 }
 export async function deleteEverything() {
   await inLine(async () => {

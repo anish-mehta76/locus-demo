@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ageFrom, signUpProblem, TOO_YOUNG, typeBirthday } from '../src/logic/age';
+import { ageFrom, passwordProblem, signUpProblem, TOO_YOUNG, typeBirthday } from '../src/logic/age';
 
 const today = new Date(2026, 11, 28);
 it('turns 13 on the birthday, not before', () => {
@@ -22,4 +22,8 @@ it('checks the sign-up form in order, and lets no one under 13 through', () => {
   expect(ask({})).toBeNull();
   expect(ask({ birthday: '12/29/2013' })).toBe(TOO_YOUNG);
   for (const x of [{ name: ' ' }, { username: 'ab' }, { username: 'a b c' }, { birthday: '' }, { email: 'ana' }, { password: 'short' }, { agreed: false }]) expect(ask(x), JSON.stringify(x)).toBeTruthy();
+});
+it('checks a password change before sending it', () => {
+  expect(passwordProblem('old-password', 'new-password')).toBeNull();
+  for (const [a, b] of [['', 'new-password'], ['old-password', 'short'], ['old-password', 'old-password']]) expect(passwordProblem(a, b), `${a}|${b}`).toBeTruthy();
 });

@@ -13,7 +13,7 @@ import { tasteSummary } from '@/logic/taste';
 import type { Visit } from '@/logic/visits';
 import { useBeenHoods, useStore, useTaste, useTasteTrend, visitedIn } from '@/store';
 import { unblockEveryone } from '@/store/friends';
-import { deleteEverything, useSync } from '@/store/sync';
+import { deleteEverything, startOver, useSync } from '@/store/sync';
 import type { Hood, Privacy } from '@/types';
 import { Button, Col, Muted, Page, Press, Row, Segments, Sheet, T } from '@/ui/kit';
 import { useLayout, useTheme } from '@/ui/theme';
@@ -21,7 +21,7 @@ import { useLayout, useTheme } from '@/ui/theme';
 const SEEN_BY: Record<Privacy, string> = { everyone: 'Everyone', friends: 'Friends', me: 'Only me' };
 export default function Profile() {
   const s = useStore(), sync = useSync(), t = useTheme(), taste = useTaste(), { wide, width, gutter } = useLayout();
-  const home = hood(s.homeHood), hoods = useBeenHoods(), [edit, setEdit] = useState(false), [gone, setGone] = useState(false), [thin, setThin] = useState(false), [doing, setDoing] = useState<string | null>(null), [problem, setProblem] = useState('');
+  const home = hood(s.homeHood), hoods = useBeenHoods(), [edit, setEdit] = useState(false), [gone, setGone] = useState(false), [over, setOver] = useState(false), [busy, setBusy] = useState(false), [thin, setThin] = useState(false), [doing, setDoing] = useState<string | null>(null), [problem, setProblem] = useState('');
   useCity(home.cityId); // brings in the counts below for someone who hasn't set up yet
   const been = useMemo(() => s.checkins.flatMap((id): Visit[] => { const p = place(id); return p ? [{ place: p, score: scoreOf(s.ranking, id) }] : []; }), [s.checkins, s.ranking]);
   const wants = useMemo(() => s.wants.flatMap((id) => place(id) ?? []), [s.wants]);
@@ -63,10 +63,16 @@ export default function Profile() {
         <Fold title="Account" value={sync.username ? `@${sync.username}` : undefined}>
           {ACCOUNTS && <Row style={{ justifyContent: 'space-between' }}><View style={{ flex: 1 }}><T v="item">{sync.username ? `@${sync.username}` : 'Only on this device'}</T><Muted>{sync.username ? sync.line : 'Make an account to keep your places if you switch phones.'}</Muted></View><Button kind="quiet" title={sync.username ? 'Manage' : 'Sign in'} onPress={() => router.push('/account')} /></Row>}
           {!!s.blocked.length && <Button kind="quiet" title={`Unblock everyone (${s.blocked.length})`} onPress={() => unblockEveryone().catch(() => setProblem('That didn’t go through. Try again in a moment.'))} />}
-          <Row gap={20} wrap><Button kind="plain" title="Privacy" onPress={() => router.push('/privacy')} /><Button kind="plain" title="Terms" onPress={() => router.push('/terms')} /><Button kind="plain" title="Delete account" onPress={() => { setProblem(''); setGone(true); }} /></Row>
+          <Row gap={20} wrap><Button kind="plain" title="Privacy" onPress={() => router.push('/privacy')} /><Button kind="plain" title="Terms" onPress={() => router.push('/terms')} /><Button kind="plain" title="Start over" onPress={() => { setProblem(''); setOver(true); }} /><Button kind="plain" title="Delete account" onPress={() => { setProblem(''); setGone(true); }} /></Row>
         </Fold>
       </View>
       {doing && <RankSheet placeId={doing} open onClose={() => setDoing(null)} />}
+      <Sheet open={over} onClose={() => !busy && setOver(false)} title="Are you sure you want to start over?">
+        <T>This erases your taste, check-ins, ratings, tips, saved places, plans and guides{sync.username ? ' on every device you use' : ' on this device'}. It can’t be undone.</T>
+        {!!sync.username && <T>You keep your account: your username, email, password, friends and who you’ve blocked.</T>}
+        <Button title={busy ? 'One moment…' : 'Yes, erase and start over'} disabled={busy} onPress={() => { setBusy(true); setProblem(''); startOver().then(() => { setOver(false); router.replace(sync.username ? '/onboarding' : '/'); }, () => setProblem('That didn’t go through, so nothing was erased. Check your connection and try again.')).finally(() => setBusy(false)); }} />
+        {!!problem && <T>{problem}</T>}<Button kind="quiet" title="Keep everything" disabled={busy} onPress={() => setOver(false)} />
+      </Sheet>
       <Sheet open={gone} onClose={() => setGone(false)} title="Delete your account?"><T>This erases your taste, check-ins, lists, friends and plans. It can’t be undone.</T><Button title="Delete everything" onPress={() => deleteEverything().then(() => { setGone(false); router.replace('/'); }, () => setProblem('That didn’t go through, so nothing was deleted. Check your connection and try again.'))} />{!!problem && <T>{problem}</T>}<Button kind="quiet" title="Keep it" onPress={() => setGone(false)} /></Sheet>
     </Page>
   );
