@@ -29,7 +29,7 @@ const CLAUSES: Clause[] = [
     `Photos of places come from Wikipedia and Wikimedia Commons. To find one, the app sends the place’s position on the map, and sometimes its name. Wikimedia sees that along with your IP address and browser type. It never gets your own location from us.`,
   ],
   ...(LIVE_HOURS_ON ? [['Live opening hours',
-    `When you open a place, the app sends its name and position through our server to Google Maps to get today’s hours. Google sees our server, not you. Our server sees your IP address for a moment to stop overuse, and we don’t keep a record of what you looked up. Our server is run by Supabase, which may keep short technical logs.`,
+    `A few approved accounts can see today’s hours from Google Maps. When one of them opens a place, the app tells our server which place it is, and our server sends its name and position to Google. Google sees our server, not you. Our server sees your IP address for a moment to stop overuse, and we don’t keep a record of what you looked up. Our server is run by Supabase, which may keep short technical logs.`,
   ] as Clause] : []),
   ['Why we use it',
     `To sign you in, keep your devices in step, learn your taste, build your plans, show average scores, answer you, fix problems and stop abuse. We don’t use it for anything else without telling you first.`,

@@ -140,8 +140,8 @@ Places nobody has written up get a description made from what the data says abou
 Google's terms don't allow storing its place database, so each place links to Google Maps for hours, photos, reviews and directions instead.
 
 The app always says how sure it is about hours: live (from Google, when switched on), listed (from OpenStreetMap, possibly out of date),
-typical (a guess from the kind of place) or unknown. To switch live hours on, follow the steps at the top of
-`supabase/functions/place-hours/index.ts` and set `EXPO_PUBLIC_HOURS_URL`. It has not been run against Google yet.
+typical (a guess from the kind of place) or unknown. Live hours are off and `place-hours` isn't deployed. Before switching
+it on, read the two rules at the top of `supabase/functions/place-hours/index.ts`. Like `google-details`, it answers only the accounts in `GOOGLE_TESTERS`, within the same daily limit.
 
 Everywhere else, opening hours are typical values for that kind of place. Prices and visit lengths always are.
 Both are set in `src/config/kinds.ts`.
