@@ -30,7 +30,7 @@ export type User = {
   id: string; name: string; username: string; homeHood: string; cityId: string; privacy: Privacy;
   taste: Taste; bio?: string; demo: boolean;
 };
-export type Rating = { userId: string; placeId: string; score: number; tip?: string };
+export type Rating = { userId: string; placeId: string; score: number; tip?: string; /** Set by the database for real people: they were a local there. */ local?: boolean };
 export type Swipe = 'like' | 'dislike' | 'unseen';
 export type View = 'everyone' | 'locals' | 'friends' | 'person';
 export type TrustLevel = 'low' | 'medium' | 'high';

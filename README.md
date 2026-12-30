@@ -3,23 +3,28 @@
 One good day in a new place, planned from your taste at home and what locals rate highest.
 One Expo codebase for iPhone and web.
 
-Website: https://anish-mehta76.github.io/locus-demo/ (updates on every push to `main`)
+Website: https://anish-mehta76.github.io/locus-demo/ (updates on every push to `main` of the public `locus-demo` repository)
 
-The US places are real: every state, 887 cities and areas, and all five boroughs of New York. The people and their scores are samples,
-and Shanghai's places are invented; the app says so. To drop the sample people, set `SAMPLE_PEOPLE` to `false` in `src/config/rules.ts`.
+The website has real accounts, friends and ratings, kept in Supabase. Live Google details are off there: see `EXPO_PUBLIC_GOOGLE` in `.github/workflows/website.yml`,
+and the server answers only the people listed in `GOOGLE_TESTERS`.
+
+The US places are real: every state, 887 cities and areas, and all five boroughs of New York. Signed in, you see real people
+and their ratings only. Without an account, or looking around as Sam, the people and scores are samples and the app says so. Shanghai's places are invented.
+To drop the sample people, set `SAMPLE_PEOPLE` to `false` in `src/config/rules.ts`.
 
 ## Get it on your computer
 
-You need [Git](https://git-scm.com/downloads) and [Node.js 22 or newer](https://nodejs.org).
+You need [Git](https://git-scm.com/downloads) and [Node.js 22.18 or newer](https://nodejs.org).
 
 ```sh
 git clone https://github.com/anish-mehta76/locus-demo.git
 cd locus-demo
 npm install
-npm run web
+npm run demo
 ```
 
-The app opens at http://localhost:8081. To get later changes, run `git pull` in the same folder.
+The app opens at http://localhost:8082 with a practice database on your computer. Make an account with any email you like.
+`npm run web` runs it without accounts, at http://localhost:8081. To get later changes, run `git pull` in the same folder.
 
 ## Run it on your iPhone
 
@@ -30,16 +35,60 @@ The app opens at http://localhost:8081. To get later changes, run `git pull` in 
 If Expo Go says the project is incompatible, its App Store version is on a different SDK. Expo's fix is
 [`eas go`](https://expo.fyi/deploy-expo-go-testflight), which needs an Apple Developer membership.
 
+## Connect a real Supabase project (free)
+
+1. At [supabase.com](https://supabase.com), make an account and a new project on the **Free** plan. Keep the database password somewhere safe.
+2. In the project, open **Authentication > Sign In / Providers > Email** and turn off **Confirm email**. The built-in mail service only
+   writes to your own team and sends about two emails an hour. Turn it back on, with your own mail service, before real people join.
+3. Copy `.env.example` to `.env.local` and fill in the project URL and **publishable** key from the project's **Connect** button.
+4. Send the tables and places up. The project ref is the part of the URL before `.supabase.co`:
+
+   ```sh
+   npm run seed
+   npx supabase login
+   npx supabase link --project-ref YOUR_PROJECT_REF
+   npx supabase db push --remote --include-seed
+   ```
+5. Run `npm run web`, or `npm start` for a phone. Restart it if it was already running.
+
+The places take about 40 MB of the free plan's 500 MB. After a map update, run `npm run seed` and the last command again.
+
+## Turn on live Google details (free)
+
+"Check today's hours" on a place page asks Google for that day's hours and rating. Without a key, `npm run demo` shows made-up ones, labeled as such.
+
+1. Get a [Maps Demo Key](https://developers.google.com/maps/demo-key) with a personal Google account. It needs no billing. If you're asked to set up billing, that's the regular key, so stop there.
+2. Copy `supabase/functions/.env.example` to `supabase/functions/.env` and put the key after `GOOGLE_PLACES_KEY=`. Never put it in `.env.local`, which ends up in the app.
+3. Restart `npm run demo` to try it on your computer. For a real Supabase project, send up the key and the function:
+
+   ```sh
+   npx supabase db push --remote
+   npx supabase secrets set --env-file supabase/functions/.env
+   npx supabase functions deploy google-details --use-api
+   ```
+
+How it stays free and within Google's rules:
+
+- One tap is one request. `GOOGLE_DAILY_LIMIT` (30) stops the rest for the day, for everyone together. The Demo Key stops at 100 a day by itself.
+- If you ever switch to a regular key, set a daily quota in Google's console too, and keep the limit at 30: beyond 1,000 a month, hours and ratings cost money.
+- Google's details have pages to themselves because its terms don't allow them with or near a map that isn't Google's. Only Google's place ids are saved.
+- Its ratings never go into our scores or the planner, because the terms don't allow building new content from them. Locals, Friends, Everyone and trusted
+  friends decide the plan. "Check the ratings and hours" on a plan then shows Google's view beside them, and the person decides what to swap.
+- Only the user ids in `GOOGLE_TESTERS` can use it, and nobody can while that's empty. Copy yours from **Authentication > Users** in Supabase, then send the secrets again.
+- The Demo Key is for testing, not for a public launch.
+
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `npm run web` / `npm start` | Run in a browser / on a phone |
-| `npm test` | Ranking, planner, scores, privacy, flight and data tests |
+| `npm test` | Ranking, planner, scores, privacy, database, flight and data tests |
 | `npm run typecheck` | TypeScript |
 | `npm run export:web` | Build the website into `dist` |
 | `npm run preview` | Build a copy in `dist-preview` that runs from any folder |
-| `npm run test:db` | Check the database privacy rules. Set `TEST_DATABASE_URL` to an empty scratch Postgres |
+| `npm run demo` | Run with accounts, using a practice database on this computer |
+| `npm run demo:reset` | The same, after erasing that database |
+| `npm run seed` | Write every place to `supabase/seed.sql`, ready to import |
 
 ## Where things are
 
@@ -55,11 +104,15 @@ If Expo Go says the project is incompatible, its App Store version is on a diffe
 | `src/config/tags.ts` | Outing types (restaurants, drinks, shows…) and what each place is good for |
 | `src/logic/find.ts` | Search, filters and sorting |
 | `src/logic/options.ts` | The different days offered for one trip |
-| `src/logic/friend-guides.ts` | Friends' guides, made from sample ratings for now |
+| `src/logic/friend-guides.ts` | Friends' guides: public ones from real friends, made-up ones from sample friends |
+| `src/store/people.ts`, `friends.ts` | Real friends, ratings and averages, held in memory, and what you can do with them |
+| `supabase/migrations/0005_people.sql` | Who can see what, and how averages avoid giving a private rating away |
 | `src/config/sounds.json` | Swipe sounds. Run `node scripts/make-sounds.mjs` after a change |
 | `src/ui/theme.ts` | Colors and type, light and dark |
 | `scripts/places/` | How the place data is made |
 | `src/app/` | Screens |
+| `src/store/sync.ts` | Keeps the device and the account in step |
+| `src/logic/merge.ts` | What happens when two devices both changed something |
 | `supabase/` | Database schema, access rules and their test |
 
 ## The place data
@@ -136,9 +189,10 @@ neighborhood areas ODbL; walks and New York opening hours ODbL). Landmarks: Wiki
 
 ## Not built yet
 
-- **Accounts and sync.** The app saves on the device. The Supabase schema is written and tested, but not connected.
+- **Someone to read reports.** Reported tips are saved in the `reports` table, which you can open in Supabase. Nobody is alerted and nothing is taken down by itself.
+- **Password reset, and Google or Apple sign-in.**
 - **Streets on the map.** `src/ui/city-map.tsx` draws real borders and coordinates without streets. Apple Maps or Google Maps can go behind the same component.
-- **Live Google details in the app** (photos, today's hours). This needs your own Google Places API key, kept on a server.
-- **Share links.** Sharing sends the plan as text. Links need the accounts work.
+- **Google photos and reviews in the app.** The free Demo Key doesn't include them, so places link to Google Maps for those.
+- **Share links.** Sharing sends the plan as text. Links need a public page that reads a plan from the database.
 - **Location, offline check, landing-page scroll animation, photo-expand transition, App Store checklist.**
 - **Privacy and terms details.** The text is written. Fill in the names and dates in `src/config/legal.ts`, and have a lawyer read both pages before launch.

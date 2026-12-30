@@ -37,6 +37,9 @@ export const cityData = (id: string) => ready.get(id);
 export const hoodsOf = (cityId: string) => ready.get(cityId)?.hoods ?? [];
 export const placesIn = (hoodIds: string[]) => hoodIds.flatMap((h) => inHood.get(h) ?? []);
 export const loadedCities = () => [...ready.values()];
+const heard = new Set<(cityId: string) => void>();
+/** Runs each time a city's places have been read. */
+export const onCityLoaded = (tell: (cityId: string) => void) => { heard.add(tell); };
 
 const placeId = (cityId: string, name: string, lat: number, lng: number) => `${cityId}~${Math.floor(hash01(name + lat + lng) * 36 ** 6).toString(36)}`;
 /** The areas with write-ups and contact details of their own. */
@@ -76,6 +79,7 @@ function build(c: City, f: CityFile, demo = false, about?: AboutFile | null): Ci
   ps.forEach((p) => { places.set(p.id, p); inHood.get(p.hoodId)!.push(p); });
   const data = { city: c, hoods: hs, places: ps, shapes: f.b, parks: f.g, starts: f.s.map(([name, lat, lng], i) => ({ id: `s${i}`, name, lat, lng })) };
   ready.set(c.id, data);
+  heard.forEach((tell) => tell(c.id));
   return data;
 }
 function buildShanghai(): CityData {

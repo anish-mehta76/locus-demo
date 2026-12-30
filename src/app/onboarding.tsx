@@ -35,7 +35,7 @@ export default function Onboarding() {
   }, [step]);
   const onDone = useCallback(() => setStep('taste'), []);
   const finish = () => {
-    s.set({ onboarded: true, name: s.name.trim() || 'You', ...DEMO_FRIENDS });
+    s.set({ onboarded: true, name: s.name.trim() || 'You', ...(s.account ? {} : DEMO_FRIENDS) });
     const guide = makeHomeGuide(useStore.getState());
     if (guide) s.saveTrip(guide);
     router.replace('/home');

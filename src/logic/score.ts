@@ -50,5 +50,5 @@ export function reasonFor(i: ScoreInput, p: Place) {
   if (p.path) return p.blurb;
   if (i.mode !== 'local' && p.fame === 3) return 'One of the ones everybody comes for';
   const l = viewScore(i.world, p, { view: 'locals' });
-  return l.score !== null ? `${l.score.toFixed(1)} from ${l.count} sample locals` : p.blurb;
+  return l.score !== null ? `${l.score.toFixed(1)} from ${l.count} ${i.world.crowd ? '' : 'sample '}locals` : p.blurb;
 }

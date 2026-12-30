@@ -43,3 +43,12 @@ example
 /android
 
 dist-preview/
+
+# Server secrets
+supabase/functions/.env
+
+# Local database and the generated place import (npm run seed)
+.local-db/
+supabase/seed.sql
+supabase/.temp/
+supabase/.branches/

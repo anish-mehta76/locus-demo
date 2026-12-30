@@ -12,6 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    if: github.repository == 'anish-mehta76/locus-demo' # the private copy doesn't publish
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,6 +24,11 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run preview
+        env:
+          # Both are public by design: they end up in the page, and the database checks who may see what. Never put a secret key here.
+          EXPO_PUBLIC_SUPABASE_URL: https://jubzmumqyzpjjabvrqry.supabase.co
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_atxYyxSEFqK0n-HBeELDgg_3cwqwoZr
+          EXPO_PUBLIC_GOOGLE: 'off'
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist-preview

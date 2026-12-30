@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { cityData, loadCity, place } from '@/data';
 import { FRIENDS, sampleBeen, sampleRatings, sampleWants } from '@/data/people';
 import { citiesOf, countByCategory, firstWants, sortVisits } from '@/logic/visits';
-import { useStore } from '@/store';
+import { blank, useStore } from '@/store';
 
 const NY = 'new-york-ny', bob = FRIENDS.find((f) => f.id === 'u-bob')!;
 const all = () => cityData(NY)!.places;
@@ -11,14 +11,14 @@ beforeAll(async () => { await loadCity(NY); });
 describe('been and want to go', () => {
   it('moves a place from Want to go to Been', () => {
     const id = all()[0].id, s = useStore.getState();
-    s.deleteAccount(); s.toggleWant(id);
+    s.set(blank); s.toggleWant(id);
     expect(useStore.getState().wants).toEqual([id]);
     s.checkIn(id);
     expect(useStore.getState()).toMatchObject({ wants: [], checkins: [id] });
   });
   it('taps off again', () => {
     const id = all()[1].id, s = useStore.getState();
-    s.deleteAccount(); s.toggleWant(id); s.toggleWant(id);
+    s.set(blank); s.toggleWant(id); s.toggleWant(id);
     expect(useStore.getState().wants).toEqual([]);
   });
   it('puts unranked places last', () => {

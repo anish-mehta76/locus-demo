@@ -3,16 +3,18 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { BRAND } from '@/config/brand';
 import { CITIES } from '@/data';
+import { ACCOUNTS } from '@/data/account';
 import { FRIENDS } from '@/data/people';
 import { Avatar } from '@/features/shared';
 import { useStore } from '@/store';
+import { useSync } from '@/store/sync';
 import { Button, Col, Muted, Page, Row, T } from '@/ui/kit';
 import { useLayout, useTheme } from '@/ui/theme';
 import { USMap } from '@/ui/us-map';
 
 const COUNT = CITIES.length, HOODS = CITIES.reduce((n, c) => n + c.hoodCount, 0);
 export default function Landing() {
-  const t = useTheme(), { tablet, width } = useLayout(), onboarded = useStore((s) => s.onboarded), loadDemo = useStore((s) => s.loadDemoAccount);
+  const t = useTheme(), { tablet, width } = useLayout(), onboarded = useStore((s) => s.onboarded), loadDemo = useStore((s) => s.loadDemoAccount), signedIn = useSync((s) => !!s.email);
   const [busy, setBusy] = useState(false), [failed, setFailed] = useState(false), [state, setState] = useState('NY');
   if (onboarded && !busy) return <Redirect href="/home" />;
   const demo = () => { setBusy(true); setFailed(false); loadDemo().then(() => router.replace('/home'), () => { setBusy(false); setFailed(true); }); };
@@ -24,13 +26,14 @@ export default function Landing() {
           <T v="hero" style={tablet ? { fontSize: 60, lineHeight: 62 } : width < 360 ? { fontSize: 38, lineHeight: 41 } : undefined}>{'One day in town? Do what locals\u00a0do.'}</T>
           <T>Tell us what you love at home. We’ll turn it into one good day somewhere else.</T>
           <Button title="Make my first day" onPress={() => router.push('/onboarding')} />
-          <Button kind="quiet" title={busy ? 'Opening…' : 'Look around as Sam (demo)'} disabled={busy} onPress={demo} />
+          {!signedIn && <Button kind="quiet" title={busy ? 'Opening…' : 'Look around as Sam (demo)'} disabled={busy} onPress={demo} />}
+          {ACCOUNTS && <Button kind="plain" title={signedIn ? 'Your account' : 'Sign in or make an account'} onPress={() => router.push('/account')} />}
           {failed && <T>That didn’t load. Check your connection and try again.</T>}
         </Col>
         <View style={{ flex: tablet ? 1.1 : undefined }}><USMap state={state} onState={setState} onCity={(id) => router.push({ pathname: '/city/[id]', params: { id } })} /><Muted center>{COUNT} cities, {HOODS.toLocaleString('en-US')} neighborhoods</Muted></View>
       </View>
       {!!FRIENDS.length && <Row gap={14} style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 18 }}><Avatar id="u-bob" size={52} /><View style={{ flex: 1 }}><T v="item">Bob’s been. Trust Bob.</T><Muted>Pick a friend whose taste you’d follow anywhere, for food, music or museums.</Muted></View></Row>}
-      <Muted>Places are real, from open maps. The people and their scores are made up for this demo.</Muted>
+      <Muted>Places are real, from open maps. The people in the demo and their scores are made up.</Muted>
       <Row gap={20}><Button kind="plain" title="Privacy" onPress={() => router.push('/privacy')} /><Button kind="plain" title="Terms" onPress={() => router.push('/terms')} /></Row>
     </Page>
   );
