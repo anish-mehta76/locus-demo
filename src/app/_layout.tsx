@@ -19,6 +19,9 @@ import { Compass, House, Route, User, Users } from '@/ui/icons';
 import { IN_APP, Press, Row, T } from '@/ui/kit';
 import { useFull } from '@/ui/full-screen';
 import { useLayout, useTheme } from '@/ui/theme';
+// These read the link that opened the website, so they have to load before the router tidies the address bar.
+import '@/data/invite';
+import '@/data/recovery';
 
 const TABS = [
   { href: '/home', title: 'Home', Icon: House }, { href: '/explore', title: 'Explore', Icon: Compass }, { href: '/plan', title: 'Plan', Icon: Route },

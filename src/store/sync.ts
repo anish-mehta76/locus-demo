@@ -1,7 +1,8 @@
 import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { call, Stale, supabase, type Remote } from '@/data/account';
-import { resetPage, useRecovery } from '@/data/recovery';
+import { sitePage } from '@/data/opened';
+import { useRecovery } from '@/data/recovery';
 import { firstBase, merge, pick, sameData, type Synced } from '@/logic/merge';
 import { blank, stampUndated, tasteOf, useStore, type Data } from '.';
 import { getReady } from './carry-over';
@@ -120,7 +121,7 @@ export async function claimUsername(name: string) {
 }
 /** Emails a link that opens the website on a page for choosing a new password. */
 export async function emailReset(email: string) {
-  const { error } = await supabase!.auth.resetPasswordForEmail(email.trim(), { redirectTo: resetPage() });
+  const { error } = await supabase!.auth.resetPasswordForEmail(email.trim(), { redirectTo: sitePage() });
   if (error) throw error;
 }
 /** The other end of that link. Signs in with it, changes the password, then signs out every other device. */

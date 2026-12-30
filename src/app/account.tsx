@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { ACCOUNTS } from '@/data/account';
+import { useInvite } from '@/data/invite';
 import { useRecovery } from '@/data/recovery';
 import { BAD_USERNAME, newPasswordProblem, passwordProblem, signUpProblem, TOO_YOUNG, typeBirthday, USERNAME } from '@/logic/age';
 import { useStore } from '@/store';
@@ -53,7 +54,7 @@ function Details({ username }: { username: string }) {
   const buttons = (go: () => void, title: string) => <Row gap={20} wrap><Button title={busy ? 'One moment…' : title} disabled={busy} onPress={go} /><Button kind="plain" title="Cancel" disabled={busy} onPress={() => show(null)} /></Row>;
   return (
     <Col gap={18}>
-      {open === 'name' && <Field title="New username" hint={`Friends stay friends. Someone else can take @${username} once you change it.`}><Input label="New username" value={name} onChangeText={(x) => setName(clean(x))} autoCapitalize="none" autoCorrect={false} autoComplete="off" maxLength={20} onSubmitEditing={rename} /></Field>}
+      {open === 'name' && <Field title="New username" hint={`Friends stay friends, but invite links you’ve already sent will stop working. Someone else can take @${username} once you change it.`}><Input label="New username" value={name} onChangeText={(x) => setName(clean(x))} autoCapitalize="none" autoCorrect={false} autoComplete="off" maxLength={20} onSubmitEditing={rename} /></Field>}
       {open === 'password' && <>
         <Field title="Current password"><Input label="Current password" value={current} onChangeText={setCurrent} secureTextEntry={!seen} autoCapitalize="none" autoCorrect={false} autoComplete="current-password" /></Field>
         <Field title="New password" hint="At least 8 characters."><Input label="New password" value={fresh} onChangeText={setFresh} secureTextEntry={!seen} autoCapitalize="none" autoCorrect={false} autoComplete="new-password" onSubmitEditing={repass} />
@@ -96,7 +97,7 @@ export default function Account() {
   const t = useTheme(), [birthday, setBirthday] = useState(''), [agreed, setAgreed] = useState(false), [first, setFirst] = useState(''), [seen, setSeen] = useState(false);
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [forgot, setForgot] = useState(false), link = useRecovery((s) => s.link);
   const run = (job: () => Promise<unknown>) => { setBusy(true); setMsg(''); job().catch((e) => setMsg(say(e))).finally(() => setBusy(false)); };
-  const next = () => { if (!useSync.getState().nameless) router.replace(useStore.getState().onboarded ? '/home' : '/onboarding'); };
+  const next = () => { if (!useSync.getState().nameless) router.replace(useInvite.getState().from ? '/invite' : useStore.getState().onboarded ? '/home' : '/onboarding'); };
   const note = !!msg && <T>{msg}</T>;
   if (!ACCOUNTS) return <Page back><T v="title">Accounts</T><T>Accounts aren’t switched on in this version. Everything saves on this device.</T></Page>;
   if (link || forgot) return <Reset email={email} onDone={() => { setForgot(false); setMsg(''); }} />;

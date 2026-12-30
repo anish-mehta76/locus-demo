@@ -38,7 +38,7 @@ const CLAUSES: Clause[] = [
   ['Who can see it',
     `Signed in, you see real people, and they can see you as described below. Without an account, the friends, ratings and tips you see are made up, and nothing you add is shown to anyone.`,
     `“Who sees your map and lists” is set to Friends when you start. It covers your name, username, home neighborhood, taste, check-ins, rankings, tips and the places you want to go. “Everyone” means anyone with an account.`,
-    `Whatever you choose, anyone with an account who types your exact username can find that it exists, and people you exchange friend requests with see your name and username.`,
+    `Whatever you choose, anyone with an account who types your exact username can find that it exists, and people you exchange friend requests with see your name and username. Your invite link has your username in it, and nothing else about you.`,
     `Your ratings can count in average scores without your name. Ratings hidden from the person looking count only when there are at least three of them.`,
     `If you make a guide public, anyone can see its title, stops, times and planning choices, even if your profile is set to “Only me”. A guide to your home area can hint at where you live. Your start and end points stay private.`,
     `Favorites and least favorites from setup, swipes, the dates you went somewhere, your answers to “which would you go back to?” and plans you haven’t made public are never shown to other users.`,
