@@ -1,10 +1,11 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { ACCOUNTS } from '@/data/account';
-import { BAD_USERNAME, passwordProblem, signUpProblem, TOO_YOUNG, typeBirthday, USERNAME } from '@/logic/age';
+import { useRecovery } from '@/data/recovery';
+import { BAD_USERNAME, newPasswordProblem, passwordProblem, signUpProblem, TOO_YOUNG, typeBirthday, USERNAME } from '@/logic/age';
 import { useStore } from '@/store';
-import { changePassword, claimUsername, signIn, signOut, signUp, useSync } from '@/store/sync';
+import { changePassword, claimUsername, emailReset, finishReset, signIn, signOut, signUp, useSync } from '@/store/sync';
 import { Check } from '@/ui/icons';
 import { Button, Col, Input, Muted, Page, Press, Row, Segments, T } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
@@ -17,6 +18,9 @@ const SAY: Record<string, string> = {
   confirm_email: 'Almost there. Open the link we emailed you, then sign in here.',
   over_email_send_rate_limit: 'Too many emails went out this hour. Try again later.',
   over_request_rate_limit: 'Too many tries. Wait a minute and try again.',
+  gone: 'That account was deleted, so we signed you out. Sign in or make a new one here.',
+  otp_expired: 'That link has expired or was already used. Ask for a new one.',
+  email_address_not_authorized: 'We can’t send email to that address while the app is being tested.',
   wrong_password: 'That isn’t your current password.',
   same_password: 'That’s the password you have now. Pick a new one.',
   '23505': 'Someone has that one. Try another.',
@@ -45,6 +49,7 @@ function Details({ username }: { username: string }) {
   };
   const rename = () => save(!USERNAME.test(name) ? BAD_USERNAME : name === username ? 'That’s already your username.' : null, async () => { await claimUsername(name); return `You’re @${name} now.`; });
   const repass = () => save(passwordProblem(current, fresh), async () => ((await changePassword(current, fresh)).othersOut ? 'Password changed. Your other devices will need to sign in again.' : 'Password changed. Other devices may still be signed in.'));
+  const forgot = () => save(null, async () => { const { email } = useSync.getState(); await emailReset(email!); return `We emailed a reset link to ${email}. It works for an hour.`; });
   const buttons = (go: () => void, title: string) => <Row gap={20} wrap><Button title={busy ? 'One moment…' : title} disabled={busy} onPress={go} /><Button kind="plain" title="Cancel" disabled={busy} onPress={() => show(null)} /></Row>;
   return (
     <Col gap={18}>
@@ -52,7 +57,7 @@ function Details({ username }: { username: string }) {
       {open === 'password' && <>
         <Field title="Current password"><Input label="Current password" value={current} onChangeText={setCurrent} secureTextEntry={!seen} autoCapitalize="none" autoCorrect={false} autoComplete="current-password" /></Field>
         <Field title="New password" hint="At least 8 characters."><Input label="New password" value={fresh} onChangeText={setFresh} secureTextEntry={!seen} autoCapitalize="none" autoCorrect={false} autoComplete="new-password" onSubmitEditing={repass} />
-          <View style={{ alignItems: 'flex-start' }}><Button kind="plain" title={seen ? 'Hide passwords' : 'Show passwords'} onPress={() => setSeen(!seen)} /></View></Field>
+          <View style={{ alignItems: 'flex-start' }}><Button kind="plain" title={seen ? 'Hide passwords' : 'Show passwords'} onPress={() => setSeen(!seen)} /><Button kind="plain" title="Forgot it? Email me a reset link" disabled={busy} onPress={forgot} /></View></Field>
       </>}
       {!!msg && <T>{msg}</T>}
       {open === 'name' ? buttons(rename, 'Save username') : open === 'password' ? buttons(repass, 'Save password')
@@ -61,14 +66,40 @@ function Details({ username }: { username: string }) {
   );
 }
 
+/** Asking for a reset email, or choosing the new password once its link has been opened. */
+function Reset({ email: typed, onDone }: { email: string; onDone: () => void }) {
+  const link = useRecovery((s) => s.link), choosing = !!link && link !== 'expired', [email, setEmail] = useState(typed), [fresh, setFresh] = useState(''), [seen, setSeen] = useState(false);
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [sent, setSent] = useState(false);
+  const run = (problem: string | null, job: () => Promise<unknown>) => { if (busy) return; if (problem) return setMsg(problem); setBusy(true); setMsg(''); job().catch((e) => setMsg(say(e))).finally(() => setBusy(false)); };
+  const ask = () => run(/^\S+@\S+\.\S+$/.test(email.trim()) ? null : 'Check your email address.', async () => { await emailReset(email); setSent(true); });
+  const choose = () => run(newPasswordProblem(fresh), async () => { await finishReset(fresh); router.replace(useSync.getState().nameless ? '/account' : useStore.getState().onboarded ? '/home' : '/onboarding'); });
+  const leave = () => { useRecovery.setState({ link: null }); onDone(); };
+  if (choosing) return (
+    <Page>
+      <Col gap={6}><T v="title">Choose a new password</T><T>Your other devices will need to sign in again.</T></Col>
+      <Field title="New password" hint="At least 8 characters."><Input label="New password" value={fresh} onChangeText={setFresh} secureTextEntry={!seen} autoCapitalize="none" autoCorrect={false} autoComplete="new-password" onSubmitEditing={choose} />
+        <View style={{ alignItems: 'flex-start' }}><Button kind="plain" title={seen ? 'Hide password' : 'Show password'} onPress={() => setSeen(!seen)} /></View></Field>
+      {!!msg && <T>{msg}</T>}<Button title={busy ? 'One moment…' : 'Save password'} disabled={busy} onPress={choose} /><Button kind="plain" title="Never mind" disabled={busy} onPress={leave} />
+    </Page>
+  );
+  return (
+    <Page back>
+      <Col gap={6}><T v="title">Reset your password</T><T>{sent ? `If ${email.trim()} has an account, a link is on its way. It works for an hour. Check your spam folder too.` : link === 'expired' ? SAY.otp_expired : 'We’ll email you a link to choose a new one.'}</T></Col>
+      {!sent && <Field title="Email"><Input label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" onSubmitEditing={ask} /></Field>}
+      {!!msg && <T>{msg}</T>}{!sent && <Button title={busy ? 'One moment…' : 'Email me a link'} disabled={busy} onPress={ask} />}<Button kind="plain" title="Back to sign in" disabled={busy} onPress={leave} />
+    </Page>
+  );
+}
+
 export default function Account() {
-  const sync = useSync(), [mode, setMode] = useState<'in' | 'new'>('in'), [email, setEmail] = useState(''), [password, setPassword] = useState(''), [name, setName] = useState('');
+  const sync = useSync(), { make } = useLocalSearchParams<{ make?: string }>(), [mode, setMode] = useState<'in' | 'new'>(make ? 'new' : 'in'), [email, setEmail] = useState(''), [password, setPassword] = useState(''), [name, setName] = useState('');
   const t = useTheme(), [birthday, setBirthday] = useState(''), [agreed, setAgreed] = useState(false), [first, setFirst] = useState(''), [seen, setSeen] = useState(false);
-  const [busy, setBusy] = useState(false), [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [forgot, setForgot] = useState(false), link = useRecovery((s) => s.link);
   const run = (job: () => Promise<unknown>) => { setBusy(true); setMsg(''); job().catch((e) => setMsg(say(e))).finally(() => setBusy(false)); };
   const next = () => { if (!useSync.getState().nameless) router.replace(useStore.getState().onboarded ? '/home' : '/onboarding'); };
   const note = !!msg && <T>{msg}</T>;
   if (!ACCOUNTS) return <Page back><T v="title">Accounts</T><T>Accounts aren’t switched on in this version. Everything saves on this device.</T></Page>;
+  if (link || forgot) return <Reset email={email} onDone={() => { setForgot(false); setMsg(''); }} />;
   if (sync.username) return (
     <Page back>
       <Col gap={6}><T v="title">@{sync.username}</T><Muted>{sync.email}</Muted></Col>
@@ -81,9 +112,10 @@ export default function Account() {
     const save = () => run(async () => { await claimUsername(name); next(); });
     return (
       <Page back>
-        <Col gap={6}><T v="title">Pick a username</T><T>{name && !msg ? `@${name} is taken. ` : ''}Friends use it to find you.</T></Col>
-        <Input label="Username" placeholder="Username" value={name} onChangeText={(x) => setName(x.toLowerCase())} autoCapitalize="none" autoCorrect={false} maxLength={20} onSubmitEditing={() => name.trim() && save()} />
-        {note}<Button title={busy ? 'One moment…' : 'That’s me'} disabled={busy || !name.trim()} onPress={save} />
+        <Col gap={6}><T v="title">Pick a username</T><T>Friends use it to find you.</T>{!!sync.email && <Muted>Signed in as {sync.email}</Muted>}</Col>
+        <Input label="Username" placeholder="Username" value={name} onChangeText={(x) => { setName(clean(x)); setMsg(''); }} autoCapitalize="none" autoCorrect={false} maxLength={20} onSubmitEditing={() => name && !busy && save()} />
+        {note}<Button title={busy ? 'One moment…' : 'That’s me'} disabled={busy || !name} onPress={save} />
+        <Button kind="plain" title="Use a different account" disabled={busy} onPress={() => run(async () => { await signOut(); setName(''); setMode('in'); })} />
       </Page>
     );
   }
@@ -118,6 +150,7 @@ export default function Account() {
         <Row gap={20} wrap><Button kind="plain" title="Read the Terms" onPress={() => router.push('/terms')} /><Button kind="plain" title="Read the Privacy Policy" onPress={() => router.push('/privacy')} /></Row>
       </Col>}
       {note}<Button title={busy ? 'One moment…' : isNew ? 'Make my account' : 'Sign in'} disabled={busy} onPress={go} />
+      {!isNew && <Button kind="plain" title="Forgot your password?" disabled={busy} onPress={() => setForgot(true)} />}
     </Page>
   );
 }

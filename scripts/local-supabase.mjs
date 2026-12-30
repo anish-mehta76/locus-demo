@@ -97,9 +97,14 @@ async function route(req, url, body) {
     return session(u);
   }
   if (path === '/auth/v1/token') { const u = await byId(read(body.refresh_token, 'refresh')); if (!u) throw fail(400, 'refresh_token_not_found', 'Invalid Refresh Token'); return session(u); }
+  if (path === '/auth/v1/recover') { // no email here: the link is printed instead
+    const u = (await db.query('select * from auth.users where email = $1', [body.email.trim().toLowerCase()])).rows[0];
+    if (u) { const s = session(u); console.log(`Reset link for ${u.email}: ${url.searchParams.get('redirect_to')}#access_token=${s.access_token}&expires_in=3600&refresh_token=${s.refresh_token}&token_type=bearer&type=recovery`); }
+    return {};
+  }
   if (path === '/auth/v1/logout') return null;
-  const u = await byId(read(bearer, 'access'));
-  if (path === '/auth/v1/user') { if (!u) throw fail(401, 'bad_jwt', 'Not signed in');
+  const uid = read(bearer, 'access'), u = await byId(uid); // like Supabase, a sign-in outlives a deleted account until it expires
+  if (path === '/auth/v1/user') { if (!u && uid) throw fail(403, 'user_not_found', 'User from sub claim in JWT does not exist'); if (!u) throw fail(401, 'bad_jwt', 'Not signed in');
     if (req.method === 'PUT' && body.password) {
       if (body.password.length < 6) throw fail(422, 'weak_password', 'Password should be at least 6 characters.');
       if (matches(body.password, u.password)) throw fail(422, 'same_password', 'New password should be different from the old password.');
@@ -116,8 +121,8 @@ async function route(req, url, body) {
   if (!Object.hasOwn(RPC, fn)) throw fail(404, 'PGRST202', `No function ${fn}`);
   const args = RPC[fn];
   return db.transaction(async (tx) => {
-    await tx.query(`select set_config('request.uid', $1, true)`, [u?.id ?? '']);
-    await tx.exec(`set local role ${u ? 'authenticated' : 'anon'}`);
+    await tx.query(`select set_config('request.uid', $1, true)`, [uid ?? '']);
+    await tx.exec(`set local role ${uid ? 'authenticated' : 'anon'}`);
     const r = await tx.query(`select to_jsonb(x) as out from ${fn}(${args.map((a, i) => `${a} => $${i + 1}`).join(', ')}) x`, args.map((a) => body[a]));
     return r.rows[0]?.out ?? null;
   });

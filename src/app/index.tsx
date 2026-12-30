@@ -4,20 +4,23 @@ import { View } from 'react-native';
 import { BRAND } from '@/config/brand';
 import { CITIES } from '@/data';
 import { ACCOUNTS } from '@/data/account';
+import { useRecovery } from '@/data/recovery';
 import { FRIENDS } from '@/data/people';
 import { Avatar } from '@/features/shared';
 import { useStore } from '@/store';
-import { useSync } from '@/store/sync';
+import { signOut, useSync } from '@/store/sync';
 import { Button, Col, Muted, Page, Row, T } from '@/ui/kit';
 import { useLayout, useTheme } from '@/ui/theme';
 import { USMap } from '@/ui/us-map';
 
 const COUNT = CITIES.length, HOODS = CITIES.reduce((n, c) => n + c.hoodCount, 0);
 export default function Landing() {
-  const t = useTheme(), { tablet, width } = useLayout(), onboarded = useStore((s) => s.onboarded), loadDemo = useStore((s) => s.loadDemoAccount), signedIn = useSync((s) => !!s.email);
-  const [busy, setBusy] = useState(false), [failed, setFailed] = useState(false), [state, setState] = useState('NY');
+  const t = useTheme(), { tablet, width } = useLayout(), onboarded = useStore((s) => s.onboarded), loadDemo = useStore((s) => s.loadDemoAccount), signedIn = useSync((s) => !!s.email), who = useSync((s) => (s.username ? `@${s.username}` : s.email));
+  const resetting = useRecovery((s) => !!s.link), [busy, setBusy] = useState(false), [failed, setFailed] = useState(false), [leaving, setLeaving] = useState(false), [stuck, setStuck] = useState(false), [state, setState] = useState('NY');
+  if (resetting) return <Redirect href="/account" />;
   if (onboarded && !busy) return <Redirect href="/home" />;
   const demo = () => { setBusy(true); setFailed(false); loadDemo().then(() => router.replace('/home'), () => { setBusy(false); setFailed(true); }); };
+  const leave = () => { setLeaving(true); setStuck(false); signOut().catch(() => setStuck(true)).finally(() => setLeaving(false)); };
   return (
     <Page max={1080}>
       <T v="heading">{BRAND.name}</T>
@@ -28,7 +31,11 @@ export default function Landing() {
           <Button title="Plan a day now" onPress={() => router.push('/plan')} />
           <Button kind="quiet" title="Teach it my taste first" onPress={() => router.push('/onboarding')} />
           <View style={{ alignItems: 'center' }}>
-            {ACCOUNTS && <Button kind="plain" title={signedIn ? 'Your account' : 'Sign in or make an account'} onPress={() => router.push('/account')} />}
+            {signedIn && <Muted center>Signed in as {who}</Muted>}
+            {ACCOUNTS && <Row gap={24} wrap style={{ justifyContent: 'center' }}>{signedIn
+              ? <><Button kind="plain" title="Your account" onPress={() => router.push('/account')} /><Button kind="plain" title={leaving ? 'Signing out…' : 'Sign out'} disabled={leaving} onPress={leave} /></>
+              : <><Button kind="plain" title="Sign in" onPress={() => router.push('/account')} /><Button kind="plain" title="Make an account" onPress={() => router.push({ pathname: '/account', params: { make: '1' } })} /></>}</Row>}
+            {stuck && <T>We couldn’t sign you out. Check your connection and try again.</T>}
             {!signedIn && <Button kind="plain" title={busy ? 'Opening…' : 'Look around as Sam (demo)'} disabled={busy} onPress={demo} />}
           </View>
           {failed && <T>That didn’t load. Check your connection and try again.</T>}

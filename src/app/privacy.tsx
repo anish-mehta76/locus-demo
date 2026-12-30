@@ -53,7 +53,7 @@ const CLAUSES: Clause[] = [
     `We keep your account’s information until you delete it. Take out a tip or plan and it also leaves your account the next time the app saves. The app can’t remove a single check-in yet, so email us if you want one gone.`,
     `To empty your account but keep it, open You, then Account, then Start over. That erases your taste, check-ins, ratings, tips, saved places and plans, here and on your other devices the next time they connect. Your username, friends and blocks stay.`,
     `To delete everything, open You, then Account, then Delete account. That removes your account and what’s saved in it from our live database right away, and clears that device. Our providers’ backups and logs may hold copies for a limited time before they expire.`,
-    `Other devices you used keep their own copy. Choose Delete account on each one, or clear the app’s data there. Signing out also clears a device, but keeps your account. The offline copy of the website and map stays until you clear this site’s data in your browser.`,
+    `Other devices still signed in to that account clear themselves the next time they connect. One that was signed out by then may keep its own copy until you clear the app’s data there. Signing out also clears a device, but keeps your account. The offline copy of the website and map stays until you clear this site’s data in your browser.`,
   ],
   ['Your choices and rights',
     `You can change your taste, tips, plans and who sees your profile in the app. Depending on where you live, you may also have the right to get a copy of it, correct it, delete it, limit or object to how we use it, or complain to your local privacy regulator.`,

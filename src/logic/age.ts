@@ -7,11 +7,11 @@ export function typeBirthday(text: string) {
 }
 export const USERNAME = /^[a-z0-9_]{3,20}$/, BAD_USERNAME = 'Usernames are 3 to 20 letters, numbers or underscores.';
 const MIN_PASSWORD = 8, SHORT_PASSWORD = `Make the password at least ${MIN_PASSWORD} characters.`;
+export const newPasswordProblem = (next: string): string | null => (next.length < MIN_PASSWORD ? SHORT_PASSWORD : null);
 /** What's wrong with a password change, or null when it's ready to send. */
 export function passwordProblem(current: string, next: string): string | null {
   if (!current) return 'Add your current password.';
-  if (next.length < MIN_PASSWORD) return SHORT_PASSWORD;
-  return next === current ? 'That’s the password you have now. Pick a new one.' : null;
+  return newPasswordProblem(next) ?? (next === current ? 'That’s the password you have now. Pick a new one.' : null);
 }
 export type NewAccount = { name: string; username: string; birthday: string; email: string; password: string; agreed: boolean };
 export const TOO_YOUNG = `You need to be at least ${MIN_AGE} to make an account.`;

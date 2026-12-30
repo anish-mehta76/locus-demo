@@ -1,6 +1,7 @@
 import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { call, Stale, supabase, type Remote } from '@/data/account';
+import { resetPage, useRecovery } from '@/data/recovery';
 import { firstBase, merge, pick, sameData, type Synced } from '@/logic/merge';
 import { blank, stampUndated, tasteOf, useStore, type Data } from '.';
 import { getReady } from './carry-over';
@@ -23,7 +24,12 @@ const inLine = <T>(job: () => Promise<T>): Promise<T> => { const run = queue.the
 
 async function load(owner: string) {
   const remote = await call<Remote<Synced> | null>('load_my_data');
-  if (!remote) { useSync.setState({ nameless: true, username: undefined }); return false; }
+  if (!remote) {
+    // Either they haven't picked a username yet, or the account was deleted somewhere else and this device is still signed in to nothing.
+    if ((await supabase!.auth.getUser()).error?.code === 'user_not_found') { await supabase!.auth.signOut({ scope: 'local' }); forget(); }
+    else useSync.setState({ nameless: true, username: undefined });
+    return false;
+  }
   useSync.setState({ nameless: false, username: remote.username });
   const resets = remote.resets ?? 0, had = agreed();
   // Started over on another device since this one last saved. What's here is from before, so it goes too.
@@ -64,7 +70,8 @@ async function run() {
         const rev = await call<number>('save_my_data', { d: { ...mine, resets: agreed()!.resets ?? 0 }, scores: tasteOf({ ...useStore.getState(), ...mine }), base: agreed()!.rev });
         useStore.getState().set({ account: { owner, base: mine, rev, resets: agreed()!.resets } });
       } catch (e) {
-        if (!(e instanceof Stale) || tries > 3) throw e;
+        const gone = (e as Error).message === 'no profile'; // loading again finds out why
+        if (!(e instanceof Stale || gone) || tries > 3) throw e;
         stale = true;
       }
     }
@@ -103,7 +110,30 @@ export async function signUp(f: { name: string; username: string; email: string;
   useStore.getState().set({ name: f.name.trim() });
   if (taken) throw taken;
 }
-export async function claimUsername(name: string) { await call('claim_username', { wanted: name }); await sync(true); }
+export async function claimUsername(name: string) {
+  try { await call('claim_username', { wanted: name }); } catch (e) {
+    if ((e as { code?: string }).code !== '23503') throw e;
+    await sync(true); // there's no account behind this sign-in any more, so this signs out
+    throw Object.assign(new Error('gone'), { code: 'gone' });
+  }
+  await sync(true);
+}
+/** Emails a link that opens the website on a page for choosing a new password. */
+export async function emailReset(email: string) {
+  const { error } = await supabase!.auth.resetPasswordForEmail(email.trim(), { redirectTo: resetPage() });
+  if (error) throw error;
+}
+/** The other end of that link. Signs in with it, changes the password, then signs out every other device. */
+export async function finishReset(next: string) {
+  const { link } = useRecovery.getState(), auth = supabase!.auth, expired = Object.assign(new Error('expired'), { code: 'otp_expired' });
+  if (!link || link === 'expired') throw expired;
+  if ((await auth.setSession({ access_token: link.access, refresh_token: link.refresh })).error) { useRecovery.setState({ link: 'expired' }); throw expired; }
+  const { error } = await auth.updateUser({ password: next });
+  if (error && error.code !== 'same_password') throw error; // choosing the old one again is fine: they've remembered it
+  useRecovery.setState({ link: null });
+  await auth.signOut({ scope: 'others' });
+  await sync(true);
+}
 /** Asks for the current password again, so a phone left unlocked isn't enough to take the account. Then signs out every other device. */
 export async function changePassword(current: string, next: string) {
   const auth = supabase!.auth, checked = await auth.signInWithPassword({ email: useSync.getState().email ?? '', password: current });

@@ -212,7 +212,8 @@ neighborhood areas ODbL; walks and New York opening hours ODbL). Landmarks: Wiki
 ## Not built yet
 
 - **Someone to read reports.** Reported tips are saved in the `reports` table, which you can open in Supabase. Nobody is alerted and nothing is taken down by itself.
-- **Resetting a forgotten password, and Google or Apple sign-in.** Signed in, people can change their username or password on the account page. A reset link needs a mail service.
+- **Reset emails for everyone, and Google or Apple sign-in.** "Forgot your password?" works, but Supabase's built-in mail only goes to your own project team, about two an hour. Connect your own mail service
+  under **Authentication > Emails** for everyone else. In **Authentication > URL Configuration**, the Site URL has to be the website's address, or the links open the wrong page.
 - **Google photos and reviews in the app.** The free Demo Key doesn't include them, so places link to Google Maps for those.
 - **Editing a day together.**
 - **Transit and driving directions.** Walks follow real streets. Rides are estimates, drawn as dashed lines, with a link to Google Maps.
