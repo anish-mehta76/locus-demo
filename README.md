@@ -117,6 +117,7 @@ How it stays free and within Google's rules:
 | `src/logic/friend-guides.ts` | Friends' guides: public ones from real friends, made-up ones from sample friends |
 | `src/store/people.ts`, `friends.ts` | Real friends, ratings and averages, held in memory, and what you can do with them |
 | `supabase/migrations/0005_people.sql` | Who can see what, and how averages avoid giving a private rating away |
+| `supabase/migrations/0006_history.sql` | Visit dates and answers to "which would you go back to?", private to each person |
 | `src/config/sounds.json` | Swipe sounds. Run `node scripts/make-sounds.mjs` after a change |
 | `src/ui/theme.ts` | Colors and type, light and dark |
 | `scripts/places/` | How the place data is made |
@@ -213,7 +214,6 @@ neighborhood areas ODbL; walks and New York opening hours ODbL). Landmarks: Wiki
 - **Someone to read reports.** Reported tips are saved in the `reports` table, which you can open in Supabase. Nobody is alerted and nothing is taken down by itself.
 - **Password reset, and Google or Apple sign-in.**
 - **Google photos and reviews in the app.** The free Demo Key doesn't include them, so places link to Google Maps for those.
-- **Syncing visit dates and “which would you go back to?” answers.** They stay on the device, and signing out clears them. The database needs a place for them.
 - **Editing a day together.**
 - **Transit and driving directions.** Walks follow real streets. Rides are estimates, drawn as dashed lines, with a link to Google Maps.
 - **Opening shared links in the iPhone app.** They open the website for now.

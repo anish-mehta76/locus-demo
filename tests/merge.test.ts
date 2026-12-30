@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { firstBase, merge, same, sameData, type Synced } from '@/logic/merge';
 
-const none: Synced = { name: '', homeHood: 'h', favorites: [], least: [], swipes: {}, overrides: {}, checkins: [], wants: [], ranking: { great: [], fine: [], no: [] }, tips: {}, privacy: 'friends', trips: [] };
+const none: Synced = { name: '', homeHood: 'h', favorites: [], least: [], swipes: {}, overrides: {}, checkins: [], wants: [], ranking: { great: [], fine: [], no: [] }, tips: {}, privacy: 'friends', trips: [], when: {}, visits: {}, duels: [], overrideAt: {} };
 const d = (p: Partial<Synced>): Synced => ({ ...none, ...p });
 const trip = (id: string, title = id) => ({ id, title }) as Synced['trips'][number];
 
@@ -43,6 +43,16 @@ describe('merging two devices', () => {
     const guest = d({ trips: [trip('planned-first')], checkins: ['z'] }), m = merge(firstBase(none, guest, base), guest, base);
     expect(m).toMatchObject({ name: 'Ana', homeHood: 'h', swipes: { a: 'like' }, checkins: ['a', 'b', 'z'] });
     expect(m.trips.map((t) => t.id).sort()).toEqual(['planned-first', 't1']);
+  });
+  it('keeps every visit and answer from both devices, once each', () => {
+    const one = { win: 'a', lose: 'b', at: 5 }, two = { win: 'b', lose: 'c', at: 3 };
+    const mine = d({ when: { a: 10, b: 2 }, visits: { a: [1, 10] }, duels: [one], overrides: { food: 80 }, overrideAt: { food: 9 } });
+    const theirs = d({ when: { a: 7, c: 4 }, visits: { a: [1, 7], c: [4] }, duels: [two, one], overrides: { food: 60 }, overrideAt: { food: 6, parks: 2 } });
+    const m = merge(d({ overrides: { food: 60 } }), mine, theirs);
+    expect(m).toMatchObject({ when: { a: 10, b: 2, c: 4 }, visits: { a: [1, 7, 10], c: [4] }, duels: [two, one], overrides: { food: 80 }, overrideAt: { food: 9 } });
+    expect(m.overrideAt).not.toHaveProperty('parks'); // taken off, so its date goes too
+    expect(sameData(merge(m, m, m), m)).toBe(true);
+    expect(sameData(merge(d({}), theirs, mine), { ...m, overrides: { food: 60 } })).toBe(true); // either way round, except this device wins the tie
   });
   it('ignores key order and missing values, but not real changes', () => {
     expect(same({ a: 1, b: undefined }, { a: 1 })).toBe(true);

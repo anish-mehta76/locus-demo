@@ -2,13 +2,12 @@ import { BUCKETS, bucketOf, remove, type Ranking } from './ranking';
 import type { Data } from '@/store';
 
 /** The part of the saved data that belongs to an account. The rest is about this device or the sample friends. */
-export type Synced = Pick<Data, 'name' | 'homeHood' | 'favorites' | 'least' | 'swipes' | 'overrides' | 'checkins' | 'wants' | 'ranking' | 'tips' | 'privacy' | 'trips'>;
+export type Synced = Pick<Data, 'name' | 'homeHood' | 'favorites' | 'least' | 'swipes' | 'overrides' | 'checkins' | 'wants' | 'ranking' | 'tips' | 'privacy' | 'trips' | 'when' | 'visits' | 'duels' | 'overrideAt'>;
 /** Everything else in the saved data, on purpose. Type-checking fails here if a new field is in neither list, so nothing goes unsaved by accident. */
-type OnDevice = 'onboarded' | 'friends' | 'incoming' | 'outgoing' | 'blocked' | 'reported' | 'trust' | 'view' | 'flown' | 'sound' | 'sample' | 'account'
-  /* The database has nowhere to keep these yet. */ | 'when' | 'visits' | 'duels' | 'overrideAt';
+type OnDevice = 'onboarded' | 'friends' | 'incoming' | 'outgoing' | 'blocked' | 'reported' | 'trust' | 'view' | 'flown' | 'sound' | 'sample' | 'account';
 const everyFieldIsSorted: Exclude<keyof Data, keyof Synced | OnDevice> extends never ? true : false = true;
 void everyFieldIsSorted;
-export const pick = (d: Synced): Synced => ({ name: d.name, homeHood: d.homeHood, favorites: d.favorites, least: d.least, swipes: d.swipes, overrides: d.overrides, checkins: d.checkins, wants: d.wants, ranking: d.ranking, tips: d.tips, privacy: d.privacy, trips: d.trips });
+export const pick = (d: Synced): Synced => ({ name: d.name, homeHood: d.homeHood, favorites: d.favorites, least: d.least, swipes: d.swipes, overrides: d.overrides, checkins: d.checkins, wants: d.wants, ranking: d.ranking, tips: d.tips, privacy: d.privacy, trips: d.trips, when: d.when, visits: d.visits, duels: d.duels, overrideAt: d.overrideAt });
 
 /** Equal in meaning: key order doesn't matter, and a missing value equals an undefined one. */
 export function same(a: unknown, b: unknown): boolean {
@@ -45,16 +44,22 @@ function piles(base: Ranking, mine: Ranking, theirs: Ranking): Ranking {
   }
   return out;
 }
+/** History only grows, so both sides' entries are kept. The later date wins where there's one per place. */
+const latest = (a: Record<string, number>, b: Record<string, number>) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, Math.max(a[k] ?? 0, b[k] ?? 0)]));
+const everyVisit = (a: Synced['visits'], b: Synced['visits']) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, [...new Set([...(a[k] ?? []), ...(b[k] ?? [])])].sort((x, y) => x - y)]));
+const everyAnswer = (a: Synced['duels'], b: Synced['duels']) => [...new Map([...a, ...b].map((x) => [`${x.at}|${x.win}|${x.lose}`, x])).values()].sort((x, y) => x.at - y.at || (x.win < y.win ? -1 : 1));
 const keyed = (t: Synced['trips']) => Object.fromEntries(t.map((x) => [x.id, x]));
 /** `base` is what both sides last agreed on. Changes from either side survive; if both changed the same thing, this device wins. */
 export function merge(base: Synced, mine: Synced, theirs: Synced): Synced {
-  const checkins = list(base.checkins, mine.checkins, theirs.checkins);
+  const checkins = list(base.checkins, mine.checkins, theirs.checkins), overrides = record(base.overrides as Record<string, number>, mine.overrides as Record<string, number>, theirs.overrides as Record<string, number>);
   return {
     name: value(base.name, mine.name, theirs.name), homeHood: value(base.homeHood, mine.homeHood, theirs.homeHood), privacy: value(base.privacy, mine.privacy, theirs.privacy),
     favorites: value(base.favorites, mine.favorites, theirs.favorites), least: value(base.least, mine.least, theirs.least),
-    swipes: record(base.swipes, mine.swipes, theirs.swipes), overrides: record(base.overrides as Record<string, number>, mine.overrides as Record<string, number>, theirs.overrides as Record<string, number>), tips: record(base.tips, mine.tips, theirs.tips),
+    swipes: record(base.swipes, mine.swipes, theirs.swipes), overrides, tips: record(base.tips, mine.tips, theirs.tips),
     checkins, wants: wanted(base.wants, mine.wants, theirs.wants).filter((x) => !checkins.includes(x)), ranking: piles(base.ranking, mine.ranking, theirs.ranking),
     trips: Object.values(record(keyed(base.trips), keyed(mine.trips), keyed(theirs.trips))),
+    when: latest(mine.when, theirs.when), visits: everyVisit(mine.visits, theirs.visits), duels: everyAnswer(mine.duels, theirs.duels),
+    overrideAt: Object.fromEntries(Object.entries(latest(mine.overrideAt as Record<string, number>, theirs.overrideAt as Record<string, number>)).filter(([c]) => c in overrides)),
   };
 }
 /** First sign-in on a device that was already in use: the account's profile wins, and places and plans from both are kept. */

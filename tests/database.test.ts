@@ -23,6 +23,7 @@ describe('saving an account', () => {
   const data: Synced = {
     name: 'Ana', homeHood: 'c:h', favorites: ['p3', 'p1', 'p2'], least: ['p4'], swipes: { p1: 'like', p5: 'unseen' }, overrides: { food: 80 }, checkins: ['p3', 'p1', 'p2'], wants: ['p6', 'p4'],
     ranking: { great: ['p2', 'p1'], fine: [], no: ['p3'] }, tips: { p1: 'Go early' }, privacy: 'friends',
+    when: { p1: 1798000000000 }, visits: { p1: [1797000000000, 1798000000000] }, duels: [{ win: 'p2', lose: 'p1', at: 1798000000001 }], overrideAt: { food: 1798000000002 },
     trips: [{ id: 't1', title: 'Saturday', cityId: 'c', hoodIds: ['c:h'], mode: 'mix', options: { start: 600, end: 1320, weekday: 6, budget: 'medium', travel: 'walk', scope: 'city', startPoint: { lat: 1.5, lng: 2.5 } }, startName: 'My hotel', swipes: { p1: 'like' }, must: ['p1'], later: [], guide: 'public', own: true, stays: { p1: 45 }, from: 'u-bob',
       plan: { stops: [{ placeId: 'p1', arrive: 600, leave: 660, travelFromPrev: 0 }, { placeId: 'p2', arrive: 720, leave: 780, travelFromPrev: 10, meal: 'lunch' }], areas: ['c:h'], travelTotal: 10, travelToEnd: 0, spend: 40 } }],
   };
@@ -44,18 +45,23 @@ describe('saving an account', () => {
     expect((await load(A))!.data).toEqual(next);
     expect(await save(A, data, 2)).toBe(3);
   });
+  it('keeps visit history when an older version of the app saves without it', async () => {
+    const { when, visits, duels, overrideAt, ...older } = data, rev = (await load(A))!.rev;
+    await save(A, older as Synced, rev);
+    expect((await load(A))!.data).toMatchObject({ when, visits, duels, overrideAt });
+  });
   it('refuses a save from a device that is behind, and changes nothing if any part is wrong', async () => {
     await expect(save(A, data, 1)).rejects.toMatchObject({ code: 'PT409' });
-    await expect(save(A, { ...data, name: 'Changed', checkins: ['p1', 'nowhere'] }, 3)).rejects.toMatchObject({ code: '23503' });
+    await expect(save(A, { ...data, name: 'Changed', visits: {}, checkins: ['p1', 'nowhere'] }, 4)).rejects.toMatchObject({ code: '23503' });
     expect(sameData((await load(A))!.data, data)).toBe(true); // the order of check-ins carries no meaning
   });
   it('keeps people out of each other’s accounts', async () => {
     expect((await load(B))!.data.checkins).toEqual([]);
-    for (const t of ['home_picks', 'swipes', 'checkins', 'wants', 'ratings', 'taste_profiles', 'itinerary_private']) expect(await as(B, `select * from ${t}`), t).toEqual([]);
+    for (const t of ['home_picks', 'swipes', 'checkins', 'wants', 'ratings', 'taste_profiles', 'itinerary_private', 'history']) expect(await as(B, `select * from ${t}`), t).toEqual([]);
     const seen = await as<{ options: object }>(B, 'select options from itineraries');
     expect(seen).toHaveLength(1); // it's a public guide
     expect(JSON.stringify(seen)).not.toMatch(/startPoint|hotel|swipes|u-bob|stays/);
-    for (const t of ['users', 'ratings', 'checkins', 'wants', 'itinerary_private']) await expect(as(null, `select * from ${t}`), t).rejects.toMatchObject({ code: '42501' });
+    for (const t of ['users', 'ratings', 'checkins', 'wants', 'itinerary_private', 'history']) await expect(as(null, `select * from ${t}`), t).rejects.toMatchObject({ code: '42501' });
     await expect(as(null, 'select load_my_data()')).rejects.toMatchObject({ code: '42501' });
   });
   it('checks usernames, and asking someone doesn’t open their profile', async () => {
@@ -69,7 +75,7 @@ describe('saving an account', () => {
   });
   it('deletes everything with the account', async () => {
     await as(A, 'select delete_my_account()');
-    for (const t of ['users', 'home_picks', 'swipes', 'checkins', 'wants', 'ratings', 'itineraries', 'itinerary_private', 'friendships']) expect((await db.query(`select * from ${t} where ${t}::text like '%000a%'`)).rows, t).toEqual([]);
+    for (const t of ['users', 'home_picks', 'swipes', 'checkins', 'wants', 'ratings', 'itineraries', 'itinerary_private', 'friendships', 'history']) expect((await db.query(`select * from ${t} where ${t}::text like '%000a%'`)).rows, t).toEqual([]);
   });
 });
 

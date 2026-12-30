@@ -2,7 +2,7 @@ import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { call, Stale, supabase, type Remote } from '@/data/account';
 import { firstBase, merge, pick, sameData, type Synced } from '@/logic/merge';
-import { blank, tasteOf, useStore, type Data } from '.';
+import { blank, stampUndated, tasteOf, useStore, type Data } from '.';
 import { getReady } from './carry-over';
 import { refreshPeople } from './friends';
 import { clearPeople } from './people';
@@ -29,9 +29,10 @@ async function load(owner: string) {
     // Get the other device's cities ready first. Nothing below waits, so a tap in the meantime can't be lost.
     const theirs = remote.data, moved = await getReady({ ...blank, ...theirs, onboarded: true }), s = useStore.getState();
     // Someone can plan a day before they sign in or set up. That day comes along too.
-    const now = pick(s), fresh = pick({ ...theirs, ...moved });
+    const now = pick(s), fresh = pick({ ...blank, ...theirs, ...moved }); // what an older database or app didn't save is filled in empty
     const merged = merge(s.account?.base ? { ...pick(blank), ...s.account.base } /* saved by an older version, it may lack newer fields */ : firstBase(pick(blank), now, fresh), now, fresh);
     s.set({ ...merged, onboarded: true, account: { owner, base: theirs, rev: remote.rev } });
+    stampUndated();
   } else useStore.getState().set({ account: { owner, base: null, rev: remote.rev } });
   stale = false;
   void refreshPeople().catch(() => undefined); // the Friends page offers another try
