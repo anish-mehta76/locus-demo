@@ -19,6 +19,7 @@ do $$ begin create role authenticated; exception when duplicate_object then null
 \i supabase/migrations/0011_photos.sql
 \i supabase/migrations/0012_decisions.sql
 \i supabase/migrations/0013_shared_lists.sql
+\i supabase/migrations/0014_follows.sql
 grant usage on schema public, auth to authenticated, anon;
 create function u(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-00000000000' || n)::uuid $$;
 insert into auth.users select u(n) from generate_series(1, 7) n;
@@ -26,7 +27,7 @@ insert into cities values ('q', 'New York', 'NY', 8000000, 0, 0); insert into ne
 insert into places select 'p' || n, 'fh', 'Demo ' || n, 'food', 'pizza', 1, 0, 1440, '{}', 30, '', '', 0, 0, true from generate_series(1, 4) n;
 -- 1 me, 2 friend, 3 public stranger, 4 friends-only stranger, 5-6 private, 7 private friend
 insert into users select u(n), 'user' || n, 'User ' || n, 'fh', (array['friends','friends','everyone','friends','me','me','me'])[n]::privacy from generate_series(1, 7) n;
-insert into friendships values (u(1), u(2), true), (u(7), u(1), true);
+insert into follows select a, b, true from (values (u(1), u(2)), (u(2), u(1)), (u(7), u(1)), (u(1), u(7))) x(a, b);
 insert into checkins select u(n), 'p1' from generate_series(1, 7) n; insert into ratings select u(n), 'p1', (case when n <= 3 then 'great' else 'no' end)::bucket, 1, case when n <= 3 then 8 else 2 end from generate_series(1, 7) n;
 insert into checkins select u(n), 'p2' from generate_series(1, 5) n; insert into ratings select u(n), 'p2', (case when n <= 3 then 'great' else 'no' end)::bucket, 2, case when n <= 3 then 8 else 2 end from generate_series(1, 5) n;
 insert into itineraries (user_id, city_id, title, options, is_public) values (u(4), 'q', 'open', '{}', true), (u(4), 'q', 'secret', '{}', false);
@@ -43,13 +44,14 @@ do $$ declare n int; s numeric; c bigint; l text; begin
   insert into checkins values (u(1), 'p4');
   perform save_pile('great', array['p2', 'p4', 'p1']); select string_agg(place_id || score, ' ' order by position) into l from ratings where user_id = u(1); assert l = 'p29.5 p48.5 p17.5', 'scores follow position, got ' || l;
   perform save_pile('no', array['p4']); select count(*) into n from ratings where user_id = u(1) and bucket = 'great'; assert n = 2, 'a place sits in one pile';
-  begin insert into friendships values (u(1), u(5), true); assert false, 'cannot self-accept'; exception when insufficient_privilege then null; end;
-  begin insert into friendships values (u(1), u(4), false); assert false, 'asking goes through ask_friend'; exception when insufficient_privilege then null; end;
-  assert ask_friend('User4') = 'asked', 'asked'; assert not answer_friend(u(4), true), 'cannot answer your own request'; select count(*) into n from users where id = u(4); assert n = 0, 'asking is not being friends';
+  begin insert into follows values (u(1), u(5), true); assert false, 'cannot let yourself in'; exception when insufficient_privilege then null; end;
+  begin insert into follows values (u(1), u(4), false); assert false, 'asking goes through follow_name'; exception when insufficient_privilege then null; end;
+  begin select count(*) into n from follows; assert false, 'who follows whom is not a public list'; exception when insufficient_privilege then null; end;
+  assert ask_friend('User4') = 'asked', 'asked'; assert not answer_friend(u(4), true), 'cannot answer your own request'; select count(*) into n from users where id = u(4); assert n = 0, 'asking is not being let in';
 end $$;
 set test.uid = '00000000-0000-0000-0000-000000000004'; select answer_friend(u(1), true) \g /dev/null
 set test.uid = '00000000-0000-0000-0000-000000000001';
-do $$ declare n int; begin select count(*) into n from users where id = u(4); assert n = 1, 'both said yes'; perform delete_my_account(); end $$;
+do $$ declare n int; begin select count(*) into n from users where id = u(4); assert n = 1, 'they said yes'; perform delete_my_account(); end $$;
 reset role;
 do $$ declare n int; begin select count(*) into n from ratings where user_id = u(1); assert n = 0, 'deleting the account deletes its data'; end $$;
 \echo Privacy rules hold.

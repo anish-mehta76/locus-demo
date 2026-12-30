@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { city, type CityData } from '@/data';
 import { LIMITS, SOMEONE, turnLine, type Answer, type Decision } from '@/logic/decide';
-import { useStore, useWorld } from '@/store';
+import { useStore, useWorld, useMutuals } from '@/store';
 import { accept, answer, closeRound, inviteMore, leave, removePerson } from '@/store/decisions';
 import { Users } from '@/ui/icons';
 import { Button, Chip, Col, Muted, Page, Row, Section, Sheet, T } from '@/ui/kit';
@@ -79,7 +79,7 @@ function Invited({ d, busy, problem, run }: { d: Decision; busy: boolean; proble
 /** Who's in, adding or removing people, and leaving. Tucked away, since most people never need it. */
 function Manage({ d, busy, run }: { d: Decision; busy: boolean; run: Run }) {
   const t = useTheme(), w = useWorld(), blocked = useStore((s) => s.blocked), [open, setOpen] = useState(false), [sure, setSure] = useState<'leave' | 'end' | null>(null), [note, setNote] = useState(''), real = d.mode === 'real';
-  const here = new Set(d.people.map((p) => p.id)), seats = d.people.filter((p) => p.state !== 'out').length, more = real && d.starting && d.stage !== 'settled' && seats < LIMITS.people ? [...w.friendIds].flatMap((id) => { const u = w.user(id); return u && !here.has(id) && !blocked.includes(id) ? [u] : []; }) : [];
+  const mutual = useMutuals(), here = new Set(d.people.map((p) => p.id)), seats = d.people.filter((p) => p.state !== 'out').length, more = real && d.starting && d.stage !== 'settled' && seats < LIMITS.people ? mutual.flatMap((id) => { const u = w.user(id); return u && !here.has(id) && !blocked.includes(id) ? [u] : []; }) : [];
   const act = async (job: () => Promise<unknown>) => { setNote(''); let ok = false; await run(async () => { await job(); ok = true; }); if (!ok) setNote(OFFLINE); return ok; };
   const go = async (end: boolean) => { if (await act(() => leave(d.id, end))) { setOpen(false); home(); } };
   const words = !real ? { end: 'Delete this' } : { end: 'End it for everyone' };

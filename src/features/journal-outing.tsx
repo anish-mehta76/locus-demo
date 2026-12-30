@@ -51,7 +51,7 @@ function EntryView({ e, onEdit }: { e: Entry; onEdit: () => void }) {
       {e.again !== undefined && <Row gap={6}><Again size={15} color={t.c.ink} strokeWidth={2.4} /><T v="small">{e.again ? 'Would go back' : 'Wouldn’t go back'}</T></Row>}
       {!!e.photos?.length && <MyPhotos ids={e.photos} />}
       <Row style={{ justifyContent: 'space-between' }}>
-        <View style={{ flexShrink: 1 }}>{e.shared && <Row gap={6}><Users size={14} color={t.c.muted} /><Muted style={{ flexShrink: 1 }}>For friends too, while you share activity</Muted></Row>}</View>
+        <View style={{ flexShrink: 1 }}>{e.shared && <Row gap={6}><Users size={14} color={t.c.muted} /><Muted style={{ flexShrink: 1 }}>For followers too, while you share activity</Muted></Row>}</View>
         <Button kind="plain" icon={Pencil} title="Edit" onPress={onEdit} />
       </Row>
     </Col>

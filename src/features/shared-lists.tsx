@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { city } from '@/data';
 import { LIMITS, type Op } from '@/logic/shared-lists';
-import { useWorld } from '@/store';
+import { useMutuals, useWorld } from '@/store';
 import { canShare, change, refreshLists, startList, undoFor, useMe, useMyLists } from '@/store/shared-lists';
 import { ChevronRight, Users } from '@/ui/icons';
 import { Button, Chip, Col, Input, Muted, Press, Row, Section, Sheet, T } from '@/ui/kit';
@@ -33,7 +33,7 @@ export function SharedListsCard() {
   );
 }
 function StartForm({ done }: { done: (id: string) => void }) {
-  const w = useWorld(), real = useMe() !== 'me', friends = [...w.friendIds].flatMap((id) => w.user(id) ?? []);
+  const w = useWorld(), real = useMe() !== 'me', friends = useMutuals().flatMap((id) => w.user(id) ?? []);
   const [title, setTitle] = useState(''), [cityId, setCity] = useState<string | null>(null), [q, setQ] = useState(''), [starts, setStarts] = useState<string | null>(null), [days, setDays] = useState(1), [who, setWho] = useState<string[]>([]);
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
   const go = () => {
@@ -49,7 +49,7 @@ function StartForm({ done }: { done: (id: string) => void }) {
           : <><SearchBox label="City" placeholder="Search for a city" value={q} onChange={(x) => { setQ(x); setProblem(''); }} /><CityResults q={q} onPick={(c) => { if (real && c.id === 'shanghai') return setProblem('The places in Shanghai are made up, so they can’t go on a list with real friends.'); setCity(c.id); setQ(''); }} /></>}</Col>
       <DatesField starts={starts} days={days} onChange={(s, n) => { setStarts(s); setDays(n); }} />
       <Col gap={8}><T v="item">With</T>
-        {friends.length ? <Row wrap>{friends.map((f) => <Chip key={f.id} role="checkbox" title={f.name} on={who.includes(f.id)} onPress={() => setWho(who.includes(f.id) ? who.filter((x) => x !== f.id) : who.length < LIMITS.people - 1 ? [...who, f.id] : who)} />)}</Row> : <Muted>No friends here yet. {real ? 'You can send a link once the list is made.' : 'Add one on this page first.'}</Muted>}
+        {friends.length ? <Row wrap>{friends.map((f) => <Chip key={f.id} role="checkbox" title={f.name} on={who.includes(f.id)} onPress={() => setWho(who.includes(f.id) ? who.filter((x) => x !== f.id) : who.length < LIMITS.people - 1 ? [...who, f.id] : who)} />)}</Row> : <Muted>Friends show up here once you follow each other. {real ? 'You can send a link once the list is made.' : 'Add one on this page first.'}</Muted>}
         <Muted>{real ? 'Everyone on a list sees each other’s names, votes and notes.' : 'These friends are samples. They’ll add a few places and votes, and it all stays on this device.'}</Muted></Col>
       {!!problem && <T>{problem}</T>}
       <Button title={busy ? 'One moment…' : 'Start the list'} disabled={busy || !title.trim()} onPress={go} />

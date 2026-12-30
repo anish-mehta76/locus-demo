@@ -12,11 +12,11 @@ import { Lock } from '@/ui/icons';
 import { Button, Col, Muted, Press, Row, T } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
 
-/** How many friends they have, and which extras that has opened. On an account, one that has opened stays open. */
+/** How many friends they have (people who follow each other), and which extras that has opened. On an account, one that has opened stays open. */
 export function useExtras() {
-  const real = useStore((s) => !!s.account), theirs = useStore((s) => s.friends), blocked = useStore((s) => s.blocked), most = useStore((s) => s.mostFriends ?? 0), sample = useWorld().friendIds.size;
+  const real = useStore((s) => !!s.account), theirs = useStore((s) => s.friends), back = useStore((s) => s.followers), blocked = useStore((s) => s.blocked), most = useStore((s) => s.mostFriends ?? 0), sample = useWorld().friendIds.size;
   // From the saved list, which is there before their friends' details have been read.
-  const n = real ? theirs.filter((f) => !blocked.includes(f)).length : sample, best = real ? Math.max(n, most) : n;
+  const n = real ? theirs.filter((f) => back.includes(f) && !blocked.includes(f)).length : sample, best = real ? Math.max(n, most) : n;
   useEffect(() => { if (real && n > most) useStore.setState({ mostFriends: n }); }, [real, n, most]);
   return { real, n, open: (id: ExtraId) => isOpen(id, best) };
 }
@@ -70,7 +70,7 @@ export function ChooseExtras() {
 }
 function Choice({ id, x, has, children }: { id: 'ring' | 'banner'; /** Picked one while it was open. */ has: boolean; x: ReturnType<typeof useExtras>; children: ReactNode }) {
   const t = useTheme(), open = x.open(id);
-  return <Col gap={8}><Row gap={6}><T v="small" bold>{extra(id).title}</T>{!open && <Lock size={13} color={t.c.muted} strokeWidth={2.4} />}</Row><Muted>{open ? 'Shows on your own page. Only you see it for now.' : `${toGo(id, x.n)}${has ? ' The one you picked is yours to keep.' : ''}`}</Muted><Row wrap gap={id === 'ring' ? 6 : 8}>{children}</Row></Col>;
+  return <Col gap={8}><Row gap={6}><T v="small" bold>{extra(id).title}</T>{!open && <Lock size={13} color={t.c.muted} strokeWidth={2.4} />}</Row><Muted>{open ? 'Shows on your page, to anyone who can see your photo.' : `${toGo(id, x.n)}${has ? ' The one you picked is yours to keep.' : ''}`}</Muted><Row wrap gap={id === 'ring' ? 6 : 8}>{children}</Row></Col>;
 }
 function Swatch({ title, on, locked, round, onPress, children }: { title: string; on: boolean; locked?: boolean; round?: boolean; onPress: () => void; children: ReactNode }) {
   const t = useTheme();

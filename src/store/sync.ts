@@ -18,7 +18,9 @@ type State = { email?: string; username?: string; /** Signed in, but still has t
 export const useSync = create<State>()(() => ({ nameless: false, line: '' }));
 let stale = true, timer: ReturnType<typeof setTimeout> | undefined, started = false;
 const agreed = () => useStore.getState().account;
-const local = () => pick(useStore.getState());
+/** What the account should have. A photo and bio still waiting for an answer are left out, as if they hadn't changed here. */
+const forAccount = (s: Data) => pick(s.hold ? { ...s, bio: s.account?.base?.bio ?? '', photo: s.account?.base?.photo ?? '' } : s);
+const local = () => forAccount(useStore.getState());
 
 let queue: Promise<unknown> = Promise.resolve();
 /** One at a time, in order. */
@@ -40,9 +42,9 @@ async function load(owner: string) {
     // Get the other device's cities ready first. Nothing below waits, so a tap in the meantime can't be lost.
     const theirs = remote.data, moved = await getReady({ ...blank, ...theirs, onboarded: true }), s = useStore.getState();
     // Someone can plan a day before they sign in or set up. That day comes along too.
-    const now = pick(s), fresh = pick({ ...blank, ...theirs, ...moved }); // what an older database or app didn't save is filled in empty
+    const now = forAccount(s), fresh = pick({ ...blank, ...theirs, ...moved }); // what an older database or app didn't save is filled in empty
     const merged = merge(s.account?.base ? { ...pick(blank), ...s.account.base } /* saved by an older version, it may lack newer fields */ : firstBase(pick(blank), now, fresh), now, fresh);
-    s.set({ ...merged, onboarded: true, account: { owner, base: theirs, rev: remote.rev, resets } });
+    s.set({ ...merged, ...(s.hold && { bio: s.bio, photo: s.photo }), onboarded: true, account: { owner, base: theirs, rev: remote.rev, resets } });
     stampUndated();
   } else useStore.getState().set({ account: { owner, base: null, rev: remote.rev, resets } });
   stale = false;
@@ -59,7 +61,7 @@ async function run() {
     // Someone else's places, or Sam's, never move into this account.
     if (agreed() || useStore.getState().sample) useStore.getState().set(blank);
     clearPeople();
-    useStore.getState().set({ account: { owner, base: null, rev: 0 }, friends: [], incoming: [], outgoing: [], blocked: [], reported: [], trust: {}, view: { view: 'locals' } }); // sample friends stay behind
+    useStore.getState().set({ account: { owner, base: null, rev: 0 }, friends: [], incoming: [], outgoing: [], followers: [], blocked: [], reported: [], trust: {}, view: { view: 'locals' } }); // sample friends stay behind
     stale = true;
   }
   try {
@@ -68,8 +70,10 @@ async function run() {
       const mine = local();
       if (!useStore.getState().onboarded || (agreed()!.base && sameData(mine, agreed()!.base!))) break;
       useSync.setState({ line: 'Saving…' });
+      // The picture is by far the biggest part, so it's only sent when it's a new one.
+      const { photo, ...rest } = mine, sent = agreed()!.base?.photo === photo ? rest : mine;
       try {
-        const rev = await call<number>('save_my_data', { d: { ...mine, resets: agreed()!.resets ?? 0 }, scores: tasteOf({ ...useStore.getState(), ...mine }), base: agreed()!.rev });
+        const rev = await call<number>('save_my_data', { d: { ...sent, resets: agreed()!.resets ?? 0 }, scores: tasteOf({ ...useStore.getState(), ...mine }), base: agreed()!.rev });
         useStore.getState().set({ account: { owner, base: mine, rev, resets: agreed()!.resets } });
       } catch (e) {
         const gone = (e as Error).message === 'no profile'; // loading again finds out why
@@ -166,7 +170,7 @@ export async function startOver() {
     const s = useStore.getState(), mine = supabase && useSync.getState().username ? s.account : null;
     if (!mine) return s.set({ ...blank, sound: s.sound });
     const resets = await call<number>('reset_my_data');
-    s.set({ ...pick(blank), draft: null, bio: '', photo: '', name: s.name, privacy: s.privacy, onboarded: false, account: { owner: mine.owner, base: null, rev: 0, resets } });
+    s.set({ ...pick(blank), draft: null, hold: false, name: s.name, privacy: s.privacy, onboarded: false, account: { owner: mine.owner, base: null, rev: 0, resets } });
     stale = true;
   });
   await sync(true).catch(() => undefined); // it's done by now; this only fetches the new version number

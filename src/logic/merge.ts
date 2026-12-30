@@ -3,12 +3,12 @@ import type { Data } from '@/store';
 import type { Collection } from '@/types';
 
 /** The part of the saved data that belongs to an account. The rest is about this device or the sample friends. */
-export type Synced = Pick<Data, 'name' | 'homeHood' | 'favorites' | 'least' | 'swipes' | 'overrides' | 'checkins' | 'wants' | 'ranking' | 'tips' | 'privacy' | 'trips' | 'when' | 'visits' | 'duels' | 'overrideAt' | 'journal' | 'lists' | 'challenges' | 'activity'>;
+export type Synced = Pick<Data, 'name' | 'homeHood' | 'favorites' | 'least' | 'swipes' | 'overrides' | 'checkins' | 'wants' | 'ranking' | 'tips' | 'privacy' | 'trips' | 'when' | 'visits' | 'duels' | 'overrideAt' | 'journal' | 'lists' | 'challenges' | 'activity' | 'bio' | 'photo' | 'ring' | 'banner' | 'mostFriends'>;
 /** Everything else in the saved data, on purpose. Type-checking fails here if a new field is in neither list, so nothing goes unsaved by accident. */
-type OnDevice = 'onboarded' | 'friends' | 'incoming' | 'outgoing' | 'blocked' | 'reported' | 'trust' | 'view' | 'flown' | 'sound' | 'sample' | 'bio' | 'photo' | 'followers' | 'ring' | 'banner' | 'mostFriends' /* these need a place in the database before they can sync */ | 'draft' /* not saved until they say so */ | 'account';
+type OnDevice = 'onboarded' | 'friends' | 'incoming' | 'outgoing' | 'blocked' | 'reported' | 'trust' | 'view' | 'flown' | 'sound' | 'sample' | 'followers' | 'hold' | 'draft' /* not saved until they say so */ | 'account';
 const everyFieldIsSorted: Exclude<keyof Data, keyof Synced | OnDevice> extends never ? true : false = true;
 void everyFieldIsSorted;
-export const pick = (d: Synced): Synced => ({ name: d.name, homeHood: d.homeHood, favorites: d.favorites, least: d.least, swipes: d.swipes, overrides: d.overrides, checkins: d.checkins, wants: d.wants, ranking: d.ranking, tips: d.tips, privacy: d.privacy, trips: d.trips, when: d.when, visits: d.visits, duels: d.duels, overrideAt: d.overrideAt, journal: d.journal, lists: d.lists, challenges: d.challenges, activity: d.activity });
+export const pick = (d: Synced): Synced => ({ name: d.name, homeHood: d.homeHood, favorites: d.favorites, least: d.least, swipes: d.swipes, overrides: d.overrides, checkins: d.checkins, wants: d.wants, ranking: d.ranking, tips: d.tips, privacy: d.privacy, trips: d.trips, when: d.when, visits: d.visits, duels: d.duels, overrideAt: d.overrideAt, journal: d.journal, lists: d.lists, challenges: d.challenges, activity: d.activity, bio: d.bio, photo: d.photo, ring: d.ring, banner: d.banner, mostFriends: d.mostFriends });
 
 /** Equal in meaning: key order doesn't matter, and a missing value equals an undefined one. */
 export function same(a: unknown, b: unknown): boolean {
@@ -70,6 +70,7 @@ export function merge(base: Synced, mine: Synced, theirs: Synced): Synced {
     swipes: record(base.swipes, mine.swipes, theirs.swipes), overrides, tips: record(base.tips, mine.tips, theirs.tips),
     checkins, wants: wanted(base.wants, mine.wants, theirs.wants).filter((x) => !checkins.includes(x)), ranking: piles(base.ranking, mine.ranking, theirs.ranking),
     journal: record(base.journal, mine.journal, theirs.journal), lists: mergeLists(base.lists, mine.lists, theirs.lists), challenges: record(base.challenges, mine.challenges, theirs.challenges), activity: value(base.activity, mine.activity, theirs.activity),
+    bio: value(base.bio, mine.bio, theirs.bio), photo: value(base.photo, mine.photo, theirs.photo), ring: value(base.ring, mine.ring, theirs.ring), banner: value(base.banner, mine.banner, theirs.banner), mostFriends: Math.max(mine.mostFriends, theirs.mostFriends),
     trips: Object.values(record(keyed(base.trips), keyed(mine.trips), keyed(theirs.trips))),
     when: latest(mine.when, theirs.when), visits: everyVisit(mine.visits, theirs.visits), duels: everyAnswer(mine.duels, theirs.duels),
     overrideAt: Object.fromEntries(Object.entries(latest(mine.overrideAt as Record<string, number>, theirs.overrideAt as Record<string, number>)).filter(([c]) => c in overrides)),
@@ -77,4 +78,4 @@ export function merge(base: Synced, mine: Synced, theirs: Synced): Synced {
 }
 /** First sign-in on a device that was already in use: the account's profile wins, and places and plans from both are kept. */
 export const firstBase = (blank: Synced, mine: Synced, theirs: Synced): Synced =>
-  ({ ...blank, name: mine.name, homeHood: mine.homeHood, privacy: mine.privacy, favorites: mine.favorites, least: mine.least, overrides: mine.overrides, trips: mine.trips.filter((t) => theirs.trips.some((x) => x.id === t.id)) });
+  ({ ...blank, bio: theirs.bio && mine.bio, photo: theirs.photo && mine.photo, ring: theirs.ring && mine.ring, banner: theirs.banner && mine.banner, /* what the account doesn't have yet comes along */ name: mine.name, homeHood: mine.homeHood, privacy: mine.privacy, favorites: mine.favorites, least: mine.least, overrides: mine.overrides, trips: mine.trips.filter((t) => theirs.trips.some((x) => x.id === t.id)) });

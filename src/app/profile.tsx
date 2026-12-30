@@ -2,12 +2,11 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { hood, place, useCity } from '@/data';
-import { sampleUser } from '@/data/people';
 import { ChallengeNudge } from '@/features/challenges';
 import { useChallenges } from '@/features/challenges-data';
 import { MyFeed } from '@/features/feed';
 import { useTimeline } from '@/features/journal';
-import { EditProfile, PeopleSheet, ProfileHeader } from '@/features/profile-header';
+import { EditProfile, HeldFace, PeopleSheet, ProfileHeader } from '@/features/profile-header';
 import { ProfileTiles, type TileId } from '@/features/profile-tiles';
 import { narrow } from '@/logic/journal';
 import { useStore, useTaste, useWorld } from '@/store';
@@ -24,8 +23,7 @@ export default function Profile() {
   useCity(home.cityId); // brings in the counts for someone who hasn't set up yet
   const visits = useMemo(() => narrow(timeline, place).length, [timeline]), plans = s.trips.filter((x) => !x.guide).length, going = board.rows.filter((r) => !r.pr.done).length, top = [...CATEGORIES].sort((a, b) => taste[b] - taste[a])[0];
   const following = [...w.friendIds].flatMap((id) => w.user(id) ?? []);
-  // Friends on an account have both said yes, so each follows the other.
-  const followers = s.account ? following : s.followers.flatMap((id) => (s.blocked.includes(id) ? [] : sampleUser(id) ?? []));
+  const followers = s.followers.flatMap((id) => (s.blocked.includes(id) ? [] : w.user(id) ?? []));
   const notes: Record<TileId, string> = {
     places: `${s.checkins.length} been, ${s.wants.length} to go`, journal: visits ? many(visits, 'visit') : 'Write your first', lists: s.lists.length ? many(s.lists.length, 'list') : 'Make your first',
     challenges: going ? `${going} going` : 'Pick one', plans: plans ? `${plans} saved` : 'Plan a day', taste: Object.values(taste).every((n) => n === 50) ? 'Still learning' : `Mostly ${CATEGORY_LABEL[top].toLowerCase()}`,
@@ -37,10 +35,11 @@ export default function Profile() {
         stats={[{ n: s.checkins.length, title: s.checkins.length === 1 ? 'place' : 'places', onPress: () => router.push('/you/places') }, { n: followers.length, title: followers.length === 1 ? 'follower' : 'followers', onPress: () => setList('Followers') }, { n: following.length, title: 'following', onPress: () => setList('Following') }]}>
         <Button kind="quiet" title={s.bio || s.photo ? 'Edit profile' : 'Add photo and bio'} onPress={() => setEdit(true)} style={{ flex: 1, minHeight: 46, paddingHorizontal: 12 }} /><Button kind="quiet" title="Find friends" onPress={() => router.replace('/friends')} style={{ flex: 1, minHeight: 46, paddingHorizontal: 12 }} />
       </ProfileHeader>
+      <HeldFace />
       <ProfileTiles notes={notes} onOpen={(id) => router.push(TO[id])} />
       <ChallengeNudge />
       <MyFeed />
-      <View><EditProfile open={edit} onClose={() => { setEdit(false); if (from.edit) router.setParams({ edit: undefined }); }} /><PeopleSheet title={list} people={list === 'Followers' ? followers : following} empty={list === 'Followers' ? 'Nobody follows you yet.' : 'You’re not following anyone yet.'} onClose={() => setList(null)} /></View>
+      <View><EditProfile open={edit} onClose={() => { setEdit(false); if (from.edit) router.setParams({ edit: undefined }); }} /><PeopleSheet title={list} people={list === 'Followers' ? followers : following} empty={list === 'Followers' ? 'Nobody follows you yet.' : 'You’re not following anyone yet.'} removable={list === 'Followers'} onClose={() => setList(null)} /></View>
     </Page>
   );
 }

@@ -11,7 +11,7 @@ import { miles } from '@/logic/geo';
 import { canSee, rank, viewScore, type ViewScore } from '@/logic/ratings';
 import { statusFor } from '@/logic/status';
 import { useStore, useViewLabel, useWorld } from '@/store';
-import { usePerson } from '@/store/people';
+import { useFace, usePerson } from '@/store/people';
 import { CATEGORIES, CATEGORY_LABEL, type Category, type City, type Hood, type Place, type Taste, type View as RatingView } from '@/types';
 import type { Pin } from '@/ui/city-map';
 import { Bar, Button, Chip, Col, Input, Muted, Press, Row, Score, Segments, Sheet, T } from '@/ui/kit';
@@ -30,7 +30,7 @@ export function ViewSwitcher({ cityId }: { cityId?: string }) {
         options={[{ id: 'everyone', title: 'Everyone' }, { id: 'locals', title: 'Locals' }, { id: 'friends', title: 'Friends' }, { id: 'person', title: v.view === 'person' && person ? person.name : 'Person' }]} />
       {v.view === 'friends' && cityId && <Row><Chip role="checkbox" title="Only friends who live here" on={!!v.friendsInCity} onPress={() => set({ view: { ...v, friendsInCity: !v.friendsInCity } })} /></Row>}
       <Sheet open={pick} onClose={() => setPick(false)} title="Whose taste do you want?">
-        {!friends.length && <T>Add a friend first, then you can see any place through their eyes.</T>}
+        {!friends.length && <T>Follow someone first, then you can see any place through their eyes.</T>}
         {friends.map((f) => canSee(world, f.id)
           ? <Press key={f.id} label={`See ${f.name}'s ratings`} onPress={() => { set({ view: { view: 'person', personId: f.id } }); setPick(false); }}><FriendLine id={f.id} /></Press>
           : <Row key={f.id} style={{ minHeight: 52, opacity: 0.6 }}><FriendLine id={f.id} note="Keeps ratings private" /></Row>)}
@@ -44,7 +44,7 @@ export function FriendLine({ id, note }: { id: string; note?: string }) {
   return <Row gap={12} style={{ minHeight: 56, flex: 1 }}><Avatar id={id} /><View style={{ flex: 1 }}><T v="item">{u.name}</T><Muted lines={1}>{note ?? [u.homeHood ? hood(u.homeHood).name : `@${u.username}`, u.bio].filter(Boolean).join('. ')}</Muted></View><ChevronRight size={18} color={t.c.muted} /></Row>;
 }
 export function Avatar({ id, size = 44 }: { id: string; size?: number }) {
-  const t = useTheme(), them = usePerson(id)?.name, mine = useStore((s) => (id === 'me' ? s.name : '')), photo = useStore((s) => (id === 'me' ? s.photo : '')), name = them || mine || '?';
+  const t = useTheme(), them = usePerson(id)?.name, mine = useStore((s) => (id === 'me' ? s.name : '')), own = useStore((s) => (id === 'me' ? s.photo : '')), photo = useFace(id) || own, name = them || mine || '?';
   const fills = [t.art.hot, t.art.mid, t.art.sun, t.art.near, t.art.far], n = [...id].reduce((s, c) => s + c.charCodeAt(0), 0) % 5;
   if (photo) return <Image source={{ uri: `data:image/jpeg;base64,${photo}` }} accessibilityIgnoresInvertColors resizeMode="cover" style={{ width: size, height: size, borderRadius: size / 2 }} />;
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: fills[n], alignItems: 'center', justifyContent: 'center' }}><T color={n === 2 || n === 4 ? t.art.dark : t.art.light} style={{ fontFamily: t.font.head, fontSize: size * 0.46, lineHeight: size * 0.6 }}>{name[0].toUpperCase()}</T></View>;

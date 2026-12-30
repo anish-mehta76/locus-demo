@@ -24,7 +24,7 @@ export default function Journal() {
   if (!all.length) return <Page back><Col gap={14}><T v="title">Your journal</T><T>Nothing here yet. Meals, shows, walks, museums: tap “Been here” on any place, or write about a visit, and it lands here.</T><Button title="Find a place" onPress={() => router.push('/explore')} /></Col></Page>;
   return (
     <Page back>
-      <Col gap={6}><T v="title">Your journal</T><Muted>Only you see this, apart from visits you choose to show friends.</Muted><UploadLine /></Col>
+      <Col gap={6}><T v="title">Your journal</T><Muted>Only you see this, apart from visits you choose to show your followers.</Muted><UploadLine /></Col>
       <ThisYear y={yearSoFar(all, cityOfPlace)} />
       {!!today.length && <Section title="On this day">{today.map(({ outing, years }) => <Col key={outing.key} gap={2}><T bold>{years === 1 ? 'A year ago' : `${years} years ago`}</T><OutingCard outing={outing} withPlace onWrite={setWriting} /></Col>)}</Section>}
       {(kinds.length > 1 || !!came.length) && <Col gap={10}>

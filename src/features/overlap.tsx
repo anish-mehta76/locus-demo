@@ -4,6 +4,7 @@ import { city, hood, inCity, place, useCity } from '@/data';
 import { FRIENDS, sampleWants } from '@/data/people';
 import { apartLine, bothLine, hasTaste, overlap, savedByFriends, similarPeople, together } from '@/logic/overlap';
 import { useStore, useTaste, useWorld } from '@/store';
+import { follow } from '@/store/friends';
 import { usePeople } from '@/store/people';
 import { CATEGORIES, CATEGORY_LABEL, type Taste, type User } from '@/types';
 import { Button, Col, Muted, Row, Section, T } from '@/ui/kit';
@@ -46,14 +47,14 @@ export function TasteOverlap({ u }: { u: User }) {
 }
 /** A few people worth asking, and then it stops. */
 export function PeopleLikeYou() {
-  const w = useWorld(), taste = useTaste(), incoming = useStore((s) => s.incoming), outgoing = useStore((s) => s.outgoing), set = useStore((s) => s.set), real = useStore((s) => !!s.account);
+  const w = useWorld(), taste = useTaste(), incoming = useStore((s) => s.incoming), outgoing = useStore((s) => s.outgoing), real = useStore((s) => !!s.account);
   const people = useMemo(() => similarPeople(w, taste, FRIENDS, [...incoming, ...outgoing]), [w, taste, incoming, outgoing]);
   if (!FRIENDS.length || real) return null; // real people are found by username only
   if (!hasTaste(taste)) return <Section title="People with taste like yours"><T>Swipe or rank a few places first, so there’s something to match on.</T></Section>;
   if (!people.length) return null;
   return (
     <Section title="People with taste like yours">
-      {people.map(({ u, o }) => <Row key={u.id} gap={12}><Avatar id={u.id} /><View style={{ flex: 1 }}><T v="item">{u.name}, {o.percent}% alike</T><Muted>{bothLine(o)} Lives in {hood(u.homeHood).name}.</Muted></View><Button kind="quiet" title="Ask" onPress={() => set({ outgoing: [...outgoing, u.id] })} /></Row>)}
+      {people.map(({ u, o }) => <Row key={u.id} gap={12}><Avatar id={u.id} /><View style={{ flex: 1 }}><T v="item">{u.name}, {o.percent}% alike</T><Muted>{bothLine(o)} Lives in {hood(u.homeHood).name}.</Muted></View><Button kind="quiet" title="Follow" onPress={() => void follow(u)} /></Row>)}
       <Muted>Made-up people for this demo. Only people who let everyone see their taste can appear here.</Muted>
     </Section>
   );
@@ -65,8 +66,8 @@ export function FriendsSaved({ cityId, limit = 6 }: { cityId: string; limit?: nu
   if (!rows.length) return null;
   const shown = all ? rows : rows.slice(0, 3), names = (by: User[]) => by.map((u) => u.name).join(by.length > 2 ? ', ' : ' and ');
   return (
-    <Section title="On your friends’ lists">
-      <Muted>Places friends want to go {inCity(city(cityId))}, and you haven’t been.{w.crowd ? '' : ' Sample lists.'}</Muted>
+    <Section title="Saved by people you follow">
+      <Muted>Places they want to go {inCity(city(cityId))}, and you haven’t been.{w.crowd ? '' : ' Sample lists.'}</Muted>
       <View>{shown.map(({ p, by }) => <PlaceRow key={p.id} place={p} note={`Saved by ${names(by)}. ${factLine(p)}`} right={<Row gap={0}>{by.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -10 : 0 }}><Avatar id={u.id} size={30} /></View>)}</Row>} />)}</View>
       {rows.length > shown.length && <Button kind="quiet" title={`Show all ${rows.length}`} onPress={() => setAll(true)} />}
     </Section>

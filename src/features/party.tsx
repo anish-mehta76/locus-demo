@@ -19,7 +19,7 @@ const names = (w: World, ids: string[]) => ids.map((id) => w.user(id)!.name).joi
 export function PartyPicker({ cityId, value, onChange }: { cityId: string; value: string[]; onChange: (ids: string[]) => void }) {
   const w = useWorld(), friends = [...w.friendIds].filter((id) => w.user(id)).sort((a, b) => Number(w.user(b)!.cityId === cityId) - Number(w.user(a)!.cityId === cityId));
   const open = friends.filter((id) => canSee(w, id)), hidden = friends.filter((id) => !canSee(w, id));
-  if (!friends.length) return <Col gap={8} style={{ alignItems: 'flex-start' }}><T v="item">Who’s coming?</T><Muted>Add a friend and a plan can weigh their taste along with yours.</Muted><Button kind="plain" title="Find friends" onPress={() => router.replace('/friends')} /></Col>;
+  if (!friends.length) return <Col gap={8} style={{ alignItems: 'flex-start' }}><T v="item">Who’s coming?</T><Muted>Follow a friend and a plan can weigh their taste along with yours.</Muted><Button kind="plain" title="Find friends" onPress={() => router.replace('/friends')} /></Col>;
   return (
     <Col gap={8}>
       <T v="item">Who’s coming?</T>

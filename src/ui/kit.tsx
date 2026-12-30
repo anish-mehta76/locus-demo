@@ -41,11 +41,11 @@ export function Press({ onPress, children, style, label, selected, disabled, rol
     </Pressable>
   );
 }
-export function Button({ title, onPress, kind = 'main', icon: Icon, disabled, style }: { title: string; onPress?: () => void; kind?: 'main' | 'quiet' | 'plain'; icon?: LucideIcon; disabled?: boolean; style?: StyleProp<ViewStyle> }) {
+export function Button({ title, onPress, kind = 'main', icon: Icon, disabled, label, style }: { title: string; /** For screen readers, when the title alone doesn't say enough. */ label?: string; onPress?: () => void; kind?: 'main' | 'quiet' | 'plain'; icon?: LucideIcon; disabled?: boolean; style?: StyleProp<ViewStyle> }) {
   const t = useTheme();
   const fg = kind === 'main' ? t.c.onAction : t.c.ink;
   return (
-    <Press onPress={onPress} disabled={disabled} style={[{ minHeight: kind === 'plain' ? 44 : 54, borderRadius: t.pill, paddingHorizontal: kind === 'plain' ? 0 : 22, alignItems: 'center',
+    <Press label={label} onPress={onPress} disabled={disabled} style={[{ minHeight: kind === 'plain' ? 44 : 54, borderRadius: t.pill, paddingHorizontal: kind === 'plain' ? 0 : 22, alignItems: 'center',
       backgroundColor: kind === 'main' ? t.c.action : kind === 'quiet' ? t.c.surface : 'transparent' }, style]}>
       <Row gap={8} style={{ justifyContent: 'center' }}>
         {Icon && <Icon size={19} color={fg} strokeWidth={2.4} />}

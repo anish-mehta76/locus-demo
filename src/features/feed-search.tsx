@@ -33,18 +33,18 @@ export function FeedSearch({ q }: { q: string }) {
   );
 }
 function People({ q }: { q: string }) {
-  const t = useTheme(), w = useWorld(), real = useStore((s) => !!s.account), friends = useStore((s) => s.friends), incoming = useStore((s) => s.incoming), outgoing = useStore((s) => s.outgoing), blocked = useStore((s) => s.blocked), [said, setSaid] = useState<{ q: string; text: string } | null>(null), [busy, setBusy] = useState(false);
-  const k = q.trim().toLowerCase().replace(/^@/, ''), all = [...new Set([...friends, ...incoming, ...outgoing, ...(real ? [] : FRIENDS.map((u) => u.id))])].flatMap((id): User[] => { const u = w.user(id); return u && !blocked.includes(id) ? [u] : []; });
+  const t = useTheme(), w = useWorld(), real = useStore((s) => !!s.account), friends = useStore((s) => s.friends), followers = useStore((s) => s.followers), incoming = useStore((s) => s.incoming), outgoing = useStore((s) => s.outgoing), blocked = useStore((s) => s.blocked), [said, setSaid] = useState<{ q: string; text: string } | null>(null), [busy, setBusy] = useState(false);
+  const k = q.trim().toLowerCase().replace(/^@/, ''), all = [...new Set([...friends, ...followers, ...incoming, ...outgoing, ...(real ? [] : FRIENDS.map((u) => u.id))])].flatMap((id): User[] => { const u = w.user(id); return u && !blocked.includes(id) ? [u] : []; });
   const hits = all.filter((u) => u.name.toLowerCase().split(/\s+/).some((x) => x.startsWith(k)) || u.username.toLowerCase().startsWith(k)).slice(0, 5);
   // On an account, a full username can belong to someone they don't know here yet.
   const ask = real && USERNAME.test(k) && !hits.some((u) => u.username.toLowerCase() === k);
-  const send = () => { setBusy(true); askFriend(k).then((r) => setSaid({ q: k, text: r === 'incoming' ? `${k} already asked you. Say yes on the Friends page.` : askedSays(r, k, real) }), () => setSaid({ q: k, text: 'That didn’t go through. Check your connection and try again.' })).finally(() => setBusy(false)); };
+  const send = () => { setBusy(true); askFriend(k).then((r) => setSaid({ q: k, text: askedSays(r, k, real) }), () => setSaid({ q: k, text: 'That didn’t go through. Check your connection and try again.' })).finally(() => setBusy(false)); };
   if (!hits.length && !ask) return null;
   return (
     <Section title="People">
       <View>
-        {hits.map((u) => <Press key={u.id} role="link" label={`Open ${u.name}`} onPress={() => router.push({ pathname: '/friend/[id]', params: { id: u.id } })}><Row gap={12} style={{ minHeight: 58 }}><Avatar id={u.id} /><View style={{ flex: 1 }}><T v="item" lines={1}>{u.name}</T><Muted lines={1}>{friends.includes(u.id) ? 'Friend' : incoming.includes(u.id) ? 'Wants to be friends' : outgoing.includes(u.id) ? 'Asked' : u.demo ? 'Made-up person' : `@${u.username}`}</Muted></View><ChevronRight size={18} color={t.c.muted} /></Row></Press>)}
-        {ask && <Press label={`Ask @${k} to be friends`} disabled={busy} onPress={send}><Row gap={12} style={{ minHeight: 58 }}><View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.surface }}><UserPlus size={19} color={t.c.ink} strokeWidth={2.2} /></View><T v="item" style={{ flex: 1 }}>Ask @{k} to be friends</T></Row></Press>}
+        {hits.map((u) => <Press key={u.id} role="link" label={`Open ${u.name}`} onPress={() => router.push({ pathname: '/friend/[id]', params: { id: u.id } })}><Row gap={12} style={{ minHeight: 58 }}><Avatar id={u.id} /><View style={{ flex: 1 }}><T v="item" lines={1}>{u.name}</T><Muted lines={1}>{friends.includes(u.id) ? 'You follow them' : incoming.includes(u.id) ? 'Wants to follow you' : outgoing.includes(u.id) ? 'Asked' : u.demo ? 'Made-up person' : `@${u.username}`}</Muted></View><ChevronRight size={18} color={t.c.muted} /></Row></Press>)}
+        {ask && <Press label={`Follow @${k}`} disabled={busy} onPress={send}><Row gap={12} style={{ minHeight: 58 }}><View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.surface }}><UserPlus size={19} color={t.c.ink} strokeWidth={2.2} /></View><T v="item" style={{ flex: 1 }}>Follow @{k}</T></Row></Press>}
         {said?.q === k && <T>{said.text}</T>}
       </View>
     </Section>

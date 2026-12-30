@@ -19,18 +19,18 @@ export default function Invite() {
   const ask = () => { setBusy(true); setFailed(false); askFriend(who).then((r) => { setSaid(r); dropInvite(); }, () => setFailed(true)).finally(() => setBusy(false)); };
   if (said || own) return (
     <Page>
-      <Col gap={6}><T v="title">{own ? 'This is your invite link' : said === 'nobody' ? 'We couldn’t find them' : said === 'asked' || said === 'waiting' ? 'Request sent' : said === 'many' ? 'Not sent yet' : 'You’re friends'}</T>
-        <T>{own ? 'Send it to a friend, and they can add you.' : said === 'nobody' ? `Nobody goes by ${at} now. They may have changed their username, so ask them for a new link.` : askedSays(said!, at, true)}</T></Col>
+      <Col gap={6}><T v="title">{own ? 'This is your invite link' : said === 'nobody' ? 'We couldn’t find them' : said === 'asked' || said === 'waiting' ? 'Request sent' : said === 'many' ? 'Not sent yet' : 'You’re following them'}</T>
+        <T>{own ? 'Send it to a friend, and they can follow you.' : said === 'nobody' ? `Nobody goes by ${at} now. They may have changed their username, so ask them for a new link.` : askedSays(said!, at, true)}</T></Col>
       <Button title="Continue" onPress={leave} />
     </Page>
   );
   return (
     <Page>
-      <Col gap={6}><T v="title">{account && !nameless ? `Add ${at} as a friend?` : `${at} invited you to ${BRAND.name}`}</T>
-        <T>{nameless ? 'Pick a username first, then you can add them.' : account ? 'We’ll send them a request. Once they accept, you can see each other’s picks, depending on your privacy settings.' : 'Make a free account to add them as a friend, see each other’s favorite places and plan days out.'}</T></Col>
+      <Col gap={6}><T v="title">{account && !nameless ? `Follow ${at}?` : `${at} invited you to ${BRAND.name}`}</T>
+        <T>{nameless ? 'Pick a username first, then you can follow them.' : account ? 'If they approve who follows them, we’ll ask them first. Then you’ll see their picks, and they can follow you back to see yours.' : 'Make a free account to follow them, see each other’s favorite places and plan days out.'}</T></Col>
       {failed && <T>That didn’t go through. Check your connection and try again.</T>}
       {nameless ? <Button title="Pick a username" onPress={() => router.push('/account')} />
-        : account ? <Button title={busy ? 'One moment…' : `Add ${at}`} disabled={busy} onPress={ask} />
+        : account ? <Button title={busy ? 'One moment…' : `Follow ${at}`} disabled={busy} onPress={ask} />
           : <><Button title="Make an account" onPress={() => router.push({ pathname: '/account', params: { make: '1' } })} /><Button kind="quiet" title="I have an account" onPress={() => router.push('/account')} /></>}
       <Button kind="plain" title="Not now" disabled={busy} onPress={leave} />
     </Page>

@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { city, useCity } from '@/data';
 import { ACCOUNTS } from '@/data/account';
 import { dayLabel, isoDay, LIMITS, OUTING, OUTINGS, sampleAnswer, type Outing } from '@/logic/decide';
-import { useStore, useWorld } from '@/store';
+import { useStore, useWorld, useMutuals } from '@/store';
 import { startDecision, startOnDevice } from '@/store/decisions';
 import { usePeople } from '@/store/people';
 import { Plus, X } from '@/ui/icons';
@@ -19,7 +19,7 @@ export function StartDecision() {
   const [outing, setOuting] = useState<Outing>('any'), [day, setDay] = useState<string | null>(null), [title, setTitle] = useState('');
   const [how, setHow] = useState<'friends' | 'pass'>('friends'), [who, setWho] = useState<string[]>([]), [names, setNames] = useState<string[]>([s.name && s.name !== 'You' ? s.name : '', '']);
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
-  const c = city(cityId), { data, failed, retry } = useCity(c.id), friends = [...w.friendIds].flatMap((id) => w.user(id) ?? []);
+  const c = city(cityId), { data, failed, retry } = useCity(c.id), friends = useMutuals().flatMap((id) => w.user(id) ?? []);
   const days = useMemo(() => Array.from({ length: 8 }, (_, i) => { const now = new Date(); return isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)); }), []);
   const said = names.map((n) => n.trim()).filter(Boolean), twice = new Set(said.map((n) => n.toLowerCase())).size < said.length;
   const madeUp = real && how === 'friends' && c.id === 'shanghai';
@@ -53,7 +53,7 @@ export function StartDecision() {
         </Col> : <Col gap={10}>
           <Muted>{real ? 'Pick friends here, send a link to anyone else once it’s started, or both.' : `These people are made up, so you can see how it works.${ACCOUNTS ? ' Sign in to decide with real friends.' : ''}`}</Muted>
           {friends.length ? <Row wrap>{friends.map((u) => <Chip key={u.id} role="checkbox" title={u.name} on={who.includes(u.id)} onPress={() => toggle(u.id)} />)}</Row>
-            : <Muted>{real ? (peopleReady ? 'No friends here yet. Start it, then send them the link.' : 'Finding your friends…') : 'You have no sample friends left. Pass the phone instead.'}</Muted>}
+            : <Muted>{real ? (peopleReady ? 'Friends show up here once you follow each other. Start it, then send anyone else the link.' : 'Finding your friends…') : 'You have no sample friends left. Pass the phone instead.'}</Muted>}
           {!real && ACCOUNTS && <View style={{ alignItems: 'flex-start' }}><Button kind="plain" title="Sign in" onPress={() => router.push('/account')} /></View>}
         </Col>}
       </Section>

@@ -56,7 +56,7 @@ function Details({ username }: { username: string }) {
   const buttons = (go: () => void, title: string) => <Row gap={20} wrap><Button title={busy ? 'One moment…' : title} disabled={busy} onPress={go} /><Button kind="plain" title="Cancel" disabled={busy} onPress={() => show(null)} /></Row>;
   return (
     <Col gap={18}>
-      {open === 'name' && <Field title="New username" hint={`Friends stay friends, but invite links you’ve already sent will stop working. Someone else can take @${username} once you change it.`}><Input label="New username" value={name} onChangeText={(x) => setName(clean(x))} autoCapitalize="none" autoCorrect={false} autoComplete="off" maxLength={20} onSubmitEditing={rename} /></Field>}
+      {open === 'name' && <Field title="New username" hint={`You keep everyone you follow and who follows you, but invite links you’ve already sent will stop working. Someone else can take @${username} once you change it.`}><Input label="New username" value={name} onChangeText={(x) => setName(clean(x))} autoCapitalize="none" autoCorrect={false} autoComplete="off" maxLength={20} onSubmitEditing={rename} /></Field>}
       {open === 'password' && <>
         <Field title="Current password"><Input label="Current password" value={current} onChangeText={setCurrent} secureTextEntry={!seen} autoCapitalize="none" autoCorrect={false} autoComplete="current-password" /></Field>
         <Field title="New password" hint="At least 8 characters."><Input label="New password" value={fresh} onChangeText={setFresh} secureTextEntry={!seen} autoCapitalize="none" autoCorrect={false} autoComplete="new-password" onSubmitEditing={repass} />
@@ -115,7 +115,7 @@ export default function Account() {
     const save = () => run(async () => { await claimUsername(name); next(); });
     return (
       <Page back>
-        <Col gap={6}><T v="title">Pick a username</T><T>Friends use it to find you.</T>{!!sync.email && <Muted>Signed in as {sync.email}</Muted>}</Col>
+        <Col gap={6}><T v="title">Pick a username</T><T>People use it to find you.</T>{!!sync.email && <Muted>Signed in as {sync.email}</Muted>}</Col>
         <Input label="Username" placeholder="Username" value={name} onChangeText={(x) => { setName(clean(x)); setMsg(''); }} autoCapitalize="none" autoCorrect={false} maxLength={20} onSubmitEditing={() => name && !busy && save()} />
         {note}<Button title={busy ? 'One moment…' : 'That’s me'} disabled={busy || !name} onPress={save} />
         <Button kind="plain" title="Use a different account" disabled={busy} onPress={() => run(async () => { await signOut(); setName(''); setMode('in'); })} />
@@ -132,12 +132,12 @@ export default function Account() {
   };
   return (
     <Page back>
-      <Col gap={6}><T v="title">{isNew ? 'Make an account' : 'Welcome back'}</T><T>{isNew ? 'Add friends, rate places and keep your plans on every device.' : 'Your places, rankings and plans, on every device you use.'}</T></Col>
+      <Col gap={6}><T v="title">{isNew ? 'Make an account' : 'Welcome back'}</T><T>{isNew ? 'Follow friends, rate places and keep your plans on every device.' : 'Your places, rankings and plans, on every device you use.'}</T></Col>
       <Segments label="Sign in or make an account" value={mode} onChange={(m) => { setMode(m); setMsg(''); }} options={[{ id: 'in', title: 'Sign in' }, { id: 'new', title: 'New account' }]} />
       <Col gap={18}>
         {isNew && <>
           <Field title="First name"><Input label="First name" value={first} onChangeText={setFirst} autoComplete="given-name" maxLength={40} /></Field>
-          <Field title="Username" hint="Friends use it to find you."><Input label="Username" value={name} onChangeText={(x) => setName(x.toLowerCase().replace(/^@/, ''))} autoCapitalize="none" autoCorrect={false} autoComplete="username-new" maxLength={20} /></Field>
+          <Field title="Username" hint="People use it to find you."><Input label="Username" value={name} onChangeText={(x) => setName(x.toLowerCase().replace(/^@/, ''))} autoCapitalize="none" autoCorrect={false} autoComplete="username-new" maxLength={20} /></Field>
           <Field title="Date of birth" hint="Only used to check your age. It isn’t saved."><Input label="Date of birth, month, day and year" placeholder="MM/DD/YYYY" value={birthday} onChangeText={(x) => setBirthday(typeBirthday(x))} keyboardType="number-pad" autoComplete="off" maxLength={10} /></Field>
         </>}
         <Field title="Email"><Input label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" /></Field>

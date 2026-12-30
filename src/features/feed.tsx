@@ -9,7 +9,7 @@ import { dayLine, dayOf, firstOf, markerOf, mergeItems, myActivity, sampleActivi
 import { canSee } from '@/logic/ratings';
 import { scoreOf } from '@/logic/ranking';
 import { useStore, useWorld } from '@/store';
-import { moreFeed, openFeed, reportActivity, retryFeed, shareActivity, useFeed } from '@/store/feed';
+import { moreFeed, openFeed, reportActivity, retryFeed, shareActivity, useFeed, type FeedKey } from '@/store/feed';
 import { blockPerson, refreshPeople } from '@/store/friends';
 import { usePeople } from '@/store/people';
 import type { Place } from '@/types';
@@ -36,9 +36,9 @@ const START = 20;
 /** The feed from the database, or made up on the device for the sample friends. */
 function useFriendFeed(filter: Filter, /** One person's part of it. */ only?: string) {
   const real = useStore((s) => !!s.account), w = useWorld(), checkins = useStore((s) => s.checkins), homeHood = useStore((s) => s.homeHood), reported = useStore((s) => s.reported);
-  const owner = useStore((s) => s.account?.owner), page = useFeed((s) => (s.owner === owner ? s.by[filter] : undefined)), people = usePeople((s) => s.ready), noPeople = usePeople((s) => s.failed);
+  const owner = useStore((s) => s.account?.owner), key: FeedKey = only ? `@${only}` : filter, page = useFeed((s) => (s.owner === owner ? s.by[key] : undefined)), people = usePeople((s) => s.ready), noPeople = usePeople((s) => s.failed);
   const today = dayOf(new Date()), [shown, setShown] = useState<Partial<Record<Filter, number>>>({}), limit = shown[filter] ?? START;
-  useEffect(() => { if (real && people) void openFeed(filter); }, [real, people, filter]);
+  useEffect(() => { if (real && people) void openFeed(key); }, [real, people, key]);
 
   const samples = useMemo(() => (real ? [] : (only ? [only] : [...w.friendIds]).flatMap((id) => (canSee(w, id) ? w.user(id) ?? [] : []))), [real, w, only]);
   const theirs = useCities(real ? [] : [homeCity(homeHood).id, ...samples.map((u) => u.cityId)]);
@@ -60,38 +60,39 @@ function useFriendFeed(filter: Filter, /** One person's part of it. */ only?: st
   if (!real) return { real, nameOf, items, today, friends: w.friendIds.size, waiting: !!samples.length && !done && !theirs.failed, failed: theirs.failed, more: mock.more, at: `${limit}`, retry: theirs.retry, next: () => setShown({ ...shown, [filter]: limit + START }) };
   return {
     real, nameOf, items, today, friends: w.friendIds.size, waiting: people ? !page || page.state === 'loading' : !noPeople, failed: people ? page?.state === 'failed' : noPeople, more: !!page?.next, /** Where the next part starts. */ at: page?.next ?? '',
-    retry: () => { if (people) void retryFeed(filter); else void refreshPeople().catch(() => undefined); }, next: () => void moreFeed(filter),
+    retry: () => { if (people) void retryFeed(key); else void refreshPeople().catch(() => undefined); }, next: () => void moreFeed(key),
   };
 }
 
 /** Your own switch. It says what friends will see before it can be turned on, and it starts off. */
 export function ShareCard({ compact }: { compact?: boolean }) {
-  const t = useTheme(), on = useStore((s) => s.activity), hidden = useStore((s) => s.privacy === 'me'), real = useStore((s) => !!s.account), [failed, setFailed] = useState(false);
+  const t = useTheme(), on = useStore((s) => s.activity), hidden = useStore((s) => s.privacy === 'me'), anyone = useStore((s) => s.privacy === 'everyone'), real = useStore((s) => !!s.account), [failed, setFailed] = useState(false);
   // What the account last agreed to. Until it matches, friends still get the old answer.
   const late = useStore((s) => !!s.account?.base && !!s.account.base.activity !== s.activity);
   const flip = () => { setFailed(false); shareActivity(!on).catch(() => setFailed(true)); };
   if (compact && on && !failed) return null;
-  const line = failed && late && <T>{on ? 'We couldn’t reach your account, so friends can’t see this yet. We’ll keep trying.' : 'We couldn’t reach your account, so friends may still see your activity for now. We’ll keep trying.'}</T>;
+  const line = failed && late && <T>{on ? 'We couldn’t reach your account, so nobody can see this yet. We’ll keep trying.' : 'We couldn’t reach your account, so your followers may still see your activity for now. We’ll keep trying.'}</T>;
   const box = { backgroundColor: t.c.surface, borderRadius: t.radius, padding: 18 };
   if (compact) return (
     <Col gap={8} style={box}>
       <T v="item">{on ? 'Your activity is on' : 'Your activity is off'}</T>
-      {!on && <Muted>Turn it on and friends see the places you went, ranked and saved over the last 60 days, with the day. They also see your tips and any visits you share from your journal.</Muted>}
+      {!on && <Muted>Turn it on and your followers see the places you went, ranked and saved over the last 60 days, with the day. They also see your tips and any visits you share from your journal.</Muted>}
       {line}
-      <Row wrap gap={18}><Button kind="plain" title={on ? 'Turn off' : 'Turn on'} onPress={flip} /><Button kind="plain" title="What friends see" onPress={() => router.push('/settings')} /></Row>
+      <Row wrap gap={18}><Button kind="plain" title={on ? 'Turn off' : 'Turn on'} onPress={flip} /><Button kind="plain" title="What they see" onPress={() => router.push('/settings')} /></Row>
     </Col>
   );
   return (
     <Col gap={12} style={box}>
-      <Row gap={10}>{on ? <Users size={20} color={t.c.ink} strokeWidth={2.2} /> : <Lock size={20} color={t.c.ink} strokeWidth={2.2} />}<T v="heading" style={{ flexShrink: 1 }}>{on ? 'Friends can see your activity' : 'Your activity is off'}</T></Row>
-      <T>{on ? 'This is what they see from the last 60 days:' : 'Friends don’t see when you do things. If you turn this on, they’ll see this from the last 60 days, including what you’ve already done:'}</T>
+      <Row gap={10}>{on ? <Users size={20} color={t.c.ink} strokeWidth={2.2} /> : <Lock size={20} color={t.c.ink} strokeWidth={2.2} />}<T v="heading" style={{ flexShrink: 1 }}>{on ? 'Your followers can see your activity' : 'Your activity is off'}</T></Row>
+      <T>{on ? 'This is what they see from the last 60 days:' : 'Nobody sees when you do things. If you turn this on, your followers will see this from the last 60 days, including what you’ve already done:'}</T>
       <Col gap={4}>
         <T>• Places you went or went back to, and which day</T>
         <T>• Places you ranked or saved to go, which day, your scores and your tips</T>
         <T>• For visits you share from your journal: your note, what stood out, your photos and if you’d go back</T>
       </Col>
       <Muted>They never see the time of day or who you were with. What you write about a visit stays private unless you share it, but the visit itself still shows as a place you went.</Muted>
-      {hidden && <T>Your profile is set to “Only me”, so friends won’t see any of this until you change that above.</T>}
+      {hidden && <T>Your profile is set to “Only me”, so your followers won’t see any of this until you change that above.</T>}
+      {anyone && <T>Your profile is set to “Everyone”, so anyone can follow you and see this.</T>}
       {!real && <Muted>You’re not signed in, so nobody sees anything yet. Your choice comes with you when you sign in.</Muted>}
       {line}
       <View style={{ alignItems: 'flex-start' }}><Button kind={on ? 'quiet' : 'main'} title={on ? 'Turn off' : 'Turn on'} onPress={flip} /></View>
@@ -151,10 +152,10 @@ function ReportSheet({ i, onClose }: { i: FeedItem | null; onClose: () => void }
   );
 }
 const Failed = ({ text, retry }: { text: string; retry: () => void }) => <Col gap={8} style={{ alignItems: 'flex-start' }}><T>{text}</T><Button kind="quiet" title="Try again" onPress={retry} /></Col>;
-const SAMPLE = 'Made-up friends, real places.', END = 'That’s everything from the last 60 days.';
+const SAMPLE = 'Made-up people, real places.', END = 'That’s everything from the last 60 days.';
 const EMPTY: Record<Filter, string> = {
-  all: 'Nothing from the last 60 days. A friend’s activity shows up here once they turn on sharing.', visits: 'No visits from friends who share their activity.',
-  saved: 'No saved places from friends who share their activity.', recommended: 'No recommendations from friends who share their activity.',
+  all: 'Nothing from the last 60 days. What people you follow do shows up here once they turn on sharing.', visits: 'No visits from people you follow who share their activity.',
+  saved: 'No saved places from people you follow who share their activity.', recommended: 'No recommendations from people you follow who share their activity.',
 };
 
 /** Reads on by itself as the bottom comes near, once for each part. After a failure it waits to be asked. */
@@ -185,7 +186,7 @@ export function MyFeed() {
   const more = () => setLimit(limit + 12);
   useNearEnd(all.length > limit ? `${limit}` : null, more);
   return (
-    <Section title="Your activity" action={<Press label={sharing ? 'Friends can see this. Change who sees it' : 'Only you can see this. Change who sees it'} onPress={() => router.push('/settings')}><Row gap={6}>{sharing ? <Users size={15} color={t.c.muted} /> : <Lock size={15} color={t.c.muted} />}<Muted>{sharing ? 'Friends see the last 60 days' : 'Only you'}</Muted></Row></Press>}>
+    <Section title="Your activity" action={<Press label={sharing ? 'Your followers can see this. Change who sees it' : 'Only you can see this. Change who sees it'} onPress={() => router.push('/settings')}><Row gap={6}>{sharing ? <Users size={15} color={t.c.muted} /> : <Lock size={15} color={t.c.muted} />}<Muted>{sharing ? 'Followers see the last 60 days' : 'Only you'}</Muted></Row></Press>}>
       {all.length ? <Col gap={12}>{all.slice(0, limit).map((i) => <Item key={`${i.day}${i.placeId}`} i={i} p={place(i.placeId)!} name="You" today={today} solo />)}</Col> : <Col gap={10} style={{ alignItems: 'flex-start' }}><T>Nothing yet. Open a place you’ve been to and tap “Been here”.</T><Button kind="quiet" title="Find a place" onPress={() => router.replace('/explore')} /></Col>}
       {all.length > limit && <Button kind="quiet" title="Show more" onPress={more} />}
     </Section>
@@ -204,11 +205,11 @@ export function FeedList({ filter, between = [] }: { filter: Filter; between?: R
   const none = !f.failed && !f.waiting && c.ready && !f.more && !rows.length;
   return (
     <Col gap={12}>
-      {none && (!f.friends ? <Col gap={10} style={{ alignItems: 'flex-start' }}><T>Add a friend, and what they choose to share will show up here.</T><Button kind="quiet" title="Find friends" onPress={() => router.replace('/friends')} /></Col> : !c.failed && <T>{EMPTY[filter]}</T>)}
+      {none && (!f.friends ? <Col gap={10} style={{ alignItems: 'flex-start' }}><T>Follow a friend, and what they choose to share will show up here.</T><Button kind="quiet" title="Find friends" onPress={() => router.replace('/friends')} /></Col> : !c.failed && <T>{EMPTY[filter]}</T>)}
       {!f.real && !!rows.length && <Muted>{SAMPLE}</Muted>}
       {stream}
       {c.failed && <Failed text="We couldn’t load some of these places." retry={c.retry} />}
-      {f.failed ? <Failed text="We couldn’t load your friends’ activity." retry={f.retry} />
+      {f.failed ? <Failed text="We couldn’t load your feed." retry={f.retry} />
         : f.waiting || !c.ready ? <Muted center={!!rows.length}>{rows.length ? 'Loading…' : 'Seeing what your friends have been up to…'}</Muted>
           : f.more ? <Button kind="quiet" title="Show more" onPress={more} /> : !!rows.length && <Muted center>{END}</Muted>}
       {ACCOUNTS && !f.real && <Row style={{ justifyContent: 'space-between' }}><Muted style={{ flex: 1 }}>Sign in to see what real friends share.</Muted><Button kind="plain" title="Sign in" onPress={() => router.push('/account')} /></Row>}

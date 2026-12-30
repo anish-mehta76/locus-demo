@@ -33,7 +33,8 @@ export type Data = {
   duels: Preference[]; /** When each taste score was last set by hand. */ overrideAt: Partial<Record<Category, number>>;
   /** Visits they wrote about, by id. */ journal: Record<string, Entry>; lists: Collection[]; /** Challenges they've taken on, and when. */ challenges: Record<string, number>;
   /** Friends may see when they went places, ranked and saved things. Off until they choose. */ activity: boolean;
-  /** A line or two about them. */ bio: string; /** Their profile picture: a small JPEG, as base64. */ photo: string; /** People who follow them. Sample ones only, until accounts can follow. */ followers: string[];
+  /** A line or two about them. */ bio: string; /** Their profile picture: a small JPEG, as base64. */ photo: string; /** People who follow them. `friends` are the people they follow. */ followers: string[];
+  /** Their photo and bio are from when the app promised only they could see them. They stay on this device until they say what to do. */ hold: boolean;
   /** Chosen extras, by id: a ring around their picture and a banner on their profile. */ ring: string; banner: string; /** The most friends their account has had, so an extra that opened stays open. */ mostFriends: number;
   trips: Trip[]; /** A day they're looking at but haven't saved. It stays on this device, and out of `trips` until they say so. */ draft: Trip | null; view: ViewChoice; flown: string[]; /** Swipe sounds. */ sound: boolean;
   /** Looking around as Sam. None of it belongs to a real person, so it never goes to an account. */
@@ -62,7 +63,7 @@ type Actions = {
 export const FIRST_HOME = 'new-york-ny:forest-hills';
 export const blank: Data = {
   onboarded: false, name: '', homeHood: FIRST_HOME, favorites: [], least: [], swipes: {}, overrides: {}, checkins: [], wants: [], ranking: emptyRanking(), tips: {},
-  friends: [], incoming: [], outgoing: [], blocked: [], reported: [], trust: {}, privacy: 'friends', when: {}, visits: {}, duels: [], overrideAt: {}, journal: {}, lists: [], challenges: {}, activity: false, bio: '', photo: '', followers: [], ring: '', banner: '', mostFriends: 0, trips: [], draft: null, view: { view: 'locals' }, flown: [], sound: true, sample: false, account: null,
+  friends: [], incoming: [], outgoing: [], blocked: [], reported: [], trust: {}, privacy: 'friends', when: {}, visits: {}, duels: [], overrideAt: {}, journal: {}, lists: [], challenges: {}, activity: false, bio: '', photo: '', followers: [], hold: false, ring: '', banner: '', mostFriends: 0, trips: [], draft: null, view: { view: 'locals' }, flown: [], sound: true, sample: false, account: null,
 };
 const has = (id: string) => FRIENDS.some((f) => f.id === id);
 const DEMO_FRIENDS = { friends: ['u-bob', 'u-mei', 'u-priya', 'u-dante', 'u-ruth'].filter(has), incoming: ['u-theo'].filter(has), followers: ['u-bob', 'u-mei', 'u-dante', 'u-walt', 'u-ines'].filter(has) };
@@ -122,7 +123,8 @@ export const useStore = create<Data & Actions>()(persist((set) => ({
       overrides: { museums: 30 }, trust: { 'u-bob': { food: 'medium' } },
     });
   },
-}), { name: 'localist-v2' /* the old app name; changing it would drop saved data */, storage: createJSONStorage(() => storage) }));
+}), { name: 'localist-v2' /* the old app name; changing it would drop saved data */, storage: createJSONStorage(() => storage),
+  merge: (saved, now) => { const d = saved as Partial<Data> | undefined; return { ...now, ...d, ...(d && d.hold === undefined && !d.sample && (d.bio || d.photo) && { hold: true }) }; } }));
 export { DEMO_FRIENDS };
 /** Saves from before dates were kept start fading from now. Run once the saved data is in; it does nothing after the first time. */
 export function stampUndated() {
@@ -188,6 +190,11 @@ export function useWorld(): World {
       isLocal: (u, h) => u.homeHood === h || (u.id === 'me' && expert.has(h)),
     };
   }, [name, homeHood, ranking, tips, checkins, friends, blocked, privacy, real, users, byPlace, crowd]);
+}
+/** People who follow each other. Starting something together takes both, and so does counting as a friend. */
+export function useMutuals(): string[] {
+  const w = useWorld(), real = useStore((s) => !!s.account), followers = useStore((s) => s.followers);
+  return useMemo(() => [...w.friendIds].filter((id) => !real || followers.includes(id)), [w, real, followers]);
 }
 export function useScoreInput(mode: Mode, swipes: Record<string, Swipe>, view?: ViewChoice, { company, party }: { company?: Company; party?: ScoreInput['party'] } = {}): ScoreInput {
   const world = useWorld(), taste = useTaste(), kinds = useKinds(), trust = useStore((s) => s.trust), key = JSON.stringify(party ?? []);

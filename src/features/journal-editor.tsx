@@ -114,8 +114,8 @@ export function EntrySheet({ writing, onClose }: { writing: Writing; onClose: ()
           <Muted>Up to {MOST_PER_VISIT}. We make them smaller and take out where and when each was taken. {account ? 'They’re saved to your account.' : 'Without an account they stay on this device.'}</Muted>
         </Col>
         <Col gap={8}>
-          <Row><Chip role="checkbox" title={e.shared ? 'Showing friends this visit' : 'Show friends this visit'} on={!!e.shared} onPress={() => change({ shared: !e.shared })} /></Row>
-          <Muted>Friends would see your note, what stood out, the photos, and a “would go back” if you said yes. Never who came. It only shows while you’re sharing your activity{!account ? ', and you need an account for that.' : hidden ? '. Your profile is set to “Only me”, so nobody sees it for now.' : activity ? ', which is on.' : ', which is off right now.'}</Muted>
+          <Row><Chip role="checkbox" title={e.shared ? 'Showing followers this visit' : 'Show followers this visit'} on={!!e.shared} onPress={() => change({ shared: !e.shared })} /></Row>
+          <Muted>Followers would see your note, what stood out, the photos, and a “would go back” if you said yes. Never who came. It only shows while you’re sharing your activity{!account ? ', and you need an account for that.' : hidden ? '. Your profile is set to “Only me”, so nobody sees it for now.' : activity ? ', which is on.' : ', which is off right now.'}</Muted>
         </Col>
         <Button title="Save" disabled={busy} onPress={done} />
         {!!entry && <Button kind="plain" title="Delete this write-up" onPress={() => setAsk('delete')} />}

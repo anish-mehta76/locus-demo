@@ -12,11 +12,11 @@ import { canSee, tasteMatch } from '@/logic/ratings';
 import type { Visit } from '@/logic/visits';
 import { overlap } from '@/logic/overlap';
 import { useStore, useTaste, useWorld } from '@/store';
-import { blockPerson, dropFriend, trustFriend } from '@/store/friends';
+import { blockPerson, openPerson, peopleOf, removeFollower, trustFriend, unfollow, type TheirPeople } from '@/store/friends';
 import { usePeople } from '@/store/people';
 import { CATEGORIES, CATEGORY_LABEL, type Hood, type User } from '@/types';
-import { Lock } from '@/ui/icons';
-import { Button, Col, Muted, Page, Press, Row, Section, Segments, Sheet, T } from '@/ui/kit';
+import { Lock, MoreHorizontal } from '@/ui/icons';
+import { Button, Col, IconButton, Muted, Page, Press, Row, Section, Segments, Sheet, T } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
 
 /** Their map and lists. Only drawn once we know the viewer is allowed to see them. */
@@ -50,23 +50,32 @@ function RealPlaces({ u }: { u: User }) {
 type Tab = 'activity' | 'places' | 'taste';
 export default function FriendPage() {
   const { id } = useLocalSearchParams<{ id: string }>(), s = useStore(), w = useWorld(), t = useTheme(), u = w.user(id), [failed, setFailed] = useState(false), [tab, setTab] = useState<Tab>('activity'), [more, setMore] = useState(false), [list, setList] = useState<'Followers' | 'Following' | null>(null);
-  const run = (job: Promise<unknown>, leave = true) => { setFailed(false); job.then(() => { setMore(false); if (leave) router.back(); }, () => setFailed(true)); };
-  const friend = w.friendIds.has(id), mine = s.followers.includes(id), open = !!u && !s.blocked.includes(id) && !id.startsWith('demo|') && (friend || mine || u.privacy === 'everyone' || s.outgoing.includes(id) || s.incoming.includes(id));
+  const run = (job: Promise<unknown>, leave = true) => { setFailed(false); job.then(() => { setMore(false); if (leave) { if (router.canGoBack()) router.back(); else router.replace('/friends'); } }, () => setFailed(true)); };
+  const real = !!s.account && !id.startsWith('u-'), [read, setRead] = useState<'wait' | 'ready' | 'failed'>('wait'), [theirs, setTheirs] = useState<TheirPeople | 'wait' | 'failed'>('wait');
+  const friend = w.friendIds.has(id), mine = s.followers.includes(id), open = !!u && !s.blocked.includes(id) && !id.startsWith('demo|') && (real || friend || mine || u.privacy === 'everyone' || s.outgoing.includes(id) || s.incoming.includes(id));
   // You're on their lists too, when that's true.
   const followers = useMemo(() => (u?.demo ? sampleFollowers(u).filter((x) => !s.blocked.includes(x.id)) : []), [u, s.blocked]), following = useMemo(() => (u?.demo ? sampleFollowing(u).filter((x) => !s.blocked.includes(x.id)) : []), [u, s.blocked]);
   const taste = useTaste(), alike = useMemo(() => (u ? overlap(taste, u.taste) : null), [taste, u]); // the same number as on their Taste tab
+  const readPage = useCallback(() => openPerson(id).then(() => setRead('ready'), () => setRead('failed')), [id]);
+  useEffect(() => { if (real) void readPage(); }, [real, readPage, friend]); // following them opens more of it
+  const readList = useCallback((title: 'Followers' | 'Following') => { setTheirs('wait'); peopleOf(id, title === 'Followers' ? 'followers' : 'following').then(setTheirs, () => setTheirs('failed')); }, [id]);
+  const show = (title: 'Followers' | 'Following') => { setList(title); if (real) readList(title); };
+  if (real && !u && read !== 'ready') return <Page back>{read === 'wait' ? <Muted>Loading…</Muted> : <><T>We couldn’t load this page. Check your connection.</T><Button kind="quiet" title="Try again" onPress={() => { setRead('wait'); void readPage(); }} /></>}</Page>;
   if (!u || !open) return <Page back><T v="title">This page isn’t open to you</T><T>You can open the pages of people you follow, and of people who let everyone see them.</T></Page>;
-  const seen = canSee(w, id), match = seen ? alike?.percent ?? null : null, of = (n: number) => (n === 1 ? 'follower' : 'followers');
+  // A real person who hasn't let you in looks the same either way, so only someone you follow is known to keep it private.
+  const shut = u.privacy === 'me' && (u.demo || friend), seen = canSee(w, id), match = seen ? alike?.percent ?? null : null, of = (n: number) => (n === 1 ? 'follower' : 'followers');
   return (
     <Page back max={760}>
-      <ProfileHeader id={id} name={u.name} bio={u.bio} line={[u.homeHood && `Local in ${hood(u.homeHood).name}`, u.demo ? 'Made-up person' : `@${u.username}`, mine && 'Follows you'].filter(Boolean).join('. ')}
-        stats={u.demo ? [{ n: followers.length + Number(friend), title: of(followers.length + Number(friend)), onPress: () => setList('Followers') }, { n: following.length + Number(mine), title: 'following', onPress: () => setList('Following') }] : []}>
+      <ProfileHeader id={id} name={u.name} bio={u.bio} ring={u.ring} banner={u.banner} line={[u.homeHood && `Local in ${hood(u.homeHood).name}`, u.demo ? 'Made-up person' : `@${u.username}`, mine && 'Follows you'].filter(Boolean).join('. ')}
+        stats={u.demo ? [{ n: followers.length + Number(friend), title: of(followers.length + Number(friend)), onPress: () => setList('Followers') }, { n: following.length + Number(mine), title: 'following', onPress: () => setList('Following') }]
+          : seen && u.followers !== undefined ? [{ n: u.followers, title: of(u.followers), onPress: () => show('Followers') }, { n: u.following ?? 0, title: 'following', onPress: () => show('Following') }] : []}>
         <View style={{ flex: 1 }}><FollowButton u={u} back={mine} onFollowing={() => setMore(true)} /></View>
         {match !== null && <Press label={`${match}% alike. See where your tastes meet`} onPress={() => setTab('taste')} style={{ flex: 1, minHeight: 54, borderRadius: 99, alignItems: 'center', backgroundColor: t.c.accentSoft }}><T bold>{match}% alike</T></Press>}
+        <IconButton icon={MoreHorizontal} label={`More about ${u.name}`} size={54} onPress={() => setMore(true)} />
       </ProfileHeader>
-      {!seen ? <Col gap={6} style={{ alignItems: 'center', paddingVertical: 30 }}><Lock size={26} color={t.c.muted} /><T v="heading" center>{u.privacy === 'me' ? `${u.name} keeps this private` : `Follow ${u.name} to see more`}</T><Muted center>{u.privacy === 'me' ? 'Their places, lists and ratings aren’t shown anywhere in the app.' : 'Their places and activity open up once they accept.'}</Muted></Col> : <>
+      {!seen ? <Col gap={6} style={{ alignItems: 'center', paddingVertical: 30 }}><Lock size={26} color={t.c.muted} /><T v="heading" center>{shut ? `${u.name} keeps this private` : `Follow ${u.name} to see more`}</T><Muted center>{shut ? 'Their places, lists and ratings aren’t shown anywhere in the app.' : 'Their places and activity open up once they accept.'}</Muted></Col> : <>
         <Segments label={`What to see from ${u.name}`} value={tab} onChange={setTab} options={[{ id: 'activity', title: 'Activity' }, { id: 'places', title: 'Places' }, { id: 'taste', title: 'Taste' }]} />
-        {tab === 'activity' ? <PersonFeed key={id} id={id} name={u.name} /> : tab === 'places' ? (u.demo ? <FriendPlaces key={id} u={u} /> : <RealPlaces key={id} u={u} />) : <>
+        {tab === 'activity' ? (u.demo || friend ? <PersonFeed key={id} id={id} name={u.name} /> : <T>Follow {u.name} to see what they’ve been up to.</T>) : tab === 'places' ? (u.demo ? <FriendPlaces key={id} u={u} /> : <RealPlaces key={id} u={u} />) : <>
           <TasteOverlap u={u} />
           {friend && <Section title={`Trust ${u.name}’s picks`}>
             <Muted>Their ratings get extra weight in your plans, only for what you pick here.</Muted>
@@ -76,9 +85,9 @@ export default function FriendPage() {
           </Section>}
         </>}
       </>}
-      <PeopleSheet title={list} people={list === 'Followers' ? followers : following} empty="Nobody yet." onClose={() => setList(null)} />
+      <PeopleSheet title={list} people={!real ? (list === 'Followers' ? followers : following) : typeof theirs === 'string' ? [] : theirs.ids.flatMap((x) => (x === s.account?.owner ? w.user('me') ?? [] : w.user(x) ?? []))} others={typeof theirs === 'string' ? 0 : theirs.others} state={!real || typeof theirs !== 'string' ? 'ready' : theirs} onRetry={() => list && readList(list)} empty="Nobody yet." onClose={() => setList(null)} />
       <Sheet open={more} onClose={() => setMore(false)} title={u.name}>
-        <Button kind="quiet" title={u.demo ? 'Unfollow' : 'Unfriend'} onPress={() => run(dropFriend(id))} /><Button kind="quiet" title="Block" onPress={() => run(blockPerson(id))} />
+        {friend && <Button kind="quiet" title="Unfollow" onPress={() => run(unfollow(id), false)} />}{mine && <Button kind="quiet" title="Stop them following you" onPress={() => run(removeFollower(id), false)} />}<Button kind="quiet" title="Block" onPress={() => run(blockPerson(id))} />
         {failed && <T>That didn’t go through. Check your connection and try again.</T>}
       </Sheet>
     </Page>

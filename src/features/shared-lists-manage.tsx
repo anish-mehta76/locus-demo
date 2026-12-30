@@ -5,7 +5,7 @@ import { ACCOUNTS } from '@/data/account';
 import { arrivalUrl } from '@/data/arrivals';
 import { hasPopup, send, whole } from '@/data/send';
 import { LIMITS, type Op, type SharedList } from '@/logic/shared-lists';
-import { useWorld } from '@/store';
+import { useMutuals, useWorld } from '@/store';
 import { blockPerson } from '@/store/friends';
 import { letGo, newLink, refreshList } from '@/store/shared-lists';
 import { Button, Chip, Col, Input, Muted, Row, Rule, Sheet, T } from '@/ui/kit';
@@ -19,7 +19,7 @@ export function PeopleSheet({ list, me, open, onClose, act, problem }: { list: S
 }
 function People({ list, me, act, problem }: { list: SharedList; me: string; act: Do; problem: string }) {
   const w = useWorld(), real = me !== 'me', mine = list.owner === me, [sure, setSure] = useState<{ id: string; how: 'remove' | 'block' } | null>(null), [said, setSaid] = useState(''), [show, setShow] = useState(''), [busy, setBusy] = useState(false);
-  const more = [...w.friendIds].flatMap((id) => (list.people.some((p) => p.id === id) ? [] : w.user(id) ?? [])), full = list.people.length >= LIMITS.people;
+  const mutual = useMutuals(), more = mutual.flatMap((id) => (list.people.some((p) => p.id === id) ? [] : w.user(id) ?? [])), full = list.people.length >= LIMITS.people;
   const share = async () => {
     const m = { text: `Help plan “${list.title}” with me. Add places, vote and leave notes.`, url: arrivalUrl({ to: 'list', code: list.code! }) }, how = await send(m);
     setSaid({ popup: '', copied: 'Link copied. Paste it to whoever’s coming.', failed: 'Copy it from here:' }[how]); setShow(how === 'failed' ? whole(m) : '');
@@ -39,7 +39,7 @@ function People({ list, me, act, problem }: { list: SharedList; me: string; act:
         </Col>))}
       <Rule />
       {full ? <Muted>This list has all {LIMITS.people} people it can hold.</Muted> : <>
-        <Col gap={8}><T v="item">Add a friend</T>{more.length ? <Row wrap>{more.map((u) => <Chip key={u.id} role="button" title={u.name} onPress={() => act({ do: 'join', who: { id: u.id, name: u.name } })} />)}</Row> : <Muted>{w.friendIds.size ? 'All your friends are on it.' : 'You haven’t added any friends yet.'}</Muted>}</Col>
+        <Col gap={8}><T v="item">Add a friend</T>{more.length ? <Row wrap>{more.map((u) => <Chip key={u.id} role="button" title={u.name} onPress={() => act({ do: 'join', who: { id: u.id, name: u.name } })} />)}</Row> : <Muted>{mutual.length ? 'All your friends are on it.' : 'Friends show up here once you follow each other.'}</Muted>}</Col>
         {list.code ? <Col gap={8}><T v="item">Send a link</T><Muted>Anyone with the link can join, see everything on the list and add to it.</Muted><View style={{ alignItems: 'flex-start' }}><Button kind="quiet" title={hasPopup() ? 'Share link' : 'Copy link'} onPress={() => void share()} /></View></Col>
           : ACCOUNTS && <Col gap={4} style={{ alignItems: 'flex-start' }}><Muted>These friends are samples. Sign in to make a list with real ones and send them a link.</Muted><Button kind="plain" title="Sign in" onPress={() => router.push('/account')} /></Col>}
       </>}

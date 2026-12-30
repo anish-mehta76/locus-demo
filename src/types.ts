@@ -29,6 +29,7 @@ export type Privacy = 'everyone' | 'friends' | 'me';
 export type User = {
   id: string; name: string; username: string; homeHood: string; cityId: string; privacy: Privacy;
   taste: Taste; bio?: string; demo: boolean;
+  /** Real people only: extras they chose, how many follow them and the other way round, and which picture is their current one. */ ring?: string; banner?: string; followers?: number; following?: number; face?: string;
 };
 export type Rating = { userId: string; placeId: string; score: number; tip?: string; /** Set by the database for real people: they were a local there. */ local?: boolean };
 export type Swipe = 'like' | 'dislike' | 'unseen';
