@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Platform, Share } from 'react-native';
+import { Platform } from 'react-native';
 import { BRAND } from '@/config/brand';
 import { hood, place } from '@/data';
+import { hasPopup, send, whole, type Message } from '@/data/send';
 import { clock } from '@/logic/itinerary';
 import { encodePlan, MAX_LINK, plain } from '@/logic/share';
 import { useStore, type Trip } from '@/store';
@@ -28,11 +29,9 @@ export function ShareSheet({ trip, open, onClose }: { trip: Trip; open: boolean;
 function Body({ trip }: { trip: Trip }) {
   const mine = useStore((s) => s.name).trim().split(/\s+/)[0] ?? '', [signed, setSigned] = useState(false), [name, setName] = useState(mine === 'You' ? '' : mine), [said, setSaid] = useState(''), [show, setShow] = useState('');
   const by = signed ? plain(name, 24) : '', url = shareUrl(trip, by);
-  const send = async (text: string, done: string) => {
-    try {
-      if (Platform.OS !== 'web') { await Share.share({ message: text }); return; }
-      await navigator.clipboard.writeText(text); setSaid(done); setShow('');
-    } catch { setSaid('Copy it from here:'); setShow(text); }
+  const share = async (m: Message, done: string) => {
+    const how = await send(m);
+    setSaid({ popup: '', copied: done, failed: 'Copy it from here:' }[how]); setShow(how === 'failed' ? whole(m) : '');
   };
   return (
     <>
@@ -40,8 +39,8 @@ function Body({ trip }: { trip: Trip }) {
       <Row wrap><Chip role="checkbox" title="Add my first name" on={signed} onPress={() => { setSigned(!signed); setSaid(''); setShow(''); }} /></Row>
       {signed && <Input label="First name" placeholder="First name" value={name} maxLength={24} onChangeText={(x) => { setName(x); setSaid(''); setShow(''); }} />}
       <Muted>The link holds this day’s name, stops, times and settings. It leaves out where you start and end, your taste and your friends.</Muted>
-      {url ? <Button title={Platform.OS === 'web' ? 'Copy link' : 'Share link'} onPress={() => send(url, 'Link copied. Paste it to whoever’s coming.')} /> : <T>This day is too long for a link. Send it as text instead.</T>}
-      <Button kind="quiet" title={Platform.OS === 'web' ? 'Copy as text' : 'Share as text'} onPress={() => send(shareText(trip), 'Copied as text.')} />
+      {url ? <Button title={hasPopup() ? 'Share link' : 'Copy link'} onPress={() => share({ url }, 'Link copied. Paste it to whoever’s coming.')} /> : <T>This day is too long for a link. Send it as text instead.</T>}
+      <Button kind="quiet" title={hasPopup() ? 'Share as text' : 'Copy as text'} onPress={() => share({ text: shareText(trip) }, 'Copied as text.')} />
       {!!said && <T bold>{said}</T>}
       {!!show && <T style={{ userSelect: 'text' }}>{show}</T>}
     </>

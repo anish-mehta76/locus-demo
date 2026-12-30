@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { inviteText, inviteUrl, readInvite } from '@/data/invite';
+import { inviteMessage, inviteUrl, readInvite } from '@/data/invite';
 
 it('invites with a line of its own, not a bare link', () => {
-  expect(inviteText('ana_t')).toMatch(/^Join me on Locus! .+\n/);
-  expect(inviteText('ana_t').endsWith(`\n${inviteUrl('ana_t')}`)).toBe(true);
+  expect(inviteMessage('ana_t').text).toMatch(/^Join me on Locus! .+/);
+  expect(inviteMessage('ana_t').url).toBe(inviteUrl('ana_t'));
   expect(inviteUrl('ana_t')).toMatch(/\/join\/#friend=ana_t$/);
 });
 it('reads back its own link and nothing else', () => {

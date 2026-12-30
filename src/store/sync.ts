@@ -1,6 +1,7 @@
 import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { call, Stale, supabase, type Remote } from '@/data/account';
+import { settlePhotos } from '@/data/my-photos';
 import { sitePage } from '@/data/opened';
 import { useRecovery } from '@/data/recovery';
 import { firstBase, merge, pick, sameData, type Synced } from '@/logic/merge';
@@ -145,9 +146,17 @@ export async function changePassword(current: string, next: string) {
   return { othersOut: !others.error };
 }
 const forget = (keep: Partial<Data> = {}) => { clearTimeout(timer); clearPeople(); useStore.getState().set({ ...blank, ...keep }); useSync.setState({ email: undefined, username: undefined, nameless: false, line: '' }); };
-/** Saves first. If that fails, you stay signed in, because signing out clears this device. */
+let warned = false;
+/**
+ * Saves first. If that fails, you stay signed in, because signing out clears this device.
+ * Photos the account can't take (it's full, say) stop it once with a warning. Asking again signs out without them.
+ */
 export async function signOut() {
-  if (useSync.getState().username) await sync();
+  if (useSync.getState().username) {
+    await sync();
+    if (!warned && (await settlePhotos())) { warned = true; throw Object.assign(new Error('photos waiting'), { code: 'photos_waiting' }); }
+  }
+  warned = false;
   await inLine(async () => { await supabase!.auth.signOut({ scope: 'local' }); const { onboarded, trips } = useStore.getState(); forget(onboarded ? {} : { trips }); }); // nothing is in the account until they've set up
 }
 /** Empties the account, or just this device without one. The account, its username, friends and blocks stay. If it fails, nothing is erased. */

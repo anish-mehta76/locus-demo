@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { firstBase, merge, same, sameData, type Synced } from '@/logic/merge';
 
-const none: Synced = { name: '', homeHood: 'h', favorites: [], least: [], swipes: {}, overrides: {}, checkins: [], wants: [], ranking: { great: [], fine: [], no: [] }, tips: {}, privacy: 'friends', trips: [], when: {}, visits: {}, duels: [], overrideAt: {} };
+const none: Synced = { name: '', homeHood: 'h', favorites: [], least: [], swipes: {}, overrides: {}, checkins: [], wants: [], ranking: { great: [], fine: [], no: [] }, tips: {}, privacy: 'friends', trips: [], when: {}, visits: {}, duels: [], overrideAt: {}, journal: {}, lists: [], challenges: {}, activity: false };
 const d = (p: Partial<Synced>): Synced => ({ ...none, ...p });
 const trip = (id: string, title = id) => ({ id, title }) as Synced['trips'][number];
 

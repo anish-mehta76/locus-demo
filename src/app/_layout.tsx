@@ -21,6 +21,8 @@ import { useFull } from '@/ui/full-screen';
 import { useLayout, useTheme } from '@/ui/theme';
 // These read the link that opened the website, so they have to load before the router tidies the address bar.
 import '@/data/invite';
+import '@/data/arrivals';
+import '@/data/my-photos'; // sends photos that are still waiting
 import '@/data/recovery';
 
 const TABS = [

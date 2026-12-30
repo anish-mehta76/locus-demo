@@ -2,6 +2,7 @@ import { Redirect, router } from 'expo-router';
 import { useMemo } from 'react';
 import { View } from 'react-native';
 import { categoryOf, hoodsOf, hood, place, placesIn } from '@/data';
+import { ChallengeNudge } from '@/features/challenges';
 import { ConfidenceTag } from '@/features/confidence-tag';
 import { WhichOne } from '@/features/which-one';
 import { PlaceRow, StatusBadge, StatusLine } from '@/features/shared';
@@ -41,6 +42,7 @@ export default function Home() {
         {top.length ? <View>{top.map((p) => <PlaceRow key={p.id} place={p} note={`Your number one in ${CATEGORY_LABEL[rankedAs(p)]}`} right={<Score score={scoreOf(s.ranking, p.id, categoryOf)} />} />)}</View> : <T>No favorites yet. Next time you go somewhere, open it here and tap “Been here”.</T>}
       </Section>
       <WhichOne />
+      <ChallengeNudge />
       <Section title="Try these next">{next.length ? <View>{next.map((p) => { const sure = confidenceOf(input, p, evidence); return <PlaceRow key={p.id} place={p} note={sure?.level === 'guess' ? sure.why : reasonFor(input, p)} right={<ConfidenceTag c={sure} />} />; })}</View> : <T>You’ve been everywhere on the {home.name} list. Go bother another neighborhood.</T>}</Section>
       {fresh && <Section title={fresh.st.level ? 'Next door' : 'You’re new here'}><StatusLine hoodId={fresh.h.id} s={fresh.st} /></Section>}
     </Page>

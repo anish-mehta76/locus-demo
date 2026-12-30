@@ -10,7 +10,7 @@ export function inviteUrl(username: string) {
   return `${site}${site === BRAND.site ? 'join/' : ''}#friend=${username}`;
 }
 /** What gets sent: a line from them, then the link. */
-export const inviteText = (username: string) => `Join me on ${BRAND.name}! We can share our favorite places and plan days out together.\n${inviteUrl(username)}`;
+export const inviteMessage = (username: string) => ({ text: `Join me on ${BRAND.name}! We can share our favorite places and plan days out together.`, url: inviteUrl(username) });
 export function readInvite(hash: string): string | null {
   const who = /^#friend=(.+)$/.exec(hash)?.[1]?.toLowerCase() ?? '';
   return USERNAME.test(who) ? who : null;

@@ -12,7 +12,7 @@ import type { ViewChoice, World } from '@/logic/ratings';
 import type { ScoreInput } from '@/logic/score';
 import { isExpert, statusFor } from '@/logic/status';
 import { savedPlaces } from './carry-over';
-import type { Category, Company, Mode, Place, Preference, Privacy, Rating, Swipe, Taste, TrustLevel, TrustMap, User } from '@/types';
+import type { Category, Collection, Company, Entry, Mode, Place, Preference, Privacy, Rating, Swipe, Taste, TrustLevel, TrustMap, User } from '@/types';
 import { usePeople } from './people';
 import { storage } from './storage';
 
@@ -31,6 +31,8 @@ export type Data = {
   /** When each place last told us something about you, so older signals can fade. */ when: Record<string, number>;
   /** Every time you've been, for places you go back to. */ visits: Record<string, number[]>;
   duels: Preference[]; /** When each taste score was last set by hand. */ overrideAt: Partial<Record<Category, number>>;
+  /** Visits they wrote about, by id. */ journal: Record<string, Entry>; lists: Collection[]; /** Challenges they've taken on, and when. */ challenges: Record<string, number>;
+  /** Friends may see when they went places, ranked and saved things. Off until they choose. */ activity: boolean;
   trips: Trip[]; view: ViewChoice; flown: string[]; /** Swipe sounds. */ sound: boolean;
   /** Looking around as Sam. None of it belongs to a real person, so it never goes to an account. */
   sample: boolean;
@@ -46,6 +48,10 @@ type Actions = {
   toggleWant(id: string): void;
   setTip(id: string, tip: string): void;
   setTrust(friend: string, c: Category, level?: TrustLevel): void;
+  /** Adds or replaces a journal entry. Writing about a visit also counts it. */ saveEntry(e: Entry): void;
+  removeEntry(id: string): void;
+  /** Adds or replaces a list. */ saveList(l: Collection): void;
+  removeList(id: string): void;
   saveTrip(t: Trip): void;
   removeTrip(id: string): void;
   loadDemoAccount(): Promise<void>;
@@ -53,7 +59,7 @@ type Actions = {
 export const FIRST_HOME = 'new-york-ny:forest-hills';
 export const blank: Data = {
   onboarded: false, name: '', homeHood: FIRST_HOME, favorites: [], least: [], swipes: {}, overrides: {}, checkins: [], wants: [], ranking: emptyRanking(), tips: {},
-  friends: [], incoming: [], outgoing: [], blocked: [], reported: [], trust: {}, privacy: 'friends', when: {}, visits: {}, duels: [], overrideAt: {}, trips: [], view: { view: 'locals' }, flown: [], sound: true, sample: false, account: null,
+  friends: [], incoming: [], outgoing: [], blocked: [], reported: [], trust: {}, privacy: 'friends', when: {}, visits: {}, duels: [], overrideAt: {}, journal: {}, lists: [], challenges: {}, activity: false, trips: [], view: { view: 'locals' }, flown: [], sound: true, sample: false, account: null,
 };
 const has = (id: string) => FRIENDS.some((f) => f.id === id);
 const DEMO_FRIENDS = { friends: ['u-bob', 'u-mei', 'u-priya', 'u-dante', 'u-ruth'].filter(has), incoming: ['u-theo'].filter(has) };
@@ -87,6 +93,14 @@ export const useStore = create<Data & Actions>()(persist((set) => ({
   toggleWant: (id) => set((d) => ({ wants: d.wants.includes(id) ? d.wants.filter((x) => x !== id) : [id, ...d.wants], ...(!d.wants.includes(id) && { when: { ...d.when, [id]: Date.now() } }) })),
   setTip: (id, tip) => set((d) => { const tips = { ...d.tips }; if (tip) tips[id] = tip; else delete tips[id]; return { tips }; }),
   setTrust: (f, c, level) => set((d) => { const mine = { ...d.trust[f] }; if (level) mine[c] = level; else delete mine[c]; return { trust: { ...d.trust, [f]: mine } }; }),
+  saveEntry: (e) => set((d) => {
+    const journal = { ...d.journal, [e.id]: e }, been = d.checkins.includes(e.placeId), had = d.visits[e.placeId] ?? [] /* `when` may be the day they ranked it, so it isn't used as a visit */, day = (n: number) => new Date(n).toDateString();
+    if (been && had.some((x) => day(x) === day(e.at))) return { journal };
+    return { journal, visits: { ...d.visits, [e.placeId]: [...had, e.at].sort((a, b) => a - b) }, ...(!been && { checkins: [...d.checkins, e.placeId], wants: d.wants.filter((x) => x !== e.placeId), when: { ...d.when, [e.placeId]: e.at } }) };
+  }),
+  removeEntry: (id) => set((d) => { const journal = { ...d.journal }; delete journal[id]; return { journal }; }),
+  saveList: (l) => set((d) => ({ lists: d.lists.some((x) => x.id === l.id) ? d.lists.map((x) => (x.id === l.id ? l : x)) : [l, ...d.lists] })),
+  removeList: (id) => set((d) => ({ lists: d.lists.filter((x) => x.id !== id) })),
   saveTrip: (t) => set((d) => ({ trips: [t, ...d.trips.filter((x) => x.id !== t.id)] })),
   removeTrip: (id) => set((d) => ({ trips: d.trips.filter((t) => t.id !== id) })),
   loadDemoAccount: async () => {

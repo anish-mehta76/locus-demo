@@ -145,7 +145,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
 export function Back({ label = 'Back' }: { label?: string }) {
   return <View style={{ alignItems: 'flex-start', marginLeft: -6 }}><Press label={label} onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))}><Row gap={2}><ChevronLeft size={22} color={useTheme().c.ink} strokeWidth={2.4} /><T v="small" bold>{label}</T></Row></Press></View>;
 }
-export const IN_APP = /^\/(home|explore|plan|friends|profile|city|hood|place|today|check|friend|trip)(\/|$)/;
+export const IN_APP = /^\/(home|explore|plan|friends|profile|city|hood|place|today|check|friend|trip|feed|journal|lists|list|decide|shared-list|challenges)(\/|$)/;
 /** Scrolling page with safe areas, a sensible measure and an optional pinned action. */
 export function Page({ children, back, footer, max = 720, top }: { children: ReactNode; back?: boolean; footer?: ReactNode; max?: number; top?: ReactNode }) {
   const t = useTheme(), inset = useSafeAreaInsets(), { gutter, wide } = useLayout();

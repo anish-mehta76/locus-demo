@@ -79,9 +79,9 @@ async function google(placeId) {
   return real ? answer : { ...answer, sample: true };
 }
 
-const RPC = {
-  ask_friend: ['wanted'], answer_friend: ['who', 'yes'], drop_friend: ['who'], block_person: ['who'], unblock_everyone: [], set_trust: ['who', 'on_category', 'how'], report_tip: ['who', 'place'], my_people: [], city_ratings: ['in_city'],
-  claim_username: ['wanted'], load_my_data: [], save_my_data: ['d', 'scores', 'base'], delete_my_account: [], reset_my_data: [] };
+// What the app may call and with which arguments, read from the database itself. Row and function rules still decide the rest.
+const RPC = Object.fromEntries((await db.query(`select p.proname, p.proretset as many, coalesce(p.proargnames[1:p.pronargs], '{}') as args from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')`)).rows.map((r) => [r.proname, r]));
 async function route(req, url, body) {
   const bearer = (req.headers.authorization ?? '').replace('Bearer ', ''), path = url.pathname;
   if (path === '/auth/v1/signup') {
@@ -119,12 +119,12 @@ async function route(req, url, body) {
   }
   const fn = path.replace('/rest/v1/rpc/', '');
   if (!Object.hasOwn(RPC, fn)) throw fail(404, 'PGRST202', `No function ${fn}`);
-  const args = RPC[fn];
+  const { args, many } = RPC[fn];
   return db.transaction(async (tx) => {
     await tx.query(`select set_config('request.uid', $1, true)`, [uid ?? '']);
     await tx.exec(`set local role ${uid ? 'authenticated' : 'anon'}`);
     const r = await tx.query(`select to_jsonb(x) as out from ${fn}(${args.map((a, i) => `${a} => $${i + 1}`).join(', ')}) x`, args.map((a) => body[a]));
-    return r.rows[0]?.out ?? null;
+    return many ? r.rows.map((x) => x.out) : r.rows[0]?.out ?? null; // a list for functions that return rows, as Supabase does
   });
 }
 createServer(async (req, res) => {

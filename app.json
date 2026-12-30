@@ -46,6 +46,14 @@
           "locationFullAccuracyPermission": false,
           "motionUsagePermission": false
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Lets you add photos to a visit in your journal. The app only gets the ones you choose.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
       ]
     ],
     "experiments": {

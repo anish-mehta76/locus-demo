@@ -4,6 +4,8 @@ import { Linking, View } from 'react-native';
 import { MOOD_LABEL, moodsOf, tagOf } from '@/config/tags';
 import { categoryOf, city, cityOfPlace, hood, place, useCity } from '@/data';
 import { BeenAgain } from '@/features/been-again';
+import { AddToList } from '@/features/collections';
+import { VisitLog } from '@/features/journal';
 import { GOOGLE } from '@/data/account';
 import { Celebrate, type Win } from '@/features/celebrate';
 import { ConfidenceTag } from '@/features/confidence-tag';
@@ -80,7 +82,8 @@ function Details({ p, around }: { p: Place; around: Place[] }) {
         {pile && <Row gap={14} style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 16 }}><Score score={scoreOf(s.ranking, id, categoryOf)} /><View style={{ flex: 1 }}><T v="item">Number {mine.indexOf(id) + 1} of {mine.length} in {CATEGORY_LABEL[rankedAs(p)]}</T><Muted>{BUCKETS.find((b) => b.id === pile)!.label}</Muted></View></Row>}
         {!been && <Row gap={12} style={{ alignItems: 'flex-start' }}><ConfidenceTag c={sure} /><View style={{ flex: 1 }}><T bold>{reasonFor(input, p)}</T>{sure && <Muted>{sure.why}.</Muted>}</View></Row>}
         <BeenAgain id={p.id} />
-        <Row wrap gap={10}><WantButton id={p.id} /><Button kind="quiet" icon={Sparkles} title="Build a day around it" onPress={() => router.push({ pathname: '/plan', params: { to: p.cityId, around: p.id } })} /></Row>
+        <VisitLog id={p.id} />
+        <Row wrap gap={10}><WantButton id={p.id} /><AddToList id={p.id} /><Button kind="quiet" icon={Sparkles} title="Build a day around it" onPress={() => router.push({ pathname: '/plan', params: { to: p.cityId, around: p.id } })} /></Row>
         <Section title={about.written ? 'About' : 'What to expect'}>
           <T style={{ fontSize: 17, lineHeight: 27 }}>{about.text}</T>
           {!!extras.length && <Chips list={extras} />}

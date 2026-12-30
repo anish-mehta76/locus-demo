@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { ACCOUNTS } from '@/data/account';
+import { useArrival } from '@/data/arrivals';
 import { useInvite } from '@/data/invite';
 import { useRecovery } from '@/data/recovery';
 import { BAD_USERNAME, newPasswordProblem, passwordProblem, signUpProblem, TOO_YOUNG, typeBirthday, USERNAME } from '@/logic/age';
@@ -22,6 +23,7 @@ const SAY: Record<string, string> = {
   gone: 'That account was deleted, so we signed you out. Sign in or make a new one here.',
   otp_expired: 'That link has expired or was already used. Ask for a new one.',
   email_address_not_authorized: 'We can’t send email to that address while the app is being tested.',
+  photos_waiting: 'Some journal photos aren’t in your account yet, and signing out would lose them. Tap Sign out again to leave without them.',
   wrong_password: 'That isn’t your current password.',
   same_password: 'That’s the password you have now. Pick a new one.',
   '23505': 'Someone has that one. Try another.',
@@ -97,7 +99,7 @@ export default function Account() {
   const t = useTheme(), [birthday, setBirthday] = useState(''), [agreed, setAgreed] = useState(false), [first, setFirst] = useState(''), [seen, setSeen] = useState(false);
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [forgot, setForgot] = useState(false), link = useRecovery((s) => s.link);
   const run = (job: () => Promise<unknown>) => { setBusy(true); setMsg(''); job().catch((e) => setMsg(say(e))).finally(() => setBusy(false)); };
-  const next = () => { if (!useSync.getState().nameless) router.replace(useInvite.getState().from ? '/invite' : useStore.getState().onboarded ? '/home' : '/onboarding'); };
+  const next = () => { if (!useSync.getState().nameless) router.replace(useInvite.getState().from ? '/invite' : useArrival.getState().at ? '/together' : useStore.getState().onboarded ? '/home' : '/onboarding'); };
   const note = !!msg && <T>{msg}</T>;
   if (!ACCOUNTS) return <Page back><T v="title">Accounts</T><T>Accounts aren’t switched on in this version. Everything saves on this device.</T></Page>;
   if (link || forgot) return <Reset email={email} onDone={() => { setForgot(false); setMsg(''); }} />;

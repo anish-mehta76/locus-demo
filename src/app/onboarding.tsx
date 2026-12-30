@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
+import { useArrival } from '@/data/arrivals';
 import { city, useCity } from '@/data';
 import { Deck } from '@/features/deck';
 import { makeHomeGuide } from '@/features/guide';
@@ -42,7 +43,7 @@ export default function Onboarding() {
     s.set({ onboarded: true, name: s.name.trim() || 'You', ...(s.account ? {} : DEMO_FRIENDS) });
     const guide = makeHomeGuide(useStore.getState());
     if (guide) s.saveTrip(guide);
-    router.replace('/home');
+    router.replace(useArrival.getState().at ? '/together' : '/home');
   };
   const top = <Row gap={14}><Button kind="plain" title="Back" onPress={() => go(-1)} /><View style={{ flex: 1 }}><Bar value={(n + 1) / STEPS.length} /></View></Row>;
 

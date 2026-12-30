@@ -25,6 +25,7 @@ describe('saving an account', () => {
     name: 'Ana', homeHood: 'c:h', favorites: ['p3', 'p1', 'p2'], least: ['p4'], swipes: { p1: 'like', p5: 'unseen' }, overrides: { food: 80 }, checkins: ['p3', 'p1', 'p2'], wants: ['p6', 'p4'],
     ranking: { great: ['p2', 'p1'], fine: [], no: ['p3'] }, tips: { p1: 'Go early' }, privacy: 'friends',
     when: { p1: 1798000000000 }, visits: { p1: [1797000000000, 1798000000000] }, duels: [{ win: 'p2', lose: 'p1', at: 1798000000001 }], overrideAt: { food: 1798000000002 },
+    journal: { e1: { id: 'e1', placeId: 'p1', at: 1798000000000, note: 'Corner table', best: ['The slice'], people: ['Bea'], again: true, shared: true } }, lists: [{ id: 'l1', title: 'Take my parents', placeIds: ['p2', 'p1'], ranked: true, notes: { p1: 'Quiet' }, at: 1798000000003 }], challenges: { kinds: 1798000000004 }, activity: true,
     trips: [{ id: 't1', title: 'Saturday', cityId: 'c', hoodIds: ['c:h'], mode: 'mix', options: { start: 600, end: 1320, weekday: 6, budget: 'medium', travel: 'walk', scope: 'city', startPoint: { lat: 1.5, lng: 2.5 } }, startName: 'My hotel', swipes: { p1: 'like' }, must: ['p1'], later: [], guide: 'public', own: true, stays: { p1: 45 }, from: 'u-bob',
       plan: { stops: [{ placeId: 'p1', arrive: 600, leave: 660, travelFromPrev: 0 }, { placeId: 'p2', arrive: 720, leave: 780, travelFromPrev: 10, meal: 'lunch' }], areas: ['c:h'], travelTotal: 10, travelToEnd: 0, spend: 40 } }],
   };

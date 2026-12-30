@@ -42,3 +42,14 @@ export const COMPANIES = ['solo', 'date', 'group', 'easy'] as const;
 export type Company = (typeof COMPANIES)[number];
 /** "Which of these two would you go back to?" */
 export type Preference = { win: string; lose: string; at: number };
+
+/** One visit worth remembering, to any kind of place: a meal, a show, a walk. Private unless `shared` is on. */
+export type Entry = {
+  id: string; placeId: string; /** When they went. */ at: number; note?: string;
+  /** What stood out: a dish, a painting, a view. */ best?: string[];
+  /** Who came, by name, and the friends among them by id. */ people?: string[]; friends?: string[];
+  /** Would go back. */ again?: boolean; /** Ids of photos, kept apart from this so saving stays quick. */ photos?: string[];
+  /** Friends can see this visit's note, highlights and photos. */ shared?: boolean;
+};
+/** A list someone makes themselves, of any kinds of place. In order when `ranked`. */
+export type Collection = { id: string; title: string; note?: string; placeIds: string[]; ranked: boolean; /** A line about a place, by place id. */ notes: Record<string, string>; at: number };

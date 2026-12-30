@@ -56,3 +56,17 @@ export type { LucideIcon } from 'lucide-react-native';
 
 export { default as Fish } from 'lucide-react-native/icons/fish';
 export { default as PawPrint } from 'lucide-react-native/icons/paw-print';
+export { default as Camera } from 'lucide-react-native/icons/camera';
+export { default as Image } from 'lucide-react-native/icons/image';
+export { default as Trophy } from 'lucide-react-native/icons/trophy';
+export { default as Flag } from 'lucide-react-native/icons/flag';
+export { default as Star } from 'lucide-react-native/icons/star';
+export { default as Heart } from 'lucide-react-native/icons/heart';
+export { default as CalendarDays } from 'lucide-react-native/icons/calendar-days';
+export { default as BookOpen } from 'lucide-react-native/icons/book-open';
+export { default as ThumbsUp } from 'lucide-react-native/icons/thumbs-up';
+export { default as ThumbsDown } from 'lucide-react-native/icons/thumbs-down';
+export { default as Lock } from 'lucide-react-native/icons/lock';
+export { default as LinkIcon } from 'lucide-react-native/icons/link';
+export { default as MessageCircle } from 'lucide-react-native/icons/message-circle';
+export { default as Vote } from 'lucide-react-native/icons/vote';

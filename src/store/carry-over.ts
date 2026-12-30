@@ -17,6 +17,8 @@ export function carryOver(d: Data, moved: MovedFile, area: (cityId: string) => s
   return {
     homeHood: moved.hoods[d.homeHood] ?? d.homeHood, checkins: list(d.checkins), wants: list(d.wants ?? []), favorites: list(d.favorites), least: list(d.least),
     swipes: keyed(d.swipes), tips: keyed(d.tips), when: keyed(d.when ?? {}), visits: keyed(d.visits ?? {}), duels, ranking: { great: list(great), fine: list(fine), no: list(no) },
+    journal: Object.fromEntries(Object.entries(d.journal ?? {}).map(([k, e]) => [k, { ...e, placeId: now(e.placeId) }] as const).filter(([, e]) => known(e.placeId))),
+    lists: (d.lists ?? []).map((l) => ({ ...l, placeIds: list(l.placeIds), notes: keyed(l.notes) })),
     trips: d.trips.flatMap((t) => {
       const all = t.plan.stops.map((s) => ({ ...s, placeId: now(s.placeId) })), left = all.filter((s) => known(s.placeId));
       if (!left.length) return [];
@@ -29,7 +31,7 @@ export function carryOver(d: Data, moved: MovedFile, area: (cityId: string) => s
   };
 }
 /** Every place id in the saved data. `when` is left out: it keeps dates for places since taken off every list, in cities that may not be loaded. */
-export const savedPlaces = (d: Data) => [...d.checkins, ...(d.wants ?? []), ...d.favorites, ...d.least, ...d.ranking.great, ...d.ranking.fine, ...d.ranking.no, ...Object.keys(d.swipes), ...Object.keys(d.tips), ...Object.keys(d.visits ?? {}), ...(d.duels ?? []).flatMap((x) => [x.win, x.lose]), ...d.trips.flatMap((t) => t.plan.stops.map((s) => s.placeId))];
+export const savedPlaces = (d: Data) => [...d.checkins, ...(d.wants ?? []), ...d.favorites, ...d.least, ...d.ranking.great, ...d.ranking.fine, ...d.ranking.no, ...Object.keys(d.swipes), ...Object.keys(d.tips), ...Object.keys(d.visits ?? {}), ...(d.duels ?? []).flatMap((x) => [x.win, x.lose]), ...Object.values(d.journal ?? {}).map((e) => e.placeId), ...(d.lists ?? []).flatMap((l) => l.placeIds), ...d.trips.flatMap((t) => t.plan.stops.map((s) => s.placeId))];
 /** Loads every city the data mentions. If the map has been updated since, returns the changes that follow places to their new ids. */
 export async function getReady(d: Data): Promise<Partial<Data>> {
   await Promise.all(citiesInUse(d).map(loadCity));
