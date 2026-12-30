@@ -6,12 +6,12 @@ import Animated, { LinearTransition, useReducedMotion } from 'react-native-reani
 import Svg, { Path } from 'react-native-svg';
 import { city, hood, hoodWord, searchCities, stateName, townFor } from '@/data';
 import { TAG, tagOf, type Tag } from '@/config/tags';
-import { FRIENDS } from '@/data/people';
 import { summary, whatItIs } from '@/logic/describe';
 import { miles } from '@/logic/geo';
 import { canSee, rank, viewScore, type ViewScore } from '@/logic/ratings';
 import { statusFor } from '@/logic/status';
 import { useStore, useViewLabel, useWorld } from '@/store';
+import { usePerson } from '@/store/people';
 import { CATEGORIES, CATEGORY_LABEL, type Category, type City, type Hood, type Place, type Taste, type View as RatingView } from '@/types';
 import type { Pin } from '@/ui/city-map';
 import { Bar, Button, Chip, Col, Input, Muted, Press, Row, Score, Segments, Sheet, T } from '@/ui/kit';
@@ -39,13 +39,14 @@ export function ViewSwitcher({ cityId }: { cityId?: string }) {
   );
 }
 export function FriendLine({ id, note }: { id: string; note?: string }) {
-  const t = useTheme(), u = FRIENDS.find((x) => x.id === id)!;
-  return <Row gap={12} style={{ minHeight: 56, flex: 1 }}><Avatar id={id} /><View style={{ flex: 1 }}><T v="item">{u.name}</T><Muted lines={1}>{note ?? `${hood(u.homeHood).name}. ${u.bio}`}</Muted></View><ChevronRight size={18} color={t.c.muted} /></Row>;
+  const t = useTheme(), u = usePerson(id);
+  if (!u) return null;
+  return <Row gap={12} style={{ minHeight: 56, flex: 1 }}><Avatar id={id} /><View style={{ flex: 1 }}><T v="item">{u.name}</T><Muted lines={1}>{note ?? [u.homeHood ? hood(u.homeHood).name : `@${u.username}`, u.bio].filter(Boolean).join('. ')}</Muted></View><ChevronRight size={18} color={t.c.muted} /></Row>;
 }
 export function Avatar({ id, size = 44 }: { id: string; size?: number }) {
-  const t = useTheme(), name = FRIENDS.find((u) => u.id === id)?.name ?? '?';
+  const t = useTheme(), name = usePerson(id)?.name || '?';
   const fills = [t.art.hot, t.art.mid, t.art.sun, t.art.near, t.art.far], n = [...id].reduce((s, c) => s + c.charCodeAt(0), 0) % 5;
-  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: fills[n], alignItems: 'center', justifyContent: 'center' }}><T color={n === 2 || n === 4 ? t.art.dark : t.art.light} style={{ fontFamily: t.font.head, fontSize: size * 0.46, lineHeight: size * 0.6 }}>{name[0]}</T></View>;
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: fills[n], alignItems: 'center', justifyContent: 'center' }}><T color={n === 2 || n === 4 ? t.art.dark : t.art.light} style={{ fontFamily: t.font.head, fontSize: size * 0.46, lineHeight: size * 0.6 }}>{name[0].toUpperCase()}</T></View>;
 }
 export function TooFew({ s }: { s: ViewScore }) {
   const v = useStore((x) => x.view), set = useStore((x) => x.set), label = useViewLabel();
@@ -159,7 +160,10 @@ export function HoodPicker({ hoods, picked, onPick, role = 'radio', limit = 18 }
     </Col>
   );
 }
-export const SampleNote = () => <Muted>Places are real, from Overture Maps, OpenStreetMap and Wikidata. Scores are samples from made-up people until real ones join.</Muted>;
+export function SampleNote() {
+  const real = useStore((s) => !!s.account);
+  return <Muted>Places are real, from Overture Maps, OpenStreetMap and Wikidata. {real ? 'Scores come from people on Locus. An average shows once three have rated a place.' : 'Scores are samples from made-up people.'}</Muted>;
+}
 /** Shown while a city's places load, and when they can't. */
 export function Loading({ name, failed, retry }: { name: string; failed: boolean; retry: () => void }) {
   return <Col gap={14} style={{ paddingVertical: 60, alignItems: 'center' }}>{failed ? <><T center>We couldn’t load {name}. Check your connection.</T><Button title="Try again" onPress={retry} /></> : <Muted>Opening {name}…</Muted>}</Col>;

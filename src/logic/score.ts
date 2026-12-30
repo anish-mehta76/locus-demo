@@ -73,5 +73,5 @@ export function reasonFor(i: ScoreInput, p: Place) {
   if (i.mode !== 'local' && p.fame === 3) return 'One of the ones everybody comes for';
   if (i.company && companyLift(p, i.company) >= 7) return COMPANY[i.company].good;
   const l = viewScore(i.world, p, { view: 'locals' });
-  return l.score !== null ? `${l.score.toFixed(1)} from ${l.count} sample locals` : p.blurb;
+  return l.score !== null ? `${l.score.toFixed(1)} from ${l.count} ${i.world.crowd ? '' : 'sample '}locals` : p.blurb;
 }

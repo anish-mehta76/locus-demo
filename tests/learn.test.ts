@@ -7,7 +7,7 @@ import { confidenceOf, dayConfidence } from '@/logic/confidence';
 import { evidenceFrom, learnKinds, learnTaste, nextPair, signalsFrom, tasteTrend, type History, type Signal } from '@/logic/learn';
 import { emptyRanking } from '@/logic/ranking';
 import { placeScore, reasonFor, type ScoreInput } from '@/logic/score';
-import { citiesInUse, stampUndated, useStore } from '@/store';
+import { blank, citiesInUse, stampUndated, useStore } from '@/store';
 import { carryOver, savedPlaces } from '@/store/carry-over';
 import { CATEGORIES, COMPANIES, type Place, type Taste } from '@/types';
 
@@ -107,7 +107,7 @@ describe('confidence', () => {
 });
 
 describe('the store', () => {
-  beforeEach(() => useStore.getState().deleteAccount());
+  beforeEach(() => useStore.getState().set(blank));
   const S = () => useStore.getState();
   it('dates what it is told, whichever way it comes in', () => {
     const [a, b, c, d] = all.map((p) => p.id);

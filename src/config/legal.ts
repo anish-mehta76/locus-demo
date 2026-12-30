@@ -6,6 +6,8 @@ export const LEGAL = {
   email: '[contact email]',
   /** A US state, such as "New York". */
   law: '[state]',
+  /** Where the Supabase project keeps its data: the project's region, such as "the United States". */
+  region: 'the United States',
   /** The day this text goes live. Change it whenever the text changes. */
   effective: '[effective date]',
 };

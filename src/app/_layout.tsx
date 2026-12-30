@@ -10,11 +10,11 @@ import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND } from '@/config/brand';
-import { city, loadCity, loadMoved, place } from '@/data';
 import { Loading } from '@/features/shared';
 import { OfflineNotice } from '@/features/offline';
-import { citiesInUse, stampUndated, useStore } from '@/store';
-import { carryOver, savedPlaces } from '@/store/carry-over';
+import { stampUndated, useStore } from '@/store';
+import { getReady } from '@/store/carry-over';
+import { startSync } from '@/store/sync';
 import { Compass, House, Route, User, Users } from '@/ui/icons';
 import { IN_APP, Press, Row, T } from '@/ui/kit';
 import { useFull } from '@/ui/full-screen';
@@ -52,13 +52,7 @@ function useBoot() {
     setState('wait');
     const go = () => {
       const d = useStore.getState(), saved = d.onboarded || d.trips.length > 0; // someone can plan a day before setting up
-      Promise.all((saved ? citiesInUse(d) : []).map(loadCity)).then(async () => {
-        // The map has been updated since: follow places to their new ids, and drop the ones that closed.
-        const stale = saved && (savedPlaces(d).some((i) => !place(i)) || city(d.homeHood.split(':')[0]).id !== d.homeHood.split(':')[0]);
-        if (stale) d.set(carryOver(d, await loadMoved(), (id) => city(id).id, place));
-        if (saved) stampUndated();
-        setState('ready');
-      }).catch(() => setState('failed'));
+      (saved ? getReady(d) : Promise.resolve({})).then((fix) => { d.set(fix); if (saved) stampUndated(); setState('ready'); startSync(); }).catch(() => setState('failed'));
     };
     if (useStore.persist.hasHydrated()) go(); else return useStore.persist.onFinishHydration(go);
   }, []);

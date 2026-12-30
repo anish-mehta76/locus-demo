@@ -7,6 +7,7 @@
     "@expo-google-fonts/outfit": "^0.4.3",
     "@mapbox/vector-tile": "^3.0.0",
     "@react-native-async-storage/async-storage": "^2.2.0",
+    "@supabase/supabase-js": "^2.121.0",
     "d3-delaunay": "^6.0.6",
     "d3-geo": "^3.1.2",
     "d3-interpolate": "^3.0.2",
@@ -36,6 +37,7 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/d3-delaunay": "^6.0.4",
     "@types/d3-geo": "^3.1.1",
     "@types/d3-interpolate": "^3.0.4",
@@ -53,7 +55,9 @@
     "typecheck": "tsc --noEmit",
     "export:web": "expo export --platform web",
     "preview": "expo export --platform web && node scripts/make-preview.mjs",
-    "test:db": "psql \"$TEST_DATABASE_URL\" -f supabase/privacy_test.sql"
+    "seed": "node scripts/make-seed.mjs",
+    "demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-supabase.mjs --app",
+    "demo:reset": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-supabase.mjs --app --reset"
   },
   "private": true
 }

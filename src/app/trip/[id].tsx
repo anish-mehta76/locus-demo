@@ -1,10 +1,11 @@
 import { CityBanner } from '@/ui/city-banner';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowDown, ArrowUp, Pencil, Plus, Repeat, Share2, Trash2, X } from '@/ui/icons';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hood, hoodsOf, place, placesIn } from '@/data';
+import { ACCOUNTS, GOOGLE } from '@/data/account';
 import { alternatives, bestOrder, clock, insertAt, isMeal, layOut, leftFar, planDay, problems, type DayOptions, type Plan } from '@/logic/itinerary';
 import { dayConfidence } from '@/logic/confidence';
 import { hoursSource } from '@/logic/hours';
@@ -46,7 +47,9 @@ function Day({ trip }: { trip: Trip }) {
   const [active, setActive] = useState(trip.plan.stops[0].placeId), [swap, setSwap] = useState<number | null>(null), [editing, setEditing] = useState(false), [adding, setAdding] = useState(false), [note, setNote] = useState(''), [sharing, setSharing] = useState(false), [peek, setPeek] = useState<string | null>(null);
   const [tops] = useState(() => new Map<string, number>());
   const status = useStatus(trip.hoodIds[0]);
-  const { plan, options: o } = trip;
+  const { plan, options: o } = trip, { swap: ask } = useLocalSearchParams<{ swap?: string }>();
+  // Sent back from the ratings check to replace one stop.
+  useEffect(() => { if (!ask) return; const i = plan.stops.findIndex((s) => s.placeId === ask); if (i >= 0) { setSwap(i); setActive(ask); } router.setParams({ swap: undefined }); }, [ask, plan]);
   const stops = plan.stops.map((s) => ({ ...s, p: place(s.placeId)! }));
   const input = useMemo(() => ({ places: placesIn(trip.hoodIds).filter((p) => trip.swipes[p.id] !== 'dislike'), hoods: hoodsOf(trip.cityId).filter((h) => trip.hoodIds.includes(h.id)), scoreOf: (p: Place) => placeScore(score, p), options: trip.options }), [trip, score]);
   const list = stops.map((s) => s.p), problem = stops.map((s) => (trip.own ? problems(s, s.p, o) : []));
@@ -173,6 +176,7 @@ function Day({ trip }: { trip: Trip }) {
           <Row wrap><Button kind="quiet" icon={Plus} title="Add a stop" onPress={() => setAdding(true)} />{trip.own && <Button kind="plain" title="Put it in the best order" onPress={tidy} style={{ paddingHorizontal: 12 }} />}</Row>
           {extra}
           {fits}
+          {ACCOUNTS && <Button kind="quiet" title={GOOGLE ? 'Check the ratings and hours' : 'Check the ratings'} onPress={() => router.push({ pathname: '/check/[id]', params: { id: trip.id } })} />}
           <Muted>Travel times are estimates, and walks use real streets once you update them. Check opening hours on Google Maps before you go; many of ours are typical, not confirmed.</Muted>
         </ScrollView>}
       </View>

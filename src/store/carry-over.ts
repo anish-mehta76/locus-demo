@@ -1,7 +1,8 @@
+import { city, loadCity, loadMoved, place as placeNow } from '@/data';
 import type { MovedFile } from '@/data/format';
 import { layOut } from '@/logic/itinerary';
 import type { Place } from '@/types';
-import type { Data } from '.';
+import { citiesInUse, type Data } from '.';
 
 /**
  * When a map update corrects a pin or folds a town into a bigger area, ids change. This moves everything
@@ -29,3 +30,9 @@ export function carryOver(d: Data, moved: MovedFile, area: (cityId: string) => s
 }
 /** Every place id in the saved data. `when` is left out: it keeps dates for places since taken off every list, in cities that may not be loaded. */
 export const savedPlaces = (d: Data) => [...d.checkins, ...(d.wants ?? []), ...d.favorites, ...d.least, ...d.ranking.great, ...d.ranking.fine, ...d.ranking.no, ...Object.keys(d.swipes), ...Object.keys(d.tips), ...Object.keys(d.visits ?? {}), ...(d.duels ?? []).flatMap((x) => [x.win, x.lose]), ...d.trips.flatMap((t) => t.plan.stops.map((s) => s.placeId))];
+/** Loads every city the data mentions. If the map has been updated since, returns the changes that follow places to their new ids. */
+export async function getReady(d: Data): Promise<Partial<Data>> {
+  await Promise.all(citiesInUse(d).map(loadCity));
+  const home = d.homeHood.split(':')[0], stale = savedPlaces(d).some((i) => !placeNow(i)) || city(home).id !== home;
+  return stale ? carryOver(d, await loadMoved(), (id) => city(id).id, placeNow) : {};
+}

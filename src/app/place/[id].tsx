@@ -4,6 +4,7 @@ import { Linking, View } from 'react-native';
 import { MOOD_LABEL, moodsOf, tagOf } from '@/config/tags';
 import { city, cityOfPlace, hood, place, useCity } from '@/data';
 import { BeenAgain } from '@/features/been-again';
+import { GOOGLE } from '@/data/account';
 import { Celebrate, type Win } from '@/features/celebrate';
 import { ConfidenceTag } from '@/features/confidence-tag';
 import { HoursPanel } from '@/features/hours';
@@ -20,7 +21,7 @@ import { reasonFor } from '@/logic/score';
 import { useEvidence, useScoreInput, useStore, useViewLabel, useWorld, visitedIn } from '@/store';
 import type { Place, View as RatingView } from '@/types';
 import { CityMap } from '@/ui/city-map';
-import { ExternalLink, Globe, MapPin, Phone, Sparkles, Ticket, type LucideIcon } from '@/ui/icons';
+import { Clock, ExternalLink, Globe, MapPin, Phone, Sparkles, Ticket, type LucideIcon } from '@/ui/icons';
 import { Back, Button, Col, Muted, Page, Press, Row, Score, Section, T } from '@/ui/kit';
 import { cheer } from '@/ui/motion';
 import { useLayout, useTheme } from '@/ui/theme';
@@ -96,6 +97,7 @@ function Details({ p, around }: { p: Place; around: Place[] }) {
             {m?.phone && <Fact icon={Phone} title={`(${m.phone.slice(0, 3)}) ${m.phone.slice(3, 6)}-${m.phone.slice(6)}`} note="Call" onPress={() => openLink(`tel:+1${m.phone}`)} />}
           </View>
           {p.path && <Button kind="quiet" icon={ExternalLink} title="Follow it on Google Maps" onPress={() => openLink(routeUrl(p))} />}
+          {GOOGLE && !p.path && <Button kind="quiet" icon={Clock} title="Check today’s hours" onPress={() => router.push({ pathname: '/today/[id]', params: { id: p.id } })} />}
           <Button kind="quiet" icon={ExternalLink} title={p.path ? 'Photos and reviews on Google Maps' : 'Hours, photos, reviews on Google Maps'} onPress={() => openLink(mapsUrl(p))} />
         </Section>}
         {!!near.length && <Section title="Make a day of it">

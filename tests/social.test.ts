@@ -64,6 +64,12 @@ describe('local taste', () => {
     expect(localProfile(world(), placesIn([FH]).slice(0, 3))).toBeNull();
     expect(localProfile({ ...world(), ratings: () => [] }, placesIn([FH]))).toBeNull();
   });
+  it('uses only the database’s averages for a real account', () => {
+    const real = (locals: number, everyone: number) => ({ ...world(), ratings: () => { throw new Error('sample ratings used'); }, crowd: () => ({ locals: { avg: 9, count: locals }, everyone: { avg: 8, count: everyone } }) });
+    const x = localProfile(real(5, 10), placesIn([FH]))!;
+    expect(x.favorites[0]).toMatchObject({ locals: 9, visitors: 7 });
+    expect(localProfile(real(5, 6), placesIn([FH]))).toBeNull(); // one visitor is a person, not an average
+  });
 });
 describe('going together', () => {
   it('leaves out private friends and strangers', () => expect(partyOf(world(), ['u-bob', 'u-ruth', 'u-lena', 'nobody']).map((x) => x.id)).toEqual(['u-bob']));

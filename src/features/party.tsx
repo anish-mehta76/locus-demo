@@ -24,7 +24,7 @@ export function PartyPicker({ cityId, value, onChange }: { cityId: string; value
     <Col gap={8}>
       <T v="item">Who’s coming?</T>
       <Row wrap><Chip title="Just me" on={!value.length} onPress={() => onChange([])} />{open.map((id) => <Chip key={id} role="checkbox" title={`${w.user(id)!.name}${w.user(id)!.cityId === cityId ? ', lives here' : ''}`} on={value.includes(id)} onPress={() => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id])} />)}</Row>
-      <Muted>{value.length ? 'We’ll balance everyone’s taste. The plan stays on this device until you share it.' : 'Pick friends to balance their tastes with yours.'}{hidden.length ? ` ${names(w, hidden)} ${hidden.length === 1 ? 'keeps' : 'keep'} their taste private, so we can’t plan for them. Add their picks as must-sees instead.` : ''}</Muted>
+      <Muted>{value.length ? 'We’ll balance everyone’s taste. Nobody sees the plan until you share it.' : 'Pick friends to balance their tastes with yours.'}{hidden.length ? ` ${names(w, hidden)} ${hidden.length === 1 ? 'keeps' : 'keep'} their taste private, so we can’t plan for them. Add their picks as must-sees instead.` : ''}</Muted>
     </Col>
   );
 }

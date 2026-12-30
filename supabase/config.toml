@@ -1,0 +1,9 @@
+# For the Supabase command-line tool. `db push --include-seed` runs migrations/ and then seed.sql.
+project_id = "locus"
+
+[db]
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]

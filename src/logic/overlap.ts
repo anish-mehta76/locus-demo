@@ -57,6 +57,12 @@ export function savedByFriends(w: World, listOf: (u: User) => string[], skip: st
 const mean = (n: number[]) => n.reduce((a, b) => a + b, 0) / n.length;
 /** How locals and visitors differ on one place. Null when either group is too small to average. */
 function gapAt(w: World, p: Place) {
+  if (w.crowd) {
+    // Real averages come ready-made from the database, which leaves out anything that would give someone away.
+    const c = w.crowd(p.id), away = c ? c.everyone.count - c.locals.count : 0;
+    if (!c || c.locals.count < RATINGS.minCount.locals || away < RATINGS.minCount.everyone) return null;
+    return { p, locals: c.locals.avg, visitors: (c.everyone.avg * c.everyone.count - c.locals.avg * c.locals.count) / away };
+  }
   const local = (id: string) => { const u = w.user(id); return !!u && w.isLocal(u, p.hoodId); };
   const locals = rowsFor(w, p, { view: 'locals' }), away = w.ratings(p.id).filter((r) => !w.blockedIds.has(r.userId) && !local(r.userId));
   // Same rule as every other average: private ratings only count in a group big enough to hide in.
