@@ -4,7 +4,7 @@ import { dayLine, hoursLine, hoursSource, nowAt, openState, parseLive, spansOn, 
 import { planDay, type DayOptions, type Plan } from '@/logic/itinerary';
 import { decodePlan, encodePlan, MAX_LINK, plain, rebuild } from '@/logic/share';
 import type { Place } from '@/types';
-import { handle, readAsk, sameplace } from '../supabase/functions/place-hours/index';
+import { handle, readAsk, sameplace, type Env } from '../supabase/functions/place-hours/hours';
 
 vi.mock('expo-location', () => ({ Accuracy: { Balanced: 3 } }));
 const NY = 'new-york-ny', known = (id: string) => CITIES.some((c) => c.id === id);
@@ -62,12 +62,13 @@ describe('live hours', () => {
   it('uses the clock where the place is', () => expect(nowAt(-300, new Date('2026-01-04T03:30:00Z'))).toEqual({ weekday: 6, minutes: 1350 }));
 });
 describe('the hours server', () => {
-  const env = { key: 'k', origins: ['https://ok.example'] }, ask = { name: 'Joe’s Pizza', lat: 40.7305, lng: -74.0021 };
+  const ask = { name: 'Joe’s Pizza', lat: 40.7305, lng: -74.0021 }, id = { placeId: 'new-york-ny~joe' };
+  const env: Env = { key: 'k', origins: ['https://ok.example'], who: async () => 'ok', start: async () => ask };
   const post = (body: unknown, origin = 'https://ok.example') => new Request('https://s.example/', { method: 'POST', headers: { origin, 'x-forwarded-for': String(Math.random()) }, body: JSON.stringify(body) });
   const google = (places: unknown) => vi.fn(async () => new Response(JSON.stringify({ places }))) as unknown as typeof fetch & ReturnType<typeof vi.fn>;
   const found = { displayName: { text: "Joe's Pizza Broadway" }, location: { latitude: 40.7306, longitude: -74.002 }, regularOpeningHours: { periods: [{ open: at(1, 10), close: at(1, 22) }] }, utcOffsetMinutes: -300, reviews: ['private'] };
   it('checks what it is asked', () => {
-    for (const bad of [null, 'x', {}, { ...ask, name: '' }, { ...ask, name: 'x'.repeat(121) }, { ...ask, lat: 91 }, { ...ask, lng: '1' }, { ...ask, lat: NaN }]) expect(readAsk(bad)).toBeNull();
+    for (const bad of [null, 'x', {}, { placeId: '' }, { placeId: 7 }, { placeId: 'x'.repeat(201) }, { name: 'Anything', lat: 1, lng: 1 }]) expect(readAsk(bad)).toBeNull();
   });
   it('only takes a match that is close and has the name', () => {
     expect(sameplace(ask, [{ ...found, displayName: { text: 'Bleecker Bagels' } }])).toBeUndefined();
@@ -75,7 +76,7 @@ describe('the hours server', () => {
     expect(sameplace(ask, [found])).toBe(found);
   });
   it('passes on only what the app shows, and tells everyone not to keep it', async () => {
-    const call = google([found]), r = await handle(post(ask), env, call), body = await r.json();
+    const call = google([found]), r = await handle(post(id), env, call), body = await r.json();
     expect(r.headers.get('cache-control')).toBe('no-store');
     expect(Object.keys(body).sort()).toEqual(['businessStatus', 'periods', 'thisWeek', 'url', 'utcOffsetMinutes']);
     expect(parseLive(body)!.spans).toEqual([[2040, 2760]]);
@@ -84,9 +85,19 @@ describe('the hours server', () => {
   });
   it('turns away other sites, and says when it is not set up', async () => {
     const call = google([found]);
-    expect((await handle(post(ask, 'https://evil.example'), env, call)).status).toBe(403);
-    expect((await handle(post(ask), { origins: env.origins }, call)).status).toBe(503);
+    expect((await handle(post(id, 'https://evil.example'), env, call)).status).toBe(403);
+    expect((await handle(post(id), { ...env, key: undefined }, call)).status).toBe(503);
     expect((await handle(post({ name: 1 }), env, call)).status).toBe(400);
+    expect(call).not.toHaveBeenCalled();
+  });
+  it('never asks Google for anyone who is signed out or not on the list, or once the day is used up', async () => {
+    const call = google([found]), start = vi.fn(env.start);
+    expect((await handle(post(id), { ...env, start, who: async () => 'signed-out' }, call)).status).toBe(401);
+    expect((await handle(post(id), { ...env, start, who: async () => 'not-listed' }, call)).status).toBe(403);
+    expect((await handle(post(id), { ...env, start, who: async () => { throw new Error('down'); } }, call)).status).toBe(502);
+    expect(start).not.toHaveBeenCalled(); // so strangers can't use up the count either
+    expect((await handle(post(id), { ...env, start: async () => ({ skip: 'limit' }) }, call)).status).toBe(429);
+    expect((await handle(post(id), { ...env, start: async () => ({ skip: 'missing' }) }, call)).status).toBe(404);
     expect(call).not.toHaveBeenCalled();
   });
 });
