@@ -8,10 +8,10 @@ import { hood, placesIn } from '@/data';
 import { describe, summary } from '@/logic/describe';
 import { useStore } from '@/store';
 import type { Place, Swipe } from '@/types';
-import { Art } from '@/ui/art';
 import { Bar, Col, IconButton, Muted, Row, Sheet, T } from '@/ui/kit';
 import { feel, MOTION } from '@/ui/motion';
 import { useTheme } from '@/ui/theme';
+import { PlacePhoto } from './photo';
 import { factLine, TagPill } from './shared';
 
 /** At home you're asked about places you may know. Somewhere new, only whether a place appeals. */
@@ -122,7 +122,7 @@ function Card({ place, depth, height, fling, onSettled, lean, stamps, onArmed, o
   return (
     <GestureDetector gesture={pan}>
       <Animated.View accessible={depth === 0} accessibilityLabel={`${place.name}. ${summary(place, h)}`} style={[{ position: 'absolute', left: 0, right: 0, height, borderRadius: 32, overflow: 'hidden', backgroundColor: t.c.card, ...t.shadow }, Platform.OS === 'web' && ({ touchAction: 'none', userSelect: 'none', cursor: 'grab' } as object), style]}>
-        <View style={{ flex: 1 }}><Art category={place.category} kind={place.kind} seed={place.id} height="100%" /></View>
+        <View style={{ flex: 1 }}><PlacePhoto place={place} height="100%" /></View>
         <View style={{ padding: 20, gap: 6 }}>
           <Row><TagPill place={place} /></Row>
           <T v="heading" lines={2}>{place.name}</T>

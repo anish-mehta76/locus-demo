@@ -12,7 +12,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND } from '@/config/brand';
 import { city, loadCity, loadMoved, place } from '@/data';
 import { Loading } from '@/features/shared';
-import { citiesInUse, useStore } from '@/store';
+import { OfflineNotice } from '@/features/offline';
+import { citiesInUse, stampUndated, useStore } from '@/store';
 import { carryOver, savedPlaces } from '@/store/carry-over';
 import { Compass, House, Route, User, Users } from '@/ui/icons';
 import { IN_APP, Press, Row, T } from '@/ui/kit';
@@ -55,6 +56,7 @@ function useBoot() {
         // The map has been updated since: follow places to their new ids, and drop the ones that closed.
         const stale = saved && (savedPlaces(d).some((i) => !place(i)) || city(d.homeHood.split(':')[0]).id !== d.homeHood.split(':')[0]);
         if (stale) d.set(carryOver(d, await loadMoved(), (id) => city(id).id, place));
+        if (saved) stampUndated();
         setState('ready');
       }).catch(() => setState('failed'));
     };
@@ -71,6 +73,7 @@ export default function Layout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.c.bg }}>
       <StatusBar style={t.dark ? 'light' : 'dark'} />
+      <OfflineNotice />
       <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
         {wide && inApp && !full && <Nav />}
         <View style={{ flex: 1, minWidth: 0 }}>

@@ -8,7 +8,7 @@ import type { CityData } from '.';
  */
 export type Box = [x0: number, y0: number, x1: number, y1: number];
 export type Shape = { h: Hood; d: string; box: Box };
-export type Borders = { flat: (p: LatLng) => { x: number; y: number }; shapes: Shape[]; parks: { name: string; d: string }[]; box: Box };
+export type Borders = { /** How much longitude is squeezed at this latitude. */ k: number; flat: (p: LatLng) => { x: number; y: number }; shapes: Shape[]; parks: { name: string; d: string }[]; box: Box };
 const UNIT = 1e5;
 const cache = new WeakMap<CityData, Borders>();
 export const around = (boxes: Box[]): Box => boxes.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
@@ -41,7 +41,7 @@ export function bordersOf(data: CityData): Borders {
     const cells = Delaunay.from(pts, (p) => p.x, (p) => p.y).voronoi([box[0] - 20000, box[1] - 20000, box[2] + 20000, box[3] + 20000]);
     shapes = data.hoods.flatMap((h, i) => { const d = cells.renderCell(i); return d ? [{ h, d, box }] : []; });
   }
-  const made: Borders = { flat, shapes, parks: (data.parks ?? []).map(([name, ...rings]) => ({ name, d: draw(rings).d })), box: around(shapes.map((s) => s.box)) };
+  const made: Borders = { k, flat, shapes, parks: (data.parks ?? []).map(([name, ...rings]) => ({ name, d: draw(rings).d })), box: around(shapes.map((s) => s.box)) };
   cache.set(data, made);
   return made;
 }

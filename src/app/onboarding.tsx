@@ -14,6 +14,7 @@ import { Check, Plus } from '@/ui/icons';
 import { Bar, Button, Col, Input, Muted, Page, Press, Row, T } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
 
+/** Only a home and one loved place are needed. Each step past that sharpens the picks, and says how. */
 const STEPS = ['you', 'loves', 'nopes', 'swipe', 'taste'] as const;
 const FRESH = { favorites: [], least: [], swipes: {} };
 export default function Onboarding() {
@@ -59,8 +60,8 @@ export default function Onboarding() {
     const found = near.filter((p) => !other.includes(p.id) && (!k || `${p.name} ${p.kind} ${p.category}`.toLowerCase().includes(k))).slice(0, 24);
     const toggle = (id: string) => s.set({ [key]: mine.includes(id) ? mine.filter((x) => x !== id) : mine.length < 3 ? [...mine, id] : mine });
     return (
-      <Page footer={<Button title={mine.length === 3 ? 'Next' : `Pick ${3 - mine.length} more`} disabled={mine.length < 3} onPress={() => go(1)} />}>{top}
-        <Col gap={6}><T v="title">{step === 'loves' ? 'Three places you’d take a friend' : 'Three you’d walk right past'}</T><Muted>{step === 'loves' ? 'The ones you’re a little smug about.' : 'No hard feelings. We won’t tell them.'}</Muted></Col>
+      <Page footer={<Button kind={step === 'nopes' && !mine.length ? 'quiet' : 'main'} title={mine.length ? 'Next' : step === 'loves' ? 'Pick at least one' : 'Skip this'} disabled={step === 'loves' && !mine.length} onPress={() => go(1)} />}>{top}
+        <Col gap={6}><T v="title">{step === 'loves' ? 'Where would you take a friend?' : 'Anywhere you’d walk right past?'}</T><Muted>{step === 'loves' ? 'One is enough, three is better. These set what we look for first.' : 'Up to three, or none. These keep the wrong kind of place out of your days.'}</Muted></Col>
         <SearchBox label="Search places" placeholder={`Search ${c.name} by name or type`} value={q} onChange={setQ} />
         <View>
           {!found.length && <T color={t.c.muted}>Nothing called “{q}” on our list. Try “noodles” or “park”.</T>}
@@ -70,12 +71,12 @@ export default function Onboarding() {
       </Page>
     );
   }
-  if (step === 'swipe') return <Page>{top}<Deck ask="been" places={deck} onSwipe={(p, x) => s.swipe(p.id, x)} onUndo={(p) => s.swipe(p.id)} onDone={onDone} /></Page>;
+  if (step === 'swipe') return <Page>{top}<Row style={{ justifyContent: 'space-between' }}><Muted style={{ flex: 1 }}>Each card sharpens your picks a little. Stop whenever you like.</Muted><Button kind="plain" title={Object.keys(s.swipes).length ? 'That’s enough' : 'Skip'} onPress={onDone} /></Row><Deck ask="been" places={deck} onSwipe={(p, x) => s.swipe(p.id, x)} onUndo={(p) => s.swipe(p.id)} onDone={onDone} /></Page>;
   return (
     <Page footer={<Button title="Looks right" onPress={finish} />}>{top}
       <T v="title">{tasteSummary(taste)}</T>
       <TasteBars taste={taste} onChange={(x, v) => s.set({ overrides: { ...s.overrides, [x]: v } })} />
-      <Muted>Wrong about something? Nudge it. You can change this any time under You.</Muted>
+      <Muted>{Object.keys(s.swipes).length ? 'Wrong about something? Nudge it.' : 'This is a first guess from very little. Nudge anything that’s off.'} It keeps learning as you save, skip and visit places, and you can change it any time under You.</Muted>
     </Page>
   );
 }

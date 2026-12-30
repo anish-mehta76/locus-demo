@@ -16,7 +16,7 @@ export const TAG: Record<Tag, Look> = {
   outdoors: { many: 'Parks and beaches', one: 'Outdoors', light: ['#DBF3DD', '#17602F'], dark: ['#173B28', '#8BE5AE'], kinds: ['park', 'garden', 'trail', 'beach'] },
   walks: { many: 'Walks and rides', one: 'Walk or ride', light: ['#D6F2EF', '#0B5A55'], dark: ['#123B39', '#86E0D8'], kinds: ['walk', 'bike ride', 'shopping street'] },
   movies: { many: 'Movies', one: 'Movies', light: ['#E4E7EC', '#36424F'], dark: ['#2C363F', '#C6D1DB'], kinds: ['cinema'] },
-  shopping: { many: 'Shopping', one: 'Shopping', light: ['#E9F5C6', '#465A05'], dark: ['#2F3A12', '#CDE97F'], kinds: ['books', 'records', 'vintage', 'market', 'boutique', 'gifts', 'department store'] },
+  shopping: { many: 'Shopping', one: 'Shopping', light: ['#E9F5C6', '#465A05'], dark: ['#2F3A12', '#CDE97F'], kinds: ['books', 'records', 'music shop', 'vintage', 'market', 'boutique', 'gifts', 'department store'] },
 };
 const byKind = new Map(TAGS.flatMap((t) => TAG[t].kinds.map((k) => [k, t] as const)));
 export const tagOf = (p: Pick<Place, 'kind'>): Tag => byKind.get(p.kind) ?? 'sights';

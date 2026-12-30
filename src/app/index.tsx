@@ -22,9 +22,10 @@ export default function Landing() {
       <View style={{ flexDirection: tablet ? 'row' : 'column-reverse', gap: tablet ? 44 : 18, alignItems: tablet ? 'center' : undefined }}>
         <Col gap={16} style={{ flex: tablet ? 1 : undefined }}>
           <T v="hero" style={tablet ? { fontSize: 60, lineHeight: 62 } : width < 360 ? { fontSize: 38, lineHeight: 41 } : undefined}>{'One day in town? Do what locals\u00a0do.'}</T>
-          <T>Tell us what you love at home. We’ll turn it into one good day somewhere else.</T>
-          <Button title="Make my first day" onPress={() => router.push('/onboarding')} />
-          <Button kind="quiet" title={busy ? 'Opening…' : 'Look around as Sam (demo)'} disabled={busy} onPress={demo} />
+          <T>Pick a place and we’ll plan you one good day there. Tell us what you love at home and the next one will fit you better.</T>
+          <Button title="Plan a day now" onPress={() => router.push('/plan')} />
+          <Button kind="quiet" title="Teach it my taste first" onPress={() => router.push('/onboarding')} />
+          <View style={{ alignItems: 'center' }}><Button kind="plain" title={busy ? 'Opening…' : 'Look around as Sam (demo)'} disabled={busy} onPress={demo} /></View>
           {failed && <T>That didn’t load. Check your connection and try again.</T>}
         </Col>
         <View style={{ flex: tablet ? 1.1 : undefined }}><USMap state={state} onState={setState} onCity={(id) => router.push({ pathname: '/city/[id]', params: { id } })} /><Muted center>{COUNT} cities, {HOODS.toLocaleString('en-US')} neighborhoods</Muted></View>

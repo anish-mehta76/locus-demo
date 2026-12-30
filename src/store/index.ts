@@ -6,29 +6,37 @@ import { cityOfPlace, hood, loadCity, place, placesIn } from '@/data';
 import { FRIENDS, sampleRatings, sampleUser } from '@/data/people';
 import { firstWants } from '@/logic/visits';
 import type { DayOptions, Plan } from '@/logic/itinerary';
-import { emptyRanking, ordered, scoreOf, type Ranking } from '@/logic/ranking';
-import type { ViewChoice, World } from '@/logic/ratings';
+import { evidenceFrom, learnKinds, learnTaste, signalsFrom, tasteTrend, type Evidence } from '@/logic/learn';
+import { bucketOf, emptyRanking, ordered, scoreOf, type Ranking } from '@/logic/ranking';
+import { canSee, type ViewChoice, type World } from '@/logic/ratings';
 import type { ScoreInput } from '@/logic/score';
 import { isExpert, statusFor } from '@/logic/status';
-import { tasteFrom } from '@/logic/taste';
-import type { Category, Mode, Place, Privacy, Rating, Swipe, Taste, TrustLevel, TrustMap, User } from '@/types';
+import { savedPlaces } from './carry-over';
+import type { Category, Company, Mode, Place, Preference, Privacy, Rating, Swipe, Taste, TrustLevel, TrustMap, User } from '@/types';
 
 export type Trip = {
   id: string; title: string; cityId: string; hoodIds: string[]; mode: Mode; options: DayOptions; startName?: string; endName?: string;
   swipes: Record<string, Swipe>; view?: ViewChoice; must: string[]; pickedBy?: Record<string, string>; later: string[]; plan: Plan; guide?: 'public' | 'private';
   /** Set once someone arranges the day themselves: from then on their order stands, and these are the visits they've made longer or shorter. */ own?: boolean; stays?: Record<string, number>;
   /** The friend whose guide this started from. */ from?: string;
+  /** Friends coming along, whose tastes count too. */ party?: string[];
+  /** The name on the link this was copied from. */ sharedBy?: string;
 };
 export type Data = {
   onboarded: boolean; name: string; homeHood: string; favorites: string[]; least: string[]; swipes: Record<string, Swipe>;
   overrides: Partial<Taste>; checkins: string[]; /** Want to go, newest first. */ wants: string[]; ranking: Ranking; tips: Record<string, string>;
   friends: string[]; incoming: string[]; outgoing: string[]; blocked: string[]; reported: string[]; trust: TrustMap; privacy: Privacy;
+  /** When each place last told us something about you, so older signals can fade. */ when: Record<string, number>;
+  /** Every time you've been, for places you go back to. */ visits: Record<string, number[]>;
+  duels: Preference[]; /** When each taste score was last set by hand. */ overrideAt: Partial<Record<Category, number>>;
   trips: Trip[]; view: ViewChoice; flown: string[]; /** Swipe sounds. */ sound: boolean;
 };
 type Actions = {
   set(p: Partial<Data>): void;
   swipe(id: string, s?: Swipe): void;
   checkIn(id: string): void;
+  /** Went back to somewhere they'd been. */ revisit(id: string): void;
+  /** Answered "which would you go back to?" */ prefer(win: string, lose: string): void;
   toggleWant(id: string): void;
   setTip(id: string, tip: string): void;
   setTrust(friend: string, c: Category, level?: TrustLevel): void;
@@ -40,7 +48,7 @@ type Actions = {
 export const FIRST_HOME = 'new-york-ny:forest-hills';
 const blank: Data = {
   onboarded: false, name: '', homeHood: FIRST_HOME, favorites: [], least: [], swipes: {}, overrides: {}, checkins: [], wants: [], ranking: emptyRanking(), tips: {},
-  friends: [], incoming: [], outgoing: [], blocked: [], reported: [], trust: {}, privacy: 'friends', trips: [], view: { view: 'locals' }, flown: [], sound: true,
+  friends: [], incoming: [], outgoing: [], blocked: [], reported: [], trust: {}, privacy: 'friends', when: {}, visits: {}, duels: [], overrideAt: {}, trips: [], view: { view: 'locals' }, flown: [], sound: true,
 };
 const has = (id: string) => FRIENDS.some((f) => f.id === id);
 const DEMO_FRIENDS = { friends: ['u-bob', 'u-mei', 'u-priya', 'u-dante', 'u-ruth'].filter(has), incoming: ['u-theo'].filter(has) };
@@ -52,12 +60,33 @@ const storage = {
   removeItem: async (k: string) => { memory.delete(k); try { await AsyncStorage.removeItem(k); } catch { /* nothing stored */ } },
 };
 
+type Dated = Pick<Data, 'when' | 'overrideAt'>;
+/** Dates whatever this change added or moved, so what we learn from it can fade with time. */
+function stamp(d: Data, p: Partial<Data>, now = Date.now()): Partial<Dated> {
+  if (p.when) return {}; // brings its own dates
+  const n = { ...d, ...p }, ids = new Set<string>(), out: Partial<Dated> = {};
+  for (const k of ['favorites', 'least', 'wants', 'checkins'] as const) if (p[k]) { const had = new Set(d[k]); n[k].forEach((id) => { if (!had.has(id)) ids.add(id); }); }
+  if (p.ranking) ordered(p.ranking).forEach((id) => { if (bucketOf(p.ranking!, id) !== bucketOf(d.ranking, id)) ids.add(id); });
+  if (p.swipes) Object.keys(p.swipes).forEach((id) => { if (p.swipes![id] !== d.swipes[id]) ids.add(id); });
+  if (ids.size) out.when = { ...d.when, ...Object.fromEntries([...ids].map((id) => [id, now])) };
+  if (p.overrides && !p.overrideAt) out.overrideAt = Object.fromEntries((Object.keys(p.overrides) as Category[]).map((c) => [c, p.overrides![c] === d.overrides[c] ? d.overrideAt[c] ?? now : now]));
+  return out;
+}
+
 export const useStore = create<Data & Actions>()(persist((set) => ({
   ...blank,
-  set: (p) => set(p),
-  swipe: (id, s) => set((d) => { const swipes = { ...d.swipes }; if (s) swipes[id] = s; else delete swipes[id]; return { swipes }; }),
-  checkIn: (id) => set((d) => (d.checkins.includes(id) ? d : { checkins: [...d.checkins, id], wants: d.wants.filter((x) => x !== id) })),
-  toggleWant: (id) => set((d) => ({ wants: d.wants.includes(id) ? d.wants.filter((x) => x !== id) : [id, ...d.wants] })),
+  set: (p) => set((d) => ({ ...p, ...stamp(d, p) })),
+  swipe: (id, s) => set((d) => { const swipes = { ...d.swipes }; if (s) swipes[id] = s; else delete swipes[id]; return { swipes, ...stamp(d, { swipes }) }; }),
+  checkIn: (id) => set((d) => (d.checkins.includes(id) ? d : { checkins: [...d.checkins, id], wants: d.wants.filter((x) => x !== id), when: { ...d.when, [id]: Date.now() }, visits: { ...d.visits, [id]: [Date.now()] } })),
+  // Someone may have first been before visits were kept, so that one still counts as the first.
+  revisit: (id) => set((d) => ({ visits: { ...d.visits, [id]: [...(d.visits[id] ?? [d.when[id] ?? Date.now()]), Date.now()] } })),
+  prefer: (win, lose) => set((d) => {
+    const duels = [...d.duels, { win, lose, at: Date.now() }], b = bucketOf(d.ranking, win), list = b ? d.ranking[b] : [];
+    // Two in the same pile, the wrong way round: the winner moves up to just above the other.
+    if (!b || !list.includes(lose) || list.indexOf(win) < list.indexOf(lose)) return { duels };
+    return { duels, ranking: { ...d.ranking, [b]: list.flatMap((x) => (x === win ? [] : x === lose ? [win, lose] : [x])) } };
+  }),
+  toggleWant: (id) => set((d) => ({ wants: d.wants.includes(id) ? d.wants.filter((x) => x !== id) : [id, ...d.wants], ...(!d.wants.includes(id) && { when: { ...d.when, [id]: Date.now() } }) })),
   setTip: (id, tip) => set((d) => { const tips = { ...d.tips }; if (tip) tips[id] = tip; else delete tips[id]; return { tips }; }),
   setTrust: (f, c, level) => set((d) => { const mine = { ...d.trust[f] }; if (level) mine[c] = level; else delete mine[c]; return { trust: { ...d.trust, [f]: mine } }; }),
   saveTrip: (t) => set((d) => ({ trips: [t, ...d.trips.filter((x) => x.id !== t.id)] })),
@@ -68,8 +97,10 @@ export const useStore = create<Data & Actions>()(persist((set) => ({
     const known = (h: string, n: number) => placesIn([h]).map((p) => ({ id: p.id, n: sampleRatings(p).filter((r) => DEMO_FRIENDS.friends.includes(r.userId)).length })).sort((a, b) => b.n - a.n).slice(0, n).map((x) => x.id);
     const local = known(FIRST_HOME, 6), rest = [...known('new-york-ny:astoria', 3), ...known('chicago-il:pilsen', 3)];
     const been = [...local, ...rest], parks = placesIn([FIRST_HOME]).filter((p) => p.category === 'parks' && !been.includes(p.id)).map((p) => p.id).slice(0, 2);
+    // Dates a couple of weeks apart, so Sam reads like someone who has used this a while.
+    const day = 864e5, when = Object.fromEntries([...been, ...parks].map((id, i) => [id, Date.now() - (i + 1) * 16 * day]));
     set({
-      ...blank, ...DEMO_FRIENDS, onboarded: true, name: 'Sam', checkins: [...been, ...parks], wants: firstWants([FIRST_HOME, 'new-york-ny:astoria', 'chicago-il:pilsen'].flatMap((h) => placesIn([h])), [...been, ...parks]),
+      ...blank, ...DEMO_FRIENDS, when, visits: Object.fromEntries(Object.entries(when).map(([id, at]) => [id, [at]])), overrideAt: { museums: Date.now() - 200 * day }, onboarded: true, name: 'Sam', checkins: [...been, ...parks], wants: firstWants([FIRST_HOME, 'new-york-ny:astoria', 'chicago-il:pilsen'].flatMap((h) => placesIn([h])), [...been, ...parks]),
       favorites: local.slice(0, 3), ranking: { great: been, fine: parks, no: [] },
       swipes: Object.fromEntries(placesIn([FIRST_HOME]).filter((p) => p.category === 'food' && !been.includes(p.id)).slice(0, 4).map((p) => [p.id, 'like' as const])),
       overrides: { museums: 30 }, trust: { 'u-bob': { food: 'medium' } },
@@ -78,9 +109,19 @@ export const useStore = create<Data & Actions>()(persist((set) => ({
   deleteAccount: () => set(blank),
 }), { name: 'localist-v2' /* the old app name; changing it would drop saved data */, storage: createJSONStorage(() => storage) }));
 export { DEMO_FRIENDS };
+/** Saves from before dates were kept start fading from now. Run once the saved data is in; it does nothing after the first time. */
+export function stampUndated() {
+  const d = useStore.getState(), now = Date.now();
+  const ids = [...d.favorites, ...d.least, ...d.wants, ...d.checkins, ...ordered(d.ranking), ...Object.keys(d.swipes)].filter((id) => d.when[id] === undefined), set = (Object.keys(d.overrides) as Category[]).filter((c) => d.overrideAt[c] === undefined);
+  if (ids.length || set.length) useStore.setState({ when: { ...d.when, ...Object.fromEntries(ids.map((id) => [id, now])) }, overrideAt: { ...d.overrideAt, ...Object.fromEntries(set.map((c) => [c, now])) } });
+}
 
-/** Every city the saved data mentions. They load before the app opens, so screens can read places directly. */
-export const citiesInUse = (d: Data) => [...new Set([d.homeHood.split(':')[0], ...[...d.checkins, ...d.wants, ...ordered(d.ranking), ...d.favorites, ...d.least, ...Object.keys(d.swipes)].map(cityOfPlace), ...d.trips.map((t) => t.cityId)])];
+/**
+ * Every city the saved data mentions. They load before the app opens, so screens can read places directly.
+ * It covers everything `carryOver` looks at, since that lets go of places it can't find.
+ * Until someone sets up, their home is only a placeholder. Counting it would ask for a city they never opened, which fails offline.
+ */
+export const citiesInUse = (d: Data) => [...new Set([...(d.onboarded ? [d.homeHood.split(':')[0]] : []), ...savedPlaces(d).map(cityOfPlace), ...d.trips.map((t) => t.cityId)])];
 
 export function visitedIn(checkins: string[], hoodId: string) {
   const all = new Set(placesIn([hoodId]).map((p) => p.id));
@@ -92,14 +133,24 @@ export function useBeenHoods() {
   const c = useStore((s) => s.checkins);
   return useMemo(() => [...new Set(c.flatMap((id) => place(id)?.hoodId ?? []))].map((id) => ({ id, s: visitedIn(c, id) })).sort((a, b) => b.s.share - a.s.share), [c]);
 }
+/** Everything they've done that says something about their taste. */
+function useSignals() {
+  const favorites = useStore((s) => s.favorites), least = useStore((s) => s.least), swipes = useStore((s) => s.swipes), wants = useStore((s) => s.wants), checkins = useStore((s) => s.checkins);
+  const ranking = useStore((s) => s.ranking), when = useStore((s) => s.when), visits = useStore((s) => s.visits), duels = useStore((s) => s.duels);
+  return useMemo(() => signalsFrom({ favorites, least, swipes, wants, checkins, ranking, when, visits, duels }, place), [favorites, least, swipes, wants, checkins, ranking, when, visits, duels]);
+}
 export function useTaste(): Taste {
-  const favorites = useStore((s) => s.favorites), least = useStore((s) => s.least), swipes = useStore((s) => s.swipes), overrides = useStore((s) => s.overrides), ranking = useStore((s) => s.ranking);
-  return useMemo(() => {
-    const get = (ids: string[]) => ids.map(place).filter((p): p is Place => !!p);
-    // Where you put a place after going beats what you guessed from a card.
-    const felt: Record<string, Swipe> = { ...swipes, ...Object.fromEntries([...ranking.great.map((i) => [i, 'like']), ...ranking.fine.map((i) => [i, 'unseen']), ...ranking.no.map((i) => [i, 'dislike'])]) };
-    return tasteFrom({ favorites: get(favorites), least: get(least), swipes: Object.entries(felt).flatMap(([id, swipe]) => { const p = place(id); return p ? [{ place: p, swipe }] : []; }) }, overrides);
-  }, [favorites, least, swipes, overrides, ranking]);
+  const signals = useSignals(), overrides = useStore((s) => s.overrides), at = useStore((s) => s.overrideAt);
+  return useMemo(() => learnTaste(signals, overrides, at), [signals, overrides, at]);
+}
+/** Which kinds of place they lean toward, -1 to 1. */
+export function useKinds(): Record<string, number> { const signals = useSignals(); return useMemo(() => learnKinds(signals), [signals]); }
+/** How much we have to go on, for saying how sure we are. */
+export function useEvidence(): Evidence { const signals = useSignals(), overrides = useStore((s) => s.overrides); return useMemo(() => evidenceFrom(signals, overrides), [signals, overrides]); }
+/** "Lately: more live shows, less shopping." Null when nothing has moved. */
+export function useTasteTrend(): string | null {
+  const signals = useSignals(), overrides = useStore((s) => s.overrides), at = useStore((s) => s.overrideAt);
+  return useMemo(() => tasteTrend(signals, overrides, at), [signals, overrides, at]);
 }
 export function useWorld(): World {
   const name = useStore((s) => s.name), homeHood = useStore((s) => s.homeHood), ranking = useStore((s) => s.ranking), tips = useStore((s) => s.tips), checkins = useStore((s) => s.checkins);
@@ -116,9 +167,11 @@ export function useWorld(): World {
     };
   }, [name, homeHood, ranking, tips, checkins, friends, blocked, privacy]);
 }
-export function useScoreInput(mode: Mode, swipes: Record<string, Swipe>, view?: ViewChoice): ScoreInput {
-  const world = useWorld(), taste = useTaste(), trust = useStore((s) => s.trust);
-  return useMemo(() => ({ world, taste, trust, swipes, mode, view }), [world, taste, trust, swipes, mode, view]);
+export function useScoreInput(mode: Mode, swipes: Record<string, Swipe>, view?: ViewChoice, { company, party }: { company?: Company; party?: ScoreInput['party'] } = {}): ScoreInput {
+  const world = useWorld(), taste = useTaste(), kinds = useKinds(), trust = useStore((s) => s.trust), key = JSON.stringify(party ?? []);
+  // By content, so a list written inline doesn't rescore the whole city on every render.
+  const along = useMemo(() => { const x = JSON.parse(key) as NonNullable<ScoreInput['party']>; return x.length ? x : undefined; }, [key]);
+  return useMemo(() => ({ world, taste, kinds, trust, swipes, mode, view, company, party: along }), [world, taste, kinds, trust, swipes, mode, view, company, along]);
 }
 /** What the rating views fall back to on screen: "Bob", "Friends", and so on. */
 export function useViewLabel() {

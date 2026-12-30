@@ -2,20 +2,31 @@ import { CityBanner } from '@/ui/city-banner';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowDown, ArrowUp, Pencil, Plus, Repeat, Share2, Trash2, X } from '@/ui/icons';
 import { useMemo, useState } from 'react';
-import { Platform, ScrollView, Share, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BRAND } from '@/config/brand';
 import { hood, hoodsOf, place, placesIn } from '@/data';
 import { alternatives, bestOrder, clock, insertAt, isMeal, layOut, leftFar, planDay, problems, type DayOptions, type Plan } from '@/logic/itinerary';
+import { dayConfidence } from '@/logic/confidence';
+import { hoursSource } from '@/logic/hours';
+import { km } from '@/logic/geo';
 import { placeScore, reasonFor } from '@/logic/score';
+import { tagOf } from '@/config/tags';
+import { useStreetRoutes } from '@/logic/street-route';
+import { ConfidenceTag } from '@/features/confidence-tag';
+import { HoursPill } from '@/features/hours';
+import { PartyFit, useParty } from '@/features/party';
+import { PlacePhoto } from '@/features/photo';
+import { PlacePreview } from '@/features/place-preview';
+import { ShareSheet } from '@/features/share-sheet';
+import { DayIntro, useWhy, WhyStop } from '@/features/why';
+import type { Pin } from '@/ui/city-map';
 import { DayDetails, LONG } from '@/features/day-details';
 import { FinderBar, FinderResults, useFinder } from '@/features/finder';
-import { factLine, KindDot, openPlace, TagPill } from '@/features/shared';
+import { factLine, KindDot, TagPill } from '@/features/shared';
 import { summary } from '@/logic/describe';
 import { directionsUrl, openLink, routeUrl } from '../place/[id]';
-import { useScoreInput, useStatus, useStore, type Trip } from '@/store';
+import { useEvidence, useScoreInput, useStatus, useStore, type Trip } from '@/store';
 import type { Place } from '@/types';
-import { Art } from '@/ui/art';
 import { PlanMap, StopIndex } from '@/features/plan-card';
 import { Back, Button, Chip, Col, IconButton, Input, Muted, Page, Press, Row, Sheet, T } from '@/ui/kit';
 import { TAB_SPACE, useLayout, useTheme } from '@/ui/theme';
@@ -31,8 +42,8 @@ const near = (n: number) => `${Math.floor(n / 60) ? `${Math.floor(n / 60)} hr ` 
 
 function Day({ trip }: { trip: Trip }) {
   const t = useTheme(), { wide, gutter, height } = useLayout(), inset = useSafeAreaInsets(), save = useStore((s) => s.saveTrip), remove = useStore((s) => s.removeTrip);
-  const score = useScoreInput(trip.mode, trip.swipes, trip.view);
-  const [active, setActive] = useState(trip.plan.stops[0].placeId), [swap, setSwap] = useState<number | null>(null), [editing, setEditing] = useState(false), [adding, setAdding] = useState(false), [note, setNote] = useState(''), [shareText, setShareText] = useState('');
+  const score = useScoreInput(trip.mode, trip.swipes, trip.view, { company: trip.options.company, party: useParty(trip.party) }), evidence = useEvidence(), wants = useStore((s) => s.wants);
+  const [active, setActive] = useState(trip.plan.stops[0].placeId), [swap, setSwap] = useState<number | null>(null), [editing, setEditing] = useState(false), [adding, setAdding] = useState(false), [note, setNote] = useState(''), [sharing, setSharing] = useState(false), [peek, setPeek] = useState<string | null>(null);
   const [tops] = useState(() => new Map<string, number>());
   const status = useStatus(trip.hoodIds[0]);
   const { plan, options: o } = trip;
@@ -63,11 +74,7 @@ function Day({ trip }: { trip: Trip }) {
     const next = planDay({ ...input, mustInclude: [...new Set([...trip.must, p.id])] });
     if (next?.stops.some((s) => s.placeId === p.id)) { setNote(`Rebuilt the day around ${p.name}.`); put(next, { must: [...new Set([...trip.must, p.id])], own: false, stays: {} }); } else { setNote(`We couldn’t fit ${p.name} into these hours. Saved for another trip.`); save({ ...trip, later: [...trip.later, p.id] }); }
   };
-  const tidy = () => { const next = bestOrder(list, o); if (next) { setNote('Reordered for the least travel.'); put(next, { own: false, stays: {} }); } else setNote('No order makes every opening time work, so we left yours alone.'); };
-  const share = async () => {
-    const text = `${trip.title}\n${stops.map((s) => `${clock(s.arrive)}  ${s.p.name}, ${hood(s.p.hoodId).name}`).join('\n')}\nMade with ${BRAND.name}`;
-    try { if (Platform.OS !== 'web') { await Share.share({ message: text }); return; } await navigator.clipboard.writeText(text); setNote('Copied. Paste it to whoever’s coming.'); } catch { setShareText(text); }
-  };
+  const tidy = () => { const next = bestOrder(list, o); if (next) { setNote('Put in the best order.'); put(next, { own: false, stays: {} }); } else setNote('No order makes every opening time work, so we left yours alone.'); };
   const friendNote = (p: Place) => { const x = score.world.ratings(p.id).find((y) => y.userId === trip.from); return x ? `${friend!.name} gave this a ${x.score.toFixed(1)}` : reasonFor(score, p); };
   const count = (a: string) => stops.filter((s) => s.p.hoodId === a).length;
   const main = [...plan.areas].sort((a, b) => count(b) - count(a))[0], rest = plan.areas.filter((a) => a !== main).map((a) => hood(a).name);
@@ -75,7 +82,26 @@ function Day({ trip }: { trip: Trip }) {
   const why = `${rest.length ? `Mostly ${hood(main).name}, with ${rest.join(' and ')} close by` : `All in ${hood(main).name}`}. ${likedHere ? `${likedHere === liked.length ? (likedHere === 1 ? 'The place' : `All ${likedHere} places`) : `${likedHere} of the ${liked.length} places`} you liked ${likedHere === 1 ? 'is' : 'are'} around there.` : 'It has the best run of places for you.'}`;
   const friend = trip.from ? score.world.user(trip.from) : undefined;
   const [overview, setOverview] = useState(true);
-  const map = (height: number) => <PlanMap plan={plan} height={height} active={active} select={setActive} />;
+  const whys = useWhy(plan, o, score), sure = useMemo(() => dayConfidence(score, list, evidence), [score, plan, evidence]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Finds near the route that aren't in the day. The map shows them small, as something to add rather than somewhere to be.
+  const finds = useMemo(() => {
+    const tags = new Set<string>(), saved = new Set(wants);
+    return input.places.filter((p) => !p.path && !list.includes(p) && !p.closedDays.includes(o.weekday) && hoursSource(p) !== 'unknown' && list.some((x) => km(x, p) < 0.6))
+      .map((p) => ({ p, v: input.scoreOf(p) + (saved.has(p.id) ? 40 : 0) })).sort((a, b) => b.v - a.v)
+      .filter(({ p }) => !tags.has(tagOf(p)) && tags.add(tagOf(p))).slice(0, 5).map((x) => x.p);
+  }, [input, plan, wants]); // eslint-disable-line react-hooks/exhaustive-deps
+  const extras = useMemo(() => finds.map((p): Pin => ({ id: p.id, lat: p.lat, lng: p.lng, label: '+', name: `${p.name}, a find near the route` })), [finds]);
+  // The plan starts from estimates. Once the streets have loaded, say where the real walk is longer.
+  const walked = useStreetRoutes(list, o.travel), slower = walked.legs.reduce((n, l, i) => n + (l && stops[i + 1] && !stops[i + 1].resume ? Math.max(0, l.minutes - stops[i + 1].travelFromPrev) : 0), 0);
+  const map = (height: number) => <PlanMap plan={plan} height={height} active={active} select={setActive} streets travel={o.travel} extras={extras} onExtra={setPeek} />;
+  const loop = list.find((p) => p.path);
+  const seen = peek ? place(peek) : undefined, seenAt = stops.findIndex((s) => s.placeId === peek);
+  const extra = !!finds.length && <Col gap={4}><T v="item">If you have time</T><Muted>Near the route, not in the plan. They’re the small pins on the map.</Muted>{finds.map((p) => <Press key={p.id} label={`Look at ${p.name}`} onPress={() => setPeek(p.id)}><Row gap={12} style={{ paddingVertical: 6 }}><KindDot category={p.category} kind={p.kind} size={38} /><View style={{ flex: 1 }}><T bold>{p.name}</T><Muted lines={1}>{wants.includes(p.id) ? 'On your Want to go list' : reasonFor(score, p)}</Muted></View></Row></Press>)}</Col>;
+  const honest = <>
+    {sure && !friend && <Row gap={12} style={{ alignItems: 'flex-start' }}><ConfidenceTag c={sure} /><Muted style={{ flex: 1 }}>{sure.why}</Muted></Row>}
+    {slower >= 5 && <Row gap={12} wrap style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 14 }}><T style={{ flex: 1, minWidth: 180 }}>Following real streets, the walking takes about {slower} min longer than we planned.</T><Button kind="plain" title="Update the times" onPress={() => { put(layOut(list, o, trip.stays), {}, true); setNote('Times now use real street distances.'); }} /></Row>}
+  </>;
+  const fits = !!trip.party?.length && <PartyFit places={list} party={trip.party} />;
   // The marker follows whichever stop is nearest the top of the list.
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y + 140, { contentSize, layoutMeasurement, contentOffset } = e.nativeEvent;
@@ -88,7 +114,7 @@ function Day({ trip }: { trip: Trip }) {
     <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column', backgroundColor: t.c.bg, paddingTop: inset.top }}>
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ paddingHorizontal: gutter, paddingTop: 8, gap: 8 }}>
-          <Row style={{ justifyContent: 'space-between' }}><Back label="Plans" /><Row><IconButton size={44} icon={Pencil} label="Change the day" onPress={() => setEditing(true)} /><IconButton size={44} icon={Share2} label="Share this plan" onPress={share} /><IconButton size={44} icon={Trash2} label="Delete this plan" onPress={() => { remove(trip.id); router.replace(trip.guide ? '/profile' : '/plan'); }} /></Row></Row>
+          <Row style={{ justifyContent: 'space-between' }}><Back label="Plans" /><Row><IconButton size={44} icon={Pencil} label="Change the day" onPress={() => setEditing(true)} /><IconButton size={44} icon={Share2} label="Share this plan" onPress={() => setSharing(true)} /><IconButton size={44} icon={Trash2} label="Delete this plan" onPress={() => { remove(trip.id); router.replace(trip.guide ? '/profile' : '/plan'); }} /></Row></Row>
           <Row gap={8}>
             <Chip fit title="Route map" on={overview} onPress={() => setOverview(true)} />
             <Chip fit title="Full itinerary" on={!overview} onPress={() => setOverview(false)} />
@@ -99,14 +125,20 @@ function Day({ trip }: { trip: Trip }) {
           {wide && <CityBanner id={trip.cityId} />}
           <T v="heading">{trip.title}</T>
           <Muted>{stops.length} stops · {near(plan.travelTotal)} of travel · About ${plan.spend} each</Muted>
-          <Muted>Tap a number or a stop to highlight it. Lines show the visit order, not street directions.</Muted>
-          <StopIndex plan={plan} active={active} select={setActive} noteFor={p => trip.must.includes(p.id) ? 'Must-see · ' + (trip.pickedBy?.[p.id] || 'Me') : undefined} />
+          {trip.sharedBy && <Muted>The sender signed this “{trip.sharedBy}”. This copy is yours to change.</Muted>}
+          <DayIntro plan={plan} options={o} />
+          {honest}
+          <Muted>Solid lines follow streets you can walk. Dashed lines only join two stops: a ride, or a walk we couldn’t trace.{loop ? ` The long line is ${loop.name}, one of your stops.` : ''}</Muted>
+          <StopIndex full options={o} score={score} plan={plan} active={active} select={setActive} noteFor={p => trip.must.includes(p.id) ? 'Must-see · ' + (trip.pickedBy?.[p.id] || 'Me') : undefined} />
+          {extra}
+          {fits}
         </ScrollView> : <ScrollView key="details" onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: 14, paddingBottom: wide ? 60 : TAB_SPACE + 40 + inset.bottom, gap: 18, maxWidth: 720 }}>
           <CityBanner id={trip.cityId} />
           <Col gap={6}><T v="title">{trip.title}</T><T>{friend ? `From ${friend.name}’s guide. This copy is yours to change.` : why}</T><Muted>{stops.length} stops. {near(plan.travelTotal)} of travel in total. About ${plan.spend} each.{trip.startName ? ` Starts from ${trip.startName}.` : ''}</Muted>
             {trip.guide && <Row wrap><Chip title="Private guide" on={trip.guide === 'private'} onPress={() => save({ ...trip, guide: 'private' })} /><Chip title="Public guide" on={trip.guide === 'public'} onPress={() => save({ ...trip, guide: 'public' })} /><Muted>By {score.world.user('me')!.name}, {status.label} in {hood(trip.hoodIds[0]).name}</Muted></Row>}
           </Col>
           {!!note && <View accessibilityLiveRegion="polite" style={{ backgroundColor: t.c.accentSoft, borderRadius: t.radius, paddingLeft: 14 }}><Row style={{ justifyContent: 'space-between' }}><T style={{ flex: 1 }}>{note}</T><Press label="Dismiss" onPress={() => setNote('')} style={{ alignItems: 'center' }}><X size={18} color={t.c.ink} /></Press></Row></View>}
+          {honest}
           {far && !trip.guide && <Col gap={10} style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 16 }}><T v="item">You liked {far.name}, but {hood(far.hoodId).name} is off today’s route.</T><Row wrap><Button title="Build the day around it" onPress={() => around(far)} /><Button kind="plain" title="Save for another trip" onPress={() => save({ ...trip, later: [...trip.later, far.id] })} style={{ paddingHorizontal: 12 }} /></Row></Col>}
           <View>
             {stops.map((s, i) => {
@@ -121,8 +153,8 @@ function Day({ trip }: { trip: Trip }) {
                     <Col gap={6} style={{ flex: 1, paddingBottom: 18 }}>
                       <T bold style={{ lineHeight: 32 }}>{clock(s.arrive)} to {clock(s.leave)}{s.meal ? `, ${s.meal}` : ''}</T>
                       {trip.must.includes(s.placeId) && <T bold>Must-see · {trip.pickedBy?.[s.placeId] || 'Me'}</T>}
-                      <Press label={`Open ${s.p.name}`} onPress={() => openPlace(s.placeId)}>
-                        <Row gap={12} style={{ alignItems: 'flex-start' }}><View style={{ flex: 1, gap: 2 }}><T v="heading">{s.p.name}</T><View style={{ marginVertical: 5 }}><TagPill place={s.p} /></View><Muted>{factLine(s.p)}</Muted><T>{summary(s.p, hood(s.p.hoodId))}</T><Muted>{friend ? friendNote(s.p) : reasonFor(score, s.p)}</Muted></View><View style={{ width: 84, height: 84, borderRadius: 24, overflow: 'hidden' }}><Art category={s.p.category} kind={s.p.kind} seed={s.p.id} height={84} /></View></Row>
+                      <Press label={`Open ${s.p.name}`} onPress={() => setPeek(s.placeId)}>
+                        <Row gap={12} style={{ alignItems: 'flex-start' }}><View style={{ flex: 1, gap: 2 }}><T v="heading">{s.p.name}</T><View style={{ marginVertical: 5 }}><TagPill place={s.p} /></View><Muted>{factLine(s.p)}</Muted><T>{summary(s.p, hood(s.p.hoodId))}</T>{friend ? <Muted>{friendNote(s.p)}</Muted> : whys?.[i] && <WhyStop why={whys[i]} />}<View style={{ marginTop: 5 }}><HoursPill place={s.p} at={{ weekday: o.weekday, minutes: s.arrive }} /></View></View><View style={{ width: 84 }}><PlacePhoto place={s.p} height={84} radius={24} credit={false} /></View></Row>
                       </Press>
                       {problem[i].map((x) => <View key={x} style={{ backgroundColor: t.c.fine, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6, alignSelf: 'flex-start' }}><T v="small" bold color={t.c.onFine}>{x}</T></View>)}
                       <Row gap={6} wrap><IconButton icon={ArrowUp} size={44} label={`Move ${s.p.name} earlier`} disabled={!i} onPress={() => move(i, -1)} /><IconButton icon={ArrowDown} size={44} label={`Move ${s.p.name} later`} disabled={!next} onPress={() => move(i, 1)} />
@@ -139,7 +171,9 @@ function Day({ trip }: { trip: Trip }) {
             })}
           </View>
           <Row wrap><Button kind="quiet" icon={Plus} title="Add a stop" onPress={() => setAdding(true)} />{trip.own && <Button kind="plain" title="Put it in the best order" onPress={tidy} style={{ paddingHorizontal: 12 }} />}</Row>
-          <Muted>Travel times are estimates from distance. Check opening hours on Google Maps before you go; many of ours are typical, not confirmed.</Muted>
+          {extra}
+          {fits}
+          <Muted>Travel times are estimates, and walks use real streets once you update them. Check opening hours on Google Maps before you go; many of ours are typical, not confirmed.</Muted>
         </ScrollView>}
       </View>
       {wide && <View style={{ flex: 1, padding: 24, maxWidth: 760 }}>{map(height - 90 - inset.top)}</View>}
@@ -156,7 +190,10 @@ function Day({ trip }: { trip: Trip }) {
         if (neat) put(neat, x, true); else arrange(list, x);
       }} />}</Sheet>
       <Sheet open={adding} onClose={() => setAdding(false)} title="Add a stop">{adding && <AddStop trip={trip} taken={list} onPick={add} />}</Sheet>
-      <Sheet open={!!shareText} onClose={() => setShareText('')} title="Copy this plan"><T>{shareText}</T></Sheet>
+      <ShareSheet trip={trip} open={sharing} onClose={() => setSharing(false)} />
+      <PlacePreview place={seen} open={!!seen} onClose={() => setPeek(null)} at={seenAt >= 0 ? { weekday: o.weekday, minutes: stops[seenAt].arrive } : undefined}
+        reason={!seen ? undefined : seenAt >= 0 ? (friend ? friendNote(seen) : whys?.[seenAt]?.why) : reasonFor(score, seen)}
+        action={!seen ? undefined : seenAt >= 0 ? { title: 'Get directions', onPress: () => openLink(seen.path ? routeUrl(seen) : directionsUrl(seen)) } : { title: 'Add to this day', onPress: () => { setPeek(null); add(seen); } }} />
     </View>
   );
 }

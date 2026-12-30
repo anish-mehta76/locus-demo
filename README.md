@@ -55,6 +55,16 @@ If Expo Go says the project is incompatible, its App Store version is on a diffe
 | `src/config/tags.ts` | Outing types (restaurants, drinks, shows…) and what each place is good for |
 | `src/logic/find.ts` | Search, filters and sorting |
 | `src/logic/options.ts` | The different days offered for one trip |
+| `src/logic/learn.ts` | What saves, skips, visits and "which would you return to?" say about someone, fading with age |
+| `src/logic/confidence.ts` | Whether a pick is backed by what someone told us, or a guess |
+| `src/config/company.ts`, `src/config/arc.ts` | What changes for a date or a group, and the shape of a day |
+| `src/logic/why.ts` | What each stop is for, and why it was picked |
+| `src/data/streets.ts`, `src/logic/street-route.ts` | Streets from OpenFreeMap, and walking routes worked out on the device |
+| `src/logic/hours.ts` | Whether hours are live, listed, typical or unknown |
+| `src/data/photos.ts` | Free photos from Wikimedia Commons, with credit |
+| `src/logic/share.ts` | Plans packed into a link |
+| `src/logic/overlap.ts` | Where two people's tastes meet |
+| `public/sw.js` | Offline use on the website |
 | `src/logic/friend-guides.ts` | Friends' guides, made from sample ratings for now |
 | `src/config/sounds.json` | Swipe sounds. Run `node scripts/make-sounds.mjs` after a change |
 | `src/ui/theme.ts` | Colors and type, light and dark |
@@ -74,6 +84,10 @@ a line on each neighborhood. `about.py` joins them with websites, phone numbers 
 Places nobody has written up get a description made from what the data says about them (`src/logic/describe.ts`).
 
 Google's terms don't allow storing its place database, so each place links to Google Maps for hours, photos, reviews and directions instead.
+
+The app always says how sure it is about hours: live (from Google, when switched on), listed (from OpenStreetMap, possibly out of date),
+typical (a guess from the kind of place) or unknown. To switch live hours on, follow the steps at the top of
+`supabase/functions/place-hours/index.ts` and set `EXPO_PUBLIC_HOURS_URL`. It has not been run against Google yet.
 
 Everywhere else, opening hours are typical values for that kind of place. Prices and visit lengths always are.
 Both are set in `src/config/kinds.ts`.
@@ -121,6 +135,13 @@ python ../locus-demo/scripts/places/famous_pull.py ../locus-demo/public/data
 python ../locus-demo/scripts/places/famous.py ../locus-demo/public/data
 ```
 
+Last, fix labels that a place's own name contradicts (a piano tuner listed as a record store) and take out businesses nobody
+visits. It leaves well-known places and unclear names alone. Add `list` to see the changes without making them:
+
+```sh
+python scripts/places/labels.py public/data
+```
+
 Small towns only come in if they are listed in `cities.py`: `COLLEGE` has the ones beside a top 100 university (`tests/colleges.test.ts` checks
 that every one of those schools has a town).
 
@@ -131,14 +152,13 @@ To add cities that are missing without touching the others, put `us_place:usplac
 Hand corrections live in `metro_fixes.json`: places to add, skip, rename or move to another kind. Walks and rides live
 in `walks.json`, with their paths traced from OpenStreetMap.
 
-Credits: © OpenStreetMap contributors and the Overture Maps Foundation (places CDLA-Permissive 2.0, city and
+Credits: Map tiles by OpenFreeMap, © OpenMapTiles. Photos: Wikimedia Commons, credited on each one. © OpenStreetMap contributors and the Overture Maps Foundation (places CDLA-Permissive 2.0, city and
 neighborhood areas ODbL; walks and New York opening hours ODbL). Landmarks: Wikidata (CC0). State, town and neighborhood shapes: US Census Bureau (public domain) and NYC Open Data. World map: Natural Earth.
 
 ## Not built yet
 
-- **Accounts and sync.** The app saves on the device. The Supabase schema is written and tested, but not connected.
-- **Streets on the map.** `src/ui/city-map.tsx` draws real borders and coordinates without streets. Apple Maps or Google Maps can go behind the same component.
-- **Live Google details in the app** (photos, today's hours). This needs your own Google Places API key, kept on a server.
-- **Share links.** Sharing sends the plan as text. Links need the accounts work.
-- **Location, offline check, landing-page scroll animation, photo-expand transition, App Store checklist.**
+- **Accounts and sync.** Not in this demo, which saves on the device. They're in `locus-private`. Editing a day together, real friends and real averages need them.
+- **Transit and driving directions.** Walks follow real streets. Rides are estimates, drawn as dashed lines, with a link to Google Maps.
+- **Opening shared links in the iPhone app.** They open the website for now.
+- **App Store checklist.**
 - **Privacy and terms details.** The text is written. Fill in the names and dates in `src/config/legal.ts`, and have a lawyer read both pages before launch.

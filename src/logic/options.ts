@@ -1,18 +1,19 @@
+import { ARC } from '@/config/arc';
 import { CITY_FAME } from '@/config/rules';
 import { tagOf, type Tag } from '@/config/tags';
 import type { Hood, Place } from '@/types';
-import { planDay, strongAreas, type DayOptions, type Plan } from './itinerary';
+import { isUnexpected, planDay, strongAreas, type DayOptions, type Plan } from './itinerary';
 
 /** Several different days to choose from, rather than one answer. */
-export type Choice = { id: string; title: string; line: string; plan: Plan };
-type Theme = { id: string; title: string; line: string; lift?: Partial<Record<Tag, number>>; fame?: number };
+export type Choice = { id: string; title: string; line: string; plan: Plan; /** Goes into the day's options, so later changes keep to it. */ surprise?: boolean };
+type Theme = { id: string; title: string; line: string; lift?: Partial<Record<Tag, number>>; fame?: number; surprise?: boolean };
 const THEMES: Theme[] = [
-  { id: 'best', title: 'Best all-round', line: 'A bit of everything, picked for you.' },
+  { id: 'best', title: 'Best all-round', line: 'A bit of everything, picked for you.', lift: { cafe: 8, movies: -14 } },
   { id: 'icons', title: 'The big names', line: 'The places everyone comes to see.', fame: 14, lift: { sights: 10, museums: 6 } },
   { id: 'food', title: 'Eat and drink', line: 'Built around meals, with short walks between them.', lift: { eat: 14, cafe: 34, drinks: 30, shopping: 4, museums: -14, movies: -20 } },
   { id: 'air', title: 'Out in the open', line: 'Parks, walks and water, indoors only to eat.', lift: { outdoors: 36, walks: 40, sights: 10, museums: -24, movies: -40, shopping: -12 } },
   { id: 'art', title: 'Art and shows', line: 'Museums and galleries by day, a show at night.', lift: { museums: 34, live: 36, movies: 6, shopping: -10, outdoors: -8 } },
-  { id: 'quiet', title: 'Off the usual path', line: 'Neighborhood places most visitors miss.', fame: -16, lift: { cafe: 8, shopping: 10 } },
+  { id: 'surprise', title: 'Something unexpected', line: 'Bookshops, markets, small galleries: places you might not think to look for.', surprise: true },
 ];
 /** The kinds of day on offer. With one neighborhood allowed but none chosen, each is a different neighborhood instead. */
 export type ChoiceInput = { places: Place[]; hoods: Hood[]; scoreOf: (p: Place) => number; options: DayOptions; /** Neighborhoods someone picked themselves. */ picked: string[]; /** Places every day has to include. */ must?: string[] };
@@ -24,11 +25,12 @@ export function choiceMakers(i: ChoiceInput, seed = 0): ((earlier: Choice[]) => 
     const used = new Map<string, number>();
     earlier.forEach((c) => c.plan.stops.forEach((s) => used.set(s.placeId, (used.get(s.placeId) ?? 0) + 1)));
     const ids = new Set(hoods.map((h) => h.id));
-    const plan = planDay({ hoods, places: i.places.filter((p) => ids.has(p.hoodId) && (!needsTicket(p) || i.must?.includes(p.id))), options: o, mustInclude: i.must, scoreOf: (p) => base(p) + (th.lift?.[tagOf(p)] ?? 0) + (th.fame ?? 0) * p.fame - (i.must?.includes(p.id) ? 0 : (used.get(p.id) ?? 0) * 30) });
+    const plan = planDay({ hoods, places: i.places.filter((p) => ids.has(p.hoodId) && (!needsTicket(p) || i.must?.includes(p.id))), options: th.surprise ? { ...o, surprise: true } : o, mustInclude: i.must, scoreOf: (p) => base(p) + (th.lift?.[tagOf(p)] ?? 0) + (th.fame ?? 0) * p.fame - (i.must?.includes(p.id) ? 0 : (used.get(p.id) ?? 0) * 30) });
     if (plan && i.must?.some((m) => !plan.stops.some((s) => s.placeId === m))) return null;
+    if (plan && th.surprise && plan.stops.filter((s) => isUnexpected(i.places.find((p) => p.id === s.placeId)!)).length < ARC.minSurprises) return null;
     // A near copy of a day already on the list is not a choice.
     if (!plan || earlier.some((c) => plan.stops.filter((s) => !i.must?.includes(s.placeId) && c.plan.stops.some((x) => x.placeId === s.placeId)).length > plan.stops.length * 0.6)) return null;
-    return { id: `${th.id}-${hoods.length === 1 ? hoods[0].id : 'all'}`, title, line: th.line, plan };
+    return { id: `${th.id}-${hoods.length === 1 ? hoods[0].id : 'all'}`, title, line: th.line, plan, ...(th.surprise && { surprise: true }) };
   };
   if (o.scope === 'one' && i.picked.length !== 1 && !i.must?.length) {
     const pool = i.picked.length ? i.hoods.filter((h) => i.picked.includes(h.id)) : i.hoods;

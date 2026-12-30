@@ -2,11 +2,14 @@ import { Redirect, router } from 'expo-router';
 import { useMemo } from 'react';
 import { View } from 'react-native';
 import { hoodsOf, hood, place, placesIn } from '@/data';
+import { ConfidenceTag } from '@/features/confidence-tag';
+import { WhichOne } from '@/features/which-one';
 import { PlaceRow, StatusBadge, StatusLine } from '@/features/shared';
+import { confidenceOf } from '@/logic/confidence';
 import { km } from '@/logic/geo';
 import { ordered, scoreOf } from '@/logic/ranking';
-import { placeScore } from '@/logic/score';
-import { useScoreInput, useStatus, useStore, visitedIn } from '@/store';
+import { placeScore, reasonFor } from '@/logic/score';
+import { useEvidence, useScoreInput, useStatus, useStore, visitedIn } from '@/store';
 import { ArrowRight } from '@/ui/icons';
 import { Art } from '@/ui/art';
 import { Bar, Button, Col, Muted, Page, Press, Row, Score, Section, T } from '@/ui/kit';
@@ -15,7 +18,7 @@ import { useLayout, useTheme } from '@/ui/theme';
 const NONE = {};
 export default function Home() {
   const s = useStore(), t = useTheme(), { tablet } = useLayout();
-  const home = hood(s.homeHood), st = useStatus(home.id), input = useScoreInput('mix', NONE);
+  const home = hood(s.homeHood), st = useStatus(home.id), input = useScoreInput('mix', NONE), evidence = useEvidence();
   const next = useMemo(() => placesIn([home.id]).filter((p) => !s.checkins.includes(p.id)).map((p) => ({ p, v: placeScore(input, p) })).sort((a, b) => b.v - a.v).slice(0, 4).map((x) => x.p), [home.id, s.checkins, input]);
   if (!s.onboarded) return <Redirect href="/" />;
   const fresh = hoodsOf(home.cityId).filter((h) => h.id !== home.id).sort((a, b) => km(home, a) - km(home, b)).slice(0, 6).map((h) => ({ h, st: visitedIn(s.checkins, h.id) })).sort((a, b) => a.st.share - b.st.share)[0];
@@ -36,7 +39,8 @@ export default function Home() {
       <Section title="Top of your list" action={<Button kind="plain" title={top.length ? 'See all' : ''} onPress={() => router.replace('/profile')} />}>
         {top.length ? <View>{top.map((id, i) => <PlaceRow key={id} n={i + 1} place={place(id)!} right={<Score score={scoreOf(s.ranking, id)} />} />)}</View> : <T>Nothing ranked yet. Next time you go somewhere, open it here and tap “Been here”.</T>}
       </Section>
-      <Section title="Try these next">{next.length ? <View>{next.map((p) => <PlaceRow key={p.id} place={p} note={p.blurb} right={<View />} />)}</View> : <T>You’ve been everywhere on the {home.name} list. Go bother another neighborhood.</T>}</Section>
+      <WhichOne />
+      <Section title="Try these next">{next.length ? <View>{next.map((p) => { const sure = confidenceOf(input, p, evidence); return <PlaceRow key={p.id} place={p} note={sure?.level === 'guess' ? sure.why : reasonFor(input, p)} right={<ConfidenceTag c={sure} />} />; })}</View> : <T>You’ve been everywhere on the {home.name} list. Go bother another neighborhood.</T>}</Section>
       {fresh && <Section title={fresh.st.level ? 'Next door' : 'You’re new here'}><StatusLine hoodId={fresh.h.id} s={fresh.st} /></Section>}
     </Page>
   );

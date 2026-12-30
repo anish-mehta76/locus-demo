@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { place } from '@/data';
 import { FRIENDS } from '@/data/people';
-import { Avatar, FriendLine } from '@/features/shared';
+import { FriendsSaved, PeopleLikeYou } from '@/features/overlap';
+import { Avatar, FriendLine, homeCity } from '@/features/shared';
 import { canSee, tasteMatch } from '@/logic/ratings';
 import { useStore, useWorld } from '@/store';
 import { CATEGORY_LABEL, type Category } from '@/types';
@@ -34,6 +35,8 @@ export default function Friends() {
           return <Press key={id} label={`Open ${name(id)}`} onPress={() => router.push({ pathname: '/friend/[id]', params: { id } })} style={{ paddingBottom: 6 }}><FriendLine id={id} /><Muted style={{ marginLeft: 56 }}>{!canSee(w, id) ? 'Keeps their map and lists private' : `See their map and lists${m === null ? '' : `. ${m}% taste match`}`}{trusted.length ? `. Trusted on ${trusted.map((c) => CATEGORY_LABEL[c].toLowerCase()).join(', ')}` : ''}</Muted></Press>;
         })}
       </Section>
+      <PeopleLikeYou />
+      {!!friends.length && <FriendsSaved cityId={homeCity(s.homeHood).id} />}
     </Page>
   );
 }

@@ -14,6 +14,7 @@ const KIND: Record<string, [noun: string, expect: string, tip: string]> = {
   dinner: ['restaurant', 'A proper sit-down meal, worth an hour or more.', 'Weekend evenings fill up, so book or come early.'],
   seafood: ['seafood restaurant', 'Come for the fish, and give it time.', 'Ask what came in today.'],
   steak: ['steakhouse', 'A big, slow dinner. Sides are usually made for sharing.', 'Lunch can cost a lot less than dinner.'],
+  barbecue: ['barbecue place', 'Smoky, filling and better with a few people to share.', 'The best cuts can sell out, so go early.'],
   burger: ['burger place', 'Casual, filling and quick.', 'Ask for extra napkins now.'],
   sandwich: ['sandwich shop', 'Easy to eat in or carry to a park.', 'Noon to one is the crush. Come just outside it.'],
   brunch: ['brunch spot', 'Eggs, coffee and a table that’s hard to give up.', 'Weekday mornings have no line.'],
@@ -48,6 +49,7 @@ const KIND: Record<string, [noun: string, expect: string, tip: string]> = {
   'opera house': ['opera house', 'A grand night out, even from the cheap seats.', 'The top balcony often sounds the best.'],
   books: ['bookstore', 'A slow browse, with staff who’ve read the books.', 'Look for the staff picks.'],
   records: ['record store', 'Crates to dig through and someone who knows what’s in them.', 'New arrivals are usually near the front.'],
+  'music shop': ['music shop', 'Instruments on the wall and people who play them behind the counter.', 'Most will let you try something if you ask.'],
   vintage: ['vintage shop', 'Every visit turns up something different.', 'Try it on. Old sizes run small.'],
   market: ['market', 'Good for snacks, gifts and looking around.', 'Bring a bag and some cash.'],
   boutique: ['boutique', 'A small shop with a point of view.', 'Good for a quick look between other stops.'],
@@ -57,7 +59,7 @@ const KIND: Record<string, [noun: string, expect: string, tip: string]> = {
   'bike ride': ['bike ride', 'Mostly gentle, with places to stop.', 'Check your brakes before you set out.'],
   'shopping street': ['shopping street', 'Good for wandering without a list.', 'Side streets are where the smaller shops are.'],
 };
-const of = (p: Place) => (p.kind === 'noodles' && p.more?.cuisine?.includes('Ramen') ? KIND.ramen : KIND[p.kind] ?? KIND.landmark);
+const of = (p: Place) => (p.kind === 'noodles' && (p.more?.cuisine?.includes('Ramen') || /\bramen\b/i.test(p.name)) ? KIND.ramen : p.kind === 'steak' && /\bb\.?b\.?q\b|\bbar-?b-?q|barbe[cq]ue|smokehouse/i.test(p.name) ? KIND.barbecue : KIND[p.kind] ?? KIND.landmark);
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const an = (s: string) => `${/^[aeiou]/i.test(s) ? 'an' : 'a'} ${s}`;
 /** People say "in the East Village" but "in Astoria". */

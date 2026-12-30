@@ -22,6 +22,7 @@ for (const [find, put] of [[/window\.location\.href/g, 'window.__appUrl()'], [/(
 writeFileSync(`${out}/files/app.js`, code);
 mkdirSync(`${out}/data`, { recursive: true });
 for (const f of readdirSync('dist/data')) if (f !== 'index.json') cpSync(`dist/data/${f}`, `${out}/data/${f}`);
+cpSync('dist/sw.js', `${out}/sw.js`); // offline use; it works out its own folder
 for (const f of ['favicon.png', 'icon.png']) cpSync(`assets/images/${f}`, `${out}/${f}`);
 writeFileSync(`${out}/index.html`, `<!DOCTYPE html>
 <html lang="en">
@@ -47,14 +48,21 @@ html,body{height:100%}body{margin:0;overflow:hidden;background:#fff;color:#0f172
 <script>
 {
   window.__dataBase = 'data/';
-  let url = 'http://localhost/';
-  const saved = (s) => (s && s.__url) || 'http://localhost/';
+  // A shared plan arrives after the # of this page's real address (src/features/share-sheet.tsx).
+  const plan = () => { try { return /^#plan=[\\w-]+$/.test(location.hash) ? 'http://localhost/shared#' + location.hash.slice(6) : ''; } catch { return ''; } };
+  let url = plan() || 'http://localhost/';
+  const first = url;
+  const saved = (s) => (s && s.__url) || first;
   window.__appUrl = () => url;
   for (const k of ['pushState', 'replaceState']) {
     const real = history[k].bind(history);
-    history[k] = (state, title, next) => { if (next) url = new URL(next, url).href; try { real({ ...state, __url: url }, ''); } catch { /* the frame owns the address bar */ } };
+    history[k] = (state, title, next) => { if (next) url = new URL(next, url).href; const own = { ...state, __url: url };
+      // Once someone moves on from a shared plan, the address lets go of it, so a reload doesn't bring it back.
+      try { if (location.hash && !url.startsWith('http://localhost/shared')) real(own, '', location.pathname + location.search); else real(own, ''); } catch { /* the frame owns the address bar */ } };
   }
   addEventListener('popstate', (e) => { url = saved(e.state); }, true);
+  // Another plan's link pasted into this same tab.
+  addEventListener('hashchange', () => { const next = plan(); if (next && next !== url) location.reload(); });
   new MutationObserver((_, o) => { document.getElementById('boot').remove(); o.disconnect(); }).observe(document.getElementById('root'), { childList: true });
 }
 </script>

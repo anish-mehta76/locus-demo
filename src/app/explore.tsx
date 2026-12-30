@@ -4,6 +4,7 @@ import { ScrollView, View } from 'react-native';
 import { city, cityData, CITIES, loadCity, loadedCities, searchCities, stateName } from '@/data';
 import { STATE_NAMES } from '@/data/state-names';
 import { FinderBar, FinderResults, useFinder } from '@/features/finder';
+import { Nearby } from '@/features/nearby';
 import { cityLine, CityResults, CityRow, homeCity, SearchBox } from '@/features/shared';
 import { useStore } from '@/store';
 import type { Place } from '@/types';
@@ -51,7 +52,7 @@ export default function Explore() {
           <USMap state={state} onState={pick} been={been} onCity={open} onHood={openHood} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>{Object.entries(STATE_NAMES).map(([code, name]) => <Chip key={code} title={name} on={code === state} onPress={() => pick(code)} />)}</ScrollView>
         </View>
-        <View style={{ flex: wide ? 1 : undefined, gap: 26 }}>{list}
+        <View style={{ flex: wide ? 1 : undefined, gap: 26 }}><Nearby />{list}
           <Section title="Further out"><CityRow c={CITIES[CITIES.length - 1]} note={`${cityLine(CITIES[CITIES.length - 1])} (demo)`} onPress={() => open('shanghai')} /></Section>
         </View>
       </View>}

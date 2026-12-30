@@ -6,7 +6,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { city, hood, place } from '@/data';
 import { answer, BUCKETS, isSettled, questionsLeft, rival, scoreOf, settle, startDuel, type Bucket, type Duel } from '@/logic/ranking';
 import { useStore } from '@/store';
-import type { Place } from '@/types';
+import type { Place, Preference } from '@/types';
 import { Art } from '@/ui/art';
 import { Button, Col, Input, Muted, Press, Row, Score, Sheet, T } from '@/ui/kit';
 import { cheer, MOTION } from '@/ui/motion';
@@ -18,12 +18,14 @@ export function RankSheet({ placeId, open, onClose }: { placeId: string; open: b
   return p ? <Sheet open={open} onClose={onClose} title={p.name}>{open && <Flow p={p} onClose={onClose} />}</Sheet> : null;
 }
 function Flow({ p, onClose }: { p: Place; onClose: () => void }) {
-  const t = useTheme(), still = useReducedMotion(), ranking = useStore((s) => s.ranking), set = useStore((s) => s.set), tip = useStore((s) => s.tips[p.id]), setTip = useStore((s) => s.setTip);
-  const [trail, setTrail] = useState<Duel[]>([]), [saved, setSaved] = useState<Bucket | null>(null), [text, setText] = useState(tip ?? '');
+  const t = useTheme(), still = useReducedMotion(), ranking = useStore((s) => s.ranking), set = useStore((s) => s.set), duels = useStore((s) => s.duels), tip = useStore((s) => s.tips[p.id]), setTip = useStore((s) => s.setTip);
+  const [trail, setTrail] = useState<Duel[]>([]), [said, setSaid] = useState<(Preference | null)[]>([]), [saved, setSaved] = useState<Bucket | null>(null), [text, setText] = useState(tip ?? '');
   const duel = trail[trail.length - 1];
-  const push = (d: Duel) => {
-    if (!isSettled(d)) return setTrail([...trail, d]);
-    set({ ranking: settle(ranking, d) });
+  const push = (d: Duel, says: Preference | null = null) => {
+    const all = [...said, says];
+    if (!isSettled(d)) { setSaid(all); return setTrail([...trail, d]); }
+    // Each choice along the way also says which kind of place they'd return to.
+    set({ ranking: settle(ranking, d), duels: [...duels, ...all.filter((x) => x !== null)] });
     setSaved(d.bucket); cheer();
   };
   const fade = still ? {} : { entering: FadeIn.duration(MOTION.base) };
@@ -58,9 +60,9 @@ function Flow({ p, onClose }: { p: Place; onClose: () => void }) {
   return (
     <View style={{ gap: 14 }}>
       <Row style={{ justifyContent: 'space-between' }}><T v="item" style={{ flex: 1 }}>Which would you go back to first?</T><Muted>{left === 1 ? 'Last one' : `${left} at most`}</Muted></Row>
-      <Pair key={other.id + trail.length} a={p} b={other} onPick={(who) => push(answer(duel, who))} />
+      <Pair key={other.id + trail.length} a={p} b={other} onPick={(who) => push(answer(duel, who), { win: who === 'new' ? p.id : other.id, lose: who === 'new' ? other.id : p.id, at: Date.now() })} />
       <Row style={{ justifyContent: 'space-between' }}>
-        <Button kind="plain" icon={Undo2} title="Undo" onPress={() => setTrail(trail.slice(0, -1))} />
+        <Button kind="plain" icon={Undo2} title="Undo" onPress={() => { setTrail(trail.slice(0, -1)); setSaid(said.slice(0, -1)); }} />
         <Button kind="plain" title="Too close to call" onPress={() => push(answer(duel, 'same'))} />
       </Row>
     </View>
@@ -73,7 +75,8 @@ function Face({ mood, color }: { mood: Bucket; color: string }) {
   const a = mood === 'great' ? 40 : mood === 'no' ? -40 : 0;
   return <View style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>{bar(`${-a}deg`, a ? -7 : -8)}{bar(`${a}deg`, a ? 7 : 8)}</View>;
 }
-function Pair({ a, b, onPick }: { a: Place; b: Place; onPick: (who: 'new' | 'old') => void }) {
+/** Two places side by side. The one not chosen steps back. */
+export function Pair({ a, b, onPick }: { a: Place; b: Place; onPick: (who: 'new' | 'old') => void }) {
   const still = useReducedMotion(), { width } = useLayout(), won = useSharedValue(0), [picked, setPicked] = useState(false);
   const choose = (who: 'new' | 'old') => {
     if (picked) return;

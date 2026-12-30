@@ -1,5 +1,6 @@
+import { ARC, COMFORTABLE, MEMORABLE, PACE, UNEXPECTED } from '@/config/arc';
 import { BUDGETS, MEALS, PRICE_USD, ROUTE, SCOPES, SEARCH } from '@/config/rules';
-import type { Hood, LatLng, Place, TravelMode } from '@/types';
+import type { Company, Hood, LatLng, Place, TravelMode } from '@/types';
 import { isWalk, walkingRoutes, passingStop, type Pause } from './walks';
 import { estimateTravel, km, type TravelTime } from './geo';
 
@@ -7,6 +8,8 @@ export type DayOptions = {
   start: number; end: number; weekday: number; budget: keyof typeof BUDGETS; travel: TravelMode;
   startPoint?: LatLng; endPoint?: LatLng;
   /** Stay in one neighborhood, link a few close together, or see the whole city. */ scope?: Scope;
+  /** Who it's for. Changes what gets picked and how full the day is. */ company?: Company;
+  /** They chose a day of places they wouldn't have picked themselves. */ surprise?: boolean;
 };
 export type Scope = keyof typeof SCOPES;
 const rulesFor = (o: DayOptions) => SCOPES[o.scope ?? 'near'];
@@ -22,6 +25,21 @@ const isTreat = (p: Place) => isSnack(p) || p.category === 'drinks';
 const isOutdoors = (p: Place) => p.category === 'parks' || p.category === 'walks';
 /** Where a visit leaves you. A walk ends somewhere other than where it began. */
 export const leavesAt = (p: Place): LatLng => p.end ?? p;
+/** The three moments that give a day its shape. Each is about the stop itself; whether it's in the right spot is for the caller. */
+export const isComfortable = (p: Place, arrive: number) => COMFORTABLE.has(p.kind) && arrive <= ARC.morningStop;
+export const isUnexpected = (p: Place) => p.fame < 2 && UNEXPECTED.has(p.kind);
+export const isMemorable = (p: Place, s: Pick<Stop, 'leave' | 'meal'>) => s.leave >= ARC.eveningFrom && (s.meal === 'dinner' || MEMORABLE.has(p.kind));
+/** Points for the first two moments, which are settled as soon as they're reached. */
+function shape(places: Place[], stops: Stop[], o: DayOptions) {
+  if (!places.length) return 0;
+  let v = o.start <= ARC.morningStart && isComfortable(places[0], stops[0].arrive) ? ARC.open : 0;
+  if (o.surprise) for (let i = 1; i < places.length - 1; i++) if (isUnexpected(places[i])) { v += ARC.explore; break; }
+  return v;
+}
+/** Points for the ending. Only fair once the day is complete. */
+const ending = (places: Place[], stops: Stop[]) => (places.length >= ARC.minStops && isMemorable(places[places.length - 1], stops[stops.length - 1]) ? ARC.finish : 0);
+/** Breathing room after each stop, for days that shouldn't be rushed. */
+const lingerOf = (o: DayOptions) => (o.company ? PACE[o.company].linger : 0);
 const up5 = (n: number) => Math.ceil(n / 5) * 5;
 
 type State = { t: number; at?: LatLng; stops: Stop[]; places: Place[]; areas: string[]; travel: number; wait: number; spend: number };
@@ -41,10 +59,10 @@ function schedule(s: State, p: Place, o: DayOptions, tt: TravelTime, resume?: Pa
   const area = s.areas[s.areas.length - 1];
   if (p.hoodId !== area && s.areas.includes(p.hoodId)) return null; // never go back
   const previous = s.places[s.places.length - 1];
-  const depart = s.t - (resume?.remaining ?? 0);
+  const depart = s.t - (resume?.remaining ?? 0), linger = previous && !resume ? lingerOf(o) : 0;
   const go = resume ? resume.back : s.at ? tt(s.at, p, o.travel) : 0;
   if (s.stops.length && go > rulesFor(o).maxLegMinutes) return null;
-  let at = up5(Math.max(depart + go, p.open));
+  let at = up5(Math.max(depart + linger + go, p.open));
   let meal: Stop['meal'];
   if (isMeal(p)) {
     const had = s.stops.map((x) => x.meal);
@@ -53,7 +71,7 @@ function schedule(s: State, p: Place, o: DayOptions, tt: TravelTime, resume?: Pa
     at = Math.max(at, MEALS[slot].from);
     meal = slot;
   }
-  const wait = at - depart - go;
+  const wait = at - depart - linger - go;
   if (wait > ROUTE.maxWait) return null;
   const leave = at + p.minutes;
   const exit = resume ? leavesAt(previous) : leavesAt(p);
@@ -92,6 +110,7 @@ function value(s: State, score: Map<string, number>, o: DayOptions, must: string
     else if (leg.travelFromPrev <= ROUTE.easyLegMinutes) v += (ROUTE.easyLegMinutes + 1 - leg.travelFromPrev) * (isWalk(s.places[i - 1]) || isWalk(s.places[i]) ? 2 : 1);
     else v -= (leg.travelFromPrev - ROUTE.easyLegMinutes) * ROUTE.longLegPenaltyPerMin;
   }
+  v += shape(s.places, s.stops, o);
   if (s.places.some(isOutdoors)) v += ROUTE.outdoorsBonus;
   v -= (seen.movies ?? 0) * ROUTE.moviePenalty;
   for (const m of mealsNeeded(o)) if (s.t > MEALS[m].to && !s.stops.some((x) => x.meal === m)) v -= ROUTE.missedMealPenalty;
@@ -136,14 +155,14 @@ function within(hoods: Hood[], o: DayOptions, tt: TravelTime) {
   const near = hoods.filter((h) => cost(h) <= travelCap(o) * 0.6);
   return near.length ? near : [...hoods].sort((a, b) => cost(a) - cost(b)).slice(0, 4);
 }
-export const stopTarget = (o: DayOptions) => Math.max(2, Math.min(ROUTE.maxStops, Math.round((o.end - o.start) / ROUTE.minutesPerStop)));
+export const stopTarget = (o: DayOptions) => Math.max(2, Math.min(ROUTE.maxStops, Math.round((o.end - o.start) / (o.company ? PACE[o.company].minutesPerStop : ROUTE.minutesPerStop))));
 
 /**
  * Picks areas first, then fills each one before moving on. For each area sequence it keeps the
  * best partial days at every step (a beam search), so it weighs whole days, not single places.
  */
 export function planDay({ places, hoods, scoreOf, options: o, mustInclude = [], travelTime: tt = estimateTravel }: PlanInput): Plan | null {
-  const score = new Map(places.map((p) => [p.id, scoreOf(p)]));
+  const score = new Map(places.map((p) => [p.id, scoreOf(p) + (o.surprise ? (isUnexpected(p) ? ARC.surprise : 0) - ARC.known * p.fame : 0)]));
   const required = places.filter(p => mustInclude.includes(p.id));
   if (mustInclude.length > ROUTE.maxStops || mustInclude.some(id => !required.some(p => p.id === id))) return null;
   const target = Math.max(stopTarget(o), mustInclude.length), num = new Map(places.map((p, i) => [p, i]));
@@ -225,7 +244,7 @@ export function planDay({ places, hoods, scoreOf, options: o, mustInclude = [], 
       for (const b of beam) {
         if (mustInclude.some(id => !b.s.stops.some(stop => stop.placeId === id))) continue;
         const missed = mealsNeeded(o).filter((m) => !b.s.stops.some((x) => x.meal === m)).length;
-        const v = b.v - missed * ROUTE.missedMealPenalty - Math.max(0, o.end - b.s.t - 45) * ROUTE.unusedPenaltyPerMin;
+        const v = b.v + ending(b.s.places, b.s.stops) - missed * ROUTE.missedMealPenalty - Math.max(0, o.end - b.s.t - 45) * ROUTE.unusedPenaltyPerMin;
         if (!best || v > best.v) best = { s: b.s, v };
       }
     }
@@ -234,15 +253,17 @@ export function planDay({ places, hoods, scoreOf, options: o, mustInclude = [], 
   return bestOrder(best.s.places, o, tt) ?? finish(best.s, o, tt);
 }
 
-/** Tries every legal order of a fixed set of stops and keeps the one with the least travel and waiting. */
+/** Tries every legal order of a fixed set of stops and keeps the one with the least travel and waiting, unless a few more minutes give the day a better beginning or end. */
 export function bestOrder(stops: Place[], o: DayOptions, tt: TravelTime = estimateTravel): Plan | null {
   let best: { s: State; cost: number } | null = null;
-  const need = mealsNeeded(o);
+  const need = mealsNeeded(o), perMin = rulesFor(o).travelPenaltyPerMin;
+  // The most shape these stops could still add, so hopeless orders are dropped early.
+  const opens = o.start <= ARC.morningStart && stops.some((p) => COMFORTABLE.has(p.kind)) ? ARC.open : 0, rest = (o.surprise && stops.some(isUnexpected) ? ARC.explore : 0) + ARC.finish;
   const walk = (s: State) => {
-    if (best && s.travel >= best.cost) return;
+    if (best && s.travel - ((s.places.length && !COMFORTABLE.has(s.places[0].kind) ? 0 : opens) + rest) / perMin >= best.cost) return;
     if (s.places.length === stops.length) {
       const missed = need.filter((m) => !s.stops.some((x) => x.meal === m)).length;
-      const cost = finish(s, o, tt).travelTotal + s.wait * 0.3 + missed * 500;
+      const cost = finish(s, o, tt).travelTotal + s.wait * 0.3 + missed * 500 - (shape(s.places, s.stops, o) + ending(s.places, s.stops)) / perMin;
       if (!best || cost < best.cost) best = { s, cost };
       return;
     }
@@ -267,7 +288,7 @@ export function layOut(stops: Place[], o: DayOptions, stays: Record<string, numb
     const resume = passingStop(previous, p, previous && stays[previous.id]) ?? undefined;
     if (resume) { t -= resume.remaining; out[out.length - 1].leave = t; }
     const go = resume ? resume.back : at ? tt(at, p, o.travel) : 0;
-    let arrive = up5(t + go);
+    let arrive = up5(t + go + (previous && !resume ? lingerOf(o) : 0));
     if (arrive < p.open && p.open - arrive <= 60 && !p.closedDays.includes(o.weekday)) arrive = up5(p.open);
     // Nobody wants dinner at half past three. Leave a gap to wander instead.
     for (const [m, wait] of [['lunch', 60], ['dinner', 120]] as const) if (isMeal(p) && arrive < MEALS[m].from && MEALS[m].from - arrive <= wait && !out.some((x) => x.meal === m)) { arrive = MEALS[m].from; break; }

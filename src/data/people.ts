@@ -17,6 +17,11 @@ export const FRIENDS: User[] = !SAMPLE_PEOPLE ? [] : [
   friend('Ruth', 'new-york-ny:harlem', 'me', 'Keeps rankings to themself.', { museums: 85, shopping: 80, food: 45 }),
   friend('Theo', 'chicago-il:logan-square', 'friends', 'Ten movies a month.', { movies: 98, walks: 30, food: 60, shopping: 55, parks: 30 }),
   friend('Lena', 'chicago-il:wicker-park', 'everyone', 'Record shops first.', { shopping: 95, stage: 82, drinks: 65 }),
+  // Nobody's friend to begin with: these are who "People with taste like yours" can suggest.
+  friend('Noor', 'new-york-ny:jackson-heights', 'everyone', 'Orders for the table.', { food: 92, walks: 74, shopping: 62, parks: 58, museums: 34, movies: 30 }),
+  friend('Walt', 'new-york-ny:park-slope', 'everyone', 'Museum first, then a long lunch.', { museums: 90, landmarks: 76, food: 72, walks: 66, drinks: 28, movies: 42 }),
+  friend('Ines', 'new-york-ny:bushwick', 'everyone', 'Always knows who’s playing.', { drinks: 88, stage: 92, food: 70, landmarks: 26, parks: 40 }),
+  friend('Kofi', 'chicago-il:hyde-park', 'everyone', 'Walks there, walks back.', { walks: 92, parks: 90, food: 66, museums: 68, shopping: 28, drinks: 34 }),
 ];
 const byId = new Map(FRIENDS.map((u) => [u.id, u]));
 /** Crowd ids carry their neighborhood: "demo|new-york-ny:astoria|3". */
@@ -61,9 +66,15 @@ export function sampleBeen(u: User, places: Place[], shared: string[] = []): Rat
   }
   return out.sort((a, b) => b.score - a.score);
 }
+/** How much likelier a place is to be on a list, by fame 0-3. Friends share the well-known ones, as real lists do. */
+const PULL = [1, 4, 60, 600];
 /** Places a sample friend hasn't been to, leaning to what they like most. */
 export function sampleWants(u: User, places: Place[]): string[] {
   if (!SAMPLE_PEOPLE) return [];
-  return places.filter((p) => u.taste[p.category] >= 55).map((p) => ({ p, h: hash01(u.id + p.id + 'want') })).sort((a, b) => a.h - b.h)
-    .filter(({ p }) => !sampleRatings(p).some((r) => r.userId === u.id)).slice(0, 7).map((x) => x.p.id);
+  const out: string[] = [];
+  for (const { p } of places.filter((p) => u.taste[p.category] >= 55).map((p) => ({ p, h: hash01(u.id + p.id + 'want') / PULL[p.fame] })).sort((a, b) => a.h - b.h)) {
+    if (out.length === 7) break;
+    if (!sampleRatings(p).some((r) => r.userId === u.id)) out.push(p.id);
+  }
+  return out;
 }

@@ -3,25 +3,29 @@ import { useMemo, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { MOOD_LABEL, moodsOf, tagOf } from '@/config/tags';
 import { city, cityOfPlace, hood, place, useCity } from '@/data';
+import { BeenAgain } from '@/features/been-again';
 import { Celebrate, type Win } from '@/features/celebrate';
+import { ConfidenceTag } from '@/features/confidence-tag';
+import { HoursPanel } from '@/features/hours';
+import { PlacePhoto } from '@/features/photo';
 import { WantButton } from '@/features/places-panel';
 import { RankSheet } from '@/features/rank';
 import { factLine, kindLine, Loading, openPlace, PlaceRow, SampleNote, TagPill, TooFew, ViewSwitcher } from '@/features/shared';
 import { Tips } from '@/features/tips';
+import { confidenceOf } from '@/logic/confidence';
 import { describe, pairings } from '@/logic/describe';
-import { clock } from '@/logic/itinerary';
 import { bucketOf, BUCKETS, scoreOf } from '@/logic/ranking';
 import { viewScore } from '@/logic/ratings';
-import { useStore, useViewLabel, useWorld, visitedIn } from '@/store';
+import { reasonFor } from '@/logic/score';
+import { useEvidence, useScoreInput, useStore, useViewLabel, useWorld, visitedIn } from '@/store';
 import type { Place, View as RatingView } from '@/types';
-import { Art } from '@/ui/art';
 import { CityMap } from '@/ui/city-map';
-import { Clock, ExternalLink, Globe, MapPin, Phone, Sparkles, Ticket, type LucideIcon } from '@/ui/icons';
+import { ExternalLink, Globe, MapPin, Phone, Sparkles, Ticket, type LucideIcon } from '@/ui/icons';
 import { Back, Button, Col, Muted, Page, Press, Row, Score, Section, T } from '@/ui/kit';
 import { cheer } from '@/ui/motion';
 import { useLayout, useTheme } from '@/ui/theme';
 
-const NAMES = { back: 'Back to the route' };
+const NAMES = { back: 'Back to the route' }, NO_SWIPES = {};
 export default function PlacePage() {
   const { id } = useLocalSearchParams<{ id: string }>(), c = city(cityOfPlace(id)), { data, failed, retry } = useCity(c.id), p = place(id);
   if (!data) return <Page back><Loading name={c.name} failed={failed} retry={retry} /></Page>;
@@ -60,19 +64,21 @@ function Details({ p, around }: { p: Place; around: Place[] }) {
   const pins = useMemo(() => [{ id: p.id, lat: p.lat, lng: p.lng, label: '★', name: p.name, tone: 'hot' as const }, ...near.map((x, i) => ({ id: x.place.id, lat: x.place.lat, lng: x.place.lng, label: String(i + 1), name: x.place.name }))], [p, near]);
   const person = s.view.personId ?? s.friends[0] ?? 'u-bob';
   const compare: { v: RatingView; name: string }[] = [{ v: 'everyone', name: 'Everyone' }, { v: 'locals', name: 'Locals' }, { v: 'friends', name: 'Friends' }, { v: 'person', name: w.user(person)?.name ?? 'Person' }];
-  const days = p.closedDays.map((d) => ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][d]).join(' and ');
+  const input = useScoreInput('mix', NO_SWIPES), sure = confidenceOf(input, p, useEvidence());
   return (
     <>
       <Page max={760} footer={<Button title={!been ? 'Been here' : pile ? 'Rank it again' : 'Rank it'} icon={been ? undefined : MapPin} onPress={beenHere} />}
-        top={<View style={{ height: tablet ? 260 : 200, width: '100%', borderBottomLeftRadius: 32, borderBottomRightRadius: 32, overflow: 'hidden' }}><Art category={p.category} kind={p.kind} seed={p.id} height="100%" /></View>}>
+        top={<View style={{ height: tablet ? 260 : 200, width: '100%', borderBottomLeftRadius: 32, borderBottomRightRadius: 32, overflow: 'hidden' }}><PlacePhoto place={p} height="100%" /></View>}>
         <Back />
         <Row gap={16} style={{ alignItems: 'flex-start' }}>
           <Col gap={8} style={{ flex: 1 }}><TagPill place={p} /><T v="title">{p.name}</T><T>{p.path ? `${kindLine(p)}, about ${p.minutes} min` : factLine(p)}</T>{p.demo && <Muted>{p.path ? 'Approximate demo route' : 'Made-up demo place'}</Muted>}</Col>
           <View style={{ alignItems: 'center', gap: 4 }}><Score score={main.score} size={70} /><Muted center>{label}{'\n'}{main.count} {main.count === 1 ? 'rating' : 'ratings'}</Muted></View>
         </Row>
-        {p.path && <Col gap={8}><CityMap cityId={p.cityId} fit={p.path} paths={[p.path]} height={tablet ? 340 : 260} names={NAMES} /><Muted>Starts in {h.name}, at the colored dot.{p.waypoints && ' Suggested stops only. Lines and distances are straight between points. Check Google Maps for a walkable route.'}{p.kind === 'bike ride' ? ' A rental bike runs about $15.' : ''}</Muted></Col>}
+        {p.path && <Col gap={8}><CityMap cityId={p.cityId} fit={p.path} paths={[p.path]} height={tablet ? 340 : 260} names={NAMES} streets /><Muted>Starts in {h.name}, at the colored dot.{p.waypoints && ' Suggested stops only. Lines and distances are straight between points. Check Google Maps for a walkable route.'}{p.kind === 'bike ride' ? ' A rental bike runs about $15.' : ''}</Muted></Col>}
         {p.waypoints && <Section title="Along the way">{p.waypoints.map((id, i) => <Button key={id} kind="plain" title={`${i + 1}. ${place(id)?.name}`} onPress={() => openPlace(id)} />)}</Section>}
         {pile && <Row gap={14} style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 16 }}><Score score={scoreOf(s.ranking, id)} /><View style={{ flex: 1 }}><T v="item">Number {s.ranking[pile].indexOf(id) + 1} of {s.ranking[pile].length} on your list</T><Muted>{BUCKETS.find((b) => b.id === pile)!.label}</Muted></View></Row>}
+        {!been && <Row gap={12} style={{ alignItems: 'flex-start' }}><ConfidenceTag c={sure} /><View style={{ flex: 1 }}><T bold>{reasonFor(input, p)}</T>{sure && <Muted>{sure.why}.</Muted>}</View></Row>}
+        <BeenAgain id={p.id} />
         <Row wrap gap={10}><WantButton id={p.id} /><Button kind="quiet" icon={Sparkles} title="Build a day around it" onPress={() => router.push({ pathname: '/plan', params: { to: p.cityId, around: p.id } })} /></Row>
         <Section title={about.written ? 'About' : 'What to expect'}>
           <T style={{ fontSize: 17, lineHeight: 27 }}>{about.text}</T>
@@ -82,7 +88,8 @@ function Details({ p, around }: { p: Place; around: Place[] }) {
         <View style={{ backgroundColor: t.c.accentSoft, borderRadius: t.radius, padding: 18, gap: 4 }}><T v="item">Good to know</T><T>{about.tip}</T></View>
         {!p.demo && <Section title="Before you go">
           <View>
-            <Fact icon={Clock} title={p.path ? 'Best in daylight' : p.open === 0 && p.close === 1440 ? 'Usually always open' : `${p.hoursKnown ? 'Open' : 'Usually open'} ${clock(p.open)} to ${clock(p.close)}`} note={p.waypoints ? 'Suggested waypoints. Check walking directions before setting out.' : p.path ? 'The route follows real paths, but check for closures.' : [days && `${p.hoursKnown ? 'Closed' : 'Often closed'} ${days}`, p.hoursKnown ? 'Some days may differ' : 'Typical for this kind of place, not confirmed', `Most people stay about ${p.minutes} min`].filter(Boolean).join('. ')} />
+            <HoursPanel place={p} />
+            <Muted style={{ marginTop: 6, marginBottom: 6 }}>Most people stay about {p.minutes} min. That’s typical, not measured.</Muted>
             {!p.path && <Fact icon={Ticket} title={!p.price && p.category === 'shopping' ? 'Free to browse' : PRICE[p.price]} note="Typical for this kind of place" />}
             <Fact icon={MapPin} title={p.path ? `Starts in ${h.name}` : p.address || h.name} note="Get directions" onPress={() => openLink(directionsUrl(p))} />
             {m?.web && <Fact icon={Globe} title={m.web.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0]} note="Official website" onPress={() => openLink(m.web!)} />}
@@ -94,7 +101,7 @@ function Details({ p, around }: { p: Place; around: Place[] }) {
         {!!near.length && <Section title="Make a day of it">
           <Muted>Close by, and a change of pace.</Muted>
           <View>{near.map(({ place: x, minutes, along }, i) => <PlaceRow key={x.id} n={i + 1} place={x} note={`${factLine(x)}. ${minutes} min ${along ? "off the walk" : p.path ? "from the finish" : "on foot"}`} right={<View />} />)}</View>
-          {!p.path && <CityMap cityId={p.cityId} fit={pins} pins={pins} active={p.id} leaves height={tablet ? 320 : 260} onPin={(x) => x !== p.id && openPlace(x)} names={{ back: `Back to ${p.name}` }} />}
+          {!p.path && <CityMap cityId={p.cityId} fit={pins} pins={pins} active={p.id} leaves streets height={tablet ? 320 : 260} onPin={(x) => x !== p.id && openPlace(x)} names={{ back: `Back to ${p.name}` }} />}
         </Section>}
         <Section title="Ratings">
         <ViewSwitcher cityId={p.cityId} />

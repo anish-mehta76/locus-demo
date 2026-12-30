@@ -37,3 +37,8 @@ export type TrustLevel = 'low' | 'medium' | 'high';
 export type TrustMap = Record<string, Partial<Record<Category, TrustLevel>>>;
 export type Mode = 'taste' | 'local' | 'mix';
 export type TravelMode = 'walk' | 'transit' | 'car';
+/** What sort of outing this is. The same person wants different places on a date and on a slow Sunday. */
+export const COMPANIES = ['solo', 'date', 'group', 'easy'] as const;
+export type Company = (typeof COMPANIES)[number];
+/** "Which of these two would you go back to?" */
+export type Preference = { win: string; lose: string; at: number };

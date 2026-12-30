@@ -1,11 +1,15 @@
-import { FAME, RATINGS, TRUST, WEIGHTS } from '@/config/rules';
-import { CATEGORY_LABEL, type Mode, type Place, type Swipe, type Taste, type TrustMap } from '@/types';
+import { COMPANY, companyLift } from '@/config/company';
+import { FAME, LEARN, PARTY_MEAN, RATINGS, TRUST, WEIGHTS } from '@/config/rules';
+import { CATEGORY_LABEL, type Company, type Mode, type Place, type Swipe, type Taste, type TrustMap } from '@/types';
 import { canSee, steady, viewScore, type ViewChoice, type World } from './ratings';
 
 export type ScoreInput = {
   world: World; taste: Taste; trust: TrustMap; swipes: Record<string, Swipe>; mode: Mode;
   /** Set when the user picks "Plan using this view". */
   view?: ViewChoice;
+  /** How much someone leans toward each kind of place ("ramen", "books"), from -1 to 1. */ kinds?: Record<string, number>;
+  company?: Company;
+  /** Friends coming along. Their tastes are balanced with yours. */ party?: { name: string; taste: Taste }[];
 };
 /** 5.0 maps to 0 and 9.5 to 100, so ratings spread out as much as taste does. */
 const spread = (r: number) => Math.max(0, Math.min(100, ((r - 5) / 4.5) * 100));
@@ -24,6 +28,13 @@ export function trustedRatings(i: Pick<ScoreInput, 'world' | 'trust'>, p: Place)
     return [{ ...r, name: i.world.user(r.userId)!.name, weight: TRUST[level] }];
   });
 }
+/** Your own taste, sharpened by the kinds you lean toward. With friends along, a blend that no one person can be miserable in. */
+function tastePart(i: ScoreInput, p: Place) {
+  const mine = Math.max(0, Math.min(100, i.taste[p.category] + (i.kinds?.[p.kind] ?? 0) * LEARN.kindPoints));
+  if (!i.party?.length) return mine;
+  const all = [mine, ...i.party.map((x) => x.taste[p.category])];
+  return (all.reduce((a, b) => a + b, 0) / all.length) * PARTY_MEAN + Math.min(...all) * (1 - PARTY_MEAN);
+}
 /** 0-100. Travel is subtracted later by the planner, once the route is known. */
 export function placeScore(i: ScoreInput, p: Place) {
   const w = WEIGHTS[i.mode];
@@ -31,14 +42,22 @@ export function placeScore(i: ScoreInput, p: Place) {
   const swipe = i.swipes[p.id];
   const tw = trusted.reduce((s, t) => s + t.weight, 0);
   const parts: [number | null, number][] = [
-    [i.taste[p.category], w.taste],
+    [tastePart(i, p), w.taste],
     [community(i, p), w.community],
     [tw ? trusted.reduce((s, t) => s + spread(t.score) * t.weight, 0) / tw : null, w.friends * Math.max(0, ...trusted.map((t) => t.weight))],
     [swipe === 'like' ? 100 : swipe === 'dislike' ? 0 : 50, w.swipes],
   ];
   // Anything missing hands its weight to the rest.
   const live = parts.filter(([v]) => v !== null) as [number, number][];
-  return Math.min(100, live.reduce((s, [v, k]) => s + v * k, 0) / live.reduce((s, [, k]) => s + k, 0) + FAME[i.mode][p.fame]);
+  return Math.max(0, Math.min(100, live.reduce((s, [v, k]) => s + v * k, 0) / live.reduce((s, [, k]) => s + k, 0) + FAME[i.mode][p.fame] + companyLift(p, i.company)));
+}
+/** "Bob and Mei both like museums too", when that's why a place made the cut. */
+function partyReason(i: ScoreInput, p: Place) {
+  if (!i.party?.length || i.mode === 'local') return null;
+  const c = p.category, what = CATEGORY_LABEL[c].toLowerCase(), mine = i.taste[c], fans = i.party.filter((x) => x.taste[c] >= 65);
+  if (mine >= 60 && fans.length === i.party.length) return i.party.length === 1 ? `You and ${fans[0].name} both like ${what}` : `All ${i.party.length + 1} of you like ${what}`;
+  if (mine < 55 && fans.length) { const top = [...fans].sort((a, b) => b.taste[c] - a.taste[c])[0]; return `One for ${top.name}, who likes ${what}`; }
+  return null;
 }
 export function reasonFor(i: ScoreInput, p: Place) {
   if (i.mode !== 'local') {
@@ -46,9 +65,13 @@ export function reasonFor(i: ScoreInput, p: Place) {
     if (best && best.score >= 7.5) return `${best.name} gave this a ${best.score.toFixed(1)}`;
   }
   if (i.swipes[p.id] === 'like') return 'You swiped right on this one';
+  const shared = partyReason(i, p);
+  if (shared) return shared;
+  if (i.mode !== 'local' && (i.kinds?.[p.kind] ?? 0) >= 0.45) return 'A lot like other places you’ve picked';
   if (i.mode !== 'local' && i.taste[p.category] >= (i.mode === 'taste' ? 60 : 78)) return `Matches your taste for ${CATEGORY_LABEL[p.category].toLowerCase()}`;
   if (p.path) return p.blurb;
   if (i.mode !== 'local' && p.fame === 3) return 'One of the ones everybody comes for';
+  if (i.company && companyLift(p, i.company) >= 7) return COMPANY[i.company].good;
   const l = viewScore(i.world, p, { view: 'locals' });
   return l.score !== null ? `${l.score.toFixed(1)} from ${l.count} sample locals` : p.blurb;
 }

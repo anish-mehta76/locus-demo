@@ -8,8 +8,13 @@ import { CityResults, CityRow, HoodPicker, SearchBox } from '@/features/shared';
 import { isWalk, passingStop, walkingRoutes } from '@/logic/walks';
 import { LIKED_BONUS } from '@/config/rules';
 import { Deck } from '@/features/deck';
-import { BUDGET, DayDetails, DAYS, LONG, SCOPE } from '@/features/day-details';
+import { BUDGET, CompanyPicker, DayDetails, DAYS, LONG, SCOPE } from '@/features/day-details';
+import { ConfidenceTag } from '@/features/confidence-tag';
 import { Flight } from '@/features/flight';
+import { PartyPicker, useParty } from '@/features/party';
+import { useStartHere } from '@/data/location';
+import { dayConfidence } from '@/logic/confidence';
+import { CityMap } from '@/ui/city-map';
 import { FriendGuides } from '@/features/friend-guides';
 import { PlanCard } from '@/features/plan-card';
 import { defaultOptions, travelFor } from '@/features/guide';
@@ -17,8 +22,8 @@ import { km } from '@/logic/geo';
 import { buildDeck, clock, isShow, strongAreas, type DayOptions, type Scope } from '@/logic/itinerary';
 import { choiceMakers, defaultScope, type Choice } from '@/logic/options';
 import { placeScore } from '@/logic/score';
-import { useScoreInput, useStore, useViewLabel, type Trip } from '@/store';
-import type { Mode, Place, Swipe } from '@/types';
+import { useEvidence, useScoreInput, useStore, useViewLabel, type Trip } from '@/store';
+import type { Hood, Mode, Place, Swipe } from '@/types';
 import { Button, Chip, Col, Muted, Page, Press, Row, Section, T } from '@/ui/kit';
 import { useLayout, useTheme } from '@/ui/theme';
 import { useTrickle } from '@/ui/trickle';
@@ -40,12 +45,13 @@ export default function Plan() {
   const [dest, setDest] = useState<string>(to ?? 'chicago-il'), [step, setStep] = useState<Step>(to ? 'fly' : 'where');
   const [mode, setMode] = useState<Mode>('mix'), [useView, setUseView] = useState(false), [areas, setAreas] = useState<string[] | null>(inHood ? [inHood] : null), [more, setMore] = useState(false);
   const [o, setO] = useState<DayOptions>(() => ({ ...defaultOptions(to), scope: to ? (inHood ? 'one' : scopeFor(to)) : 'near' })), [startId, setStartId] = useState<string | null>(null), [endId, setEndId] = useState<string | null>(null);
-  const [swipes, setSwipes] = useState<Record<string, Swipe>>({}), [keep, setKeep] = useState(false);
+  const [swipes, setSwipes] = useState<Record<string, Swipe>>({}), [keep, setKeep] = useState(true), [party, setParty] = useState<string[]>(NONE), [best, setBest] = useState<string[]>(NONE);
   const [pickedBy, setPickedBy] = useState<Record<string, string>>({});
   const [must, setMust] = useState<string[]>(around ? [around] : NONE), [town, setTown] = useState<string>(), [seed, setSeed] = useState(0), [q, setQ] = useState(''), [state, setState] = useState('IL');
   const c = city(dest), hoods = hoodsOf(dest), starts = cityData(dest)?.starts ?? [];
   const chosen = useMemo(() => (areas?.length ? areas : hoods.map((h) => h.id)), [areas, hoods]);
-  const score = useScoreInput(mode, swipes, useView ? s.view : undefined);
+  const score = useScoreInput(mode, swipes, useView ? s.view : undefined, { company: o.company, party: useParty(party) }), evidence = useEvidence(), here = useStartHere(dest);
+  const pointOf = (id: string | null) => (id === 'here' ? here.point ?? undefined : cityData(dest)?.starts.find((p) => p.id === id));
   const deck = useMemo(() => {
     // In a big city, only show cards from areas the day could really end up in.
     const known = new Map<string, number>(), rate = (p: Place) => { if (!known.has(p.id)) known.set(p.id, placeScore(score, p)); return known.get(p.id)!; };
@@ -78,17 +84,25 @@ export default function Plan() {
   // Different kinds of day, worked out one after another once the last swipe is in.
   const jobs = useMemo(() => {
     if (step !== 'choose') return null;
-    const all = hoodsOf(dest), point = (id: string | null) => cityData(dest)?.starts.find((p) => p.id === id);
+    const all = hoodsOf(dest), point = pointOf;
     // Staying in one neighborhood still needs that neighborhood, even when it's the one a must-see is in.
     const only = must.length && o.scope === 'one' ? [place(must[0])!.hoodId] : chosen, inside = new Set([...only, ...must.map((m) => place(m)!.hoodId)]);
     return choiceMakers({ places: placesIn([...inside]).filter((p) => swipes[p.id] !== 'dislike'), hoods: all.filter((h) => inside.has(h.id)), scoreOf: (p) => placeScore(score, p) + (swipes[p.id] === 'like' ? LIKED_BONUS : 0), options: { ...o, startPoint: point(startId), endPoint: point(endId) }, picked: areas ?? NONE, must }, seed);
-  }, [step, dest, chosen, areas, swipes, score, o, startId, endId, must, seed]);
+  }, [step, dest, chosen, areas, swipes, score, o, startId, endId, must, seed, here.point?.lat]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Once we've landed, light up the neighborhoods that suit this person. It takes a moment in a big city, so the map comes first.
+  useEffect(() => {
+    if (step !== 'how') return;
+    const id = setTimeout(() => { const all = hoodsOf(dest); setBest(strongAreas(placesIn(all.map((h) => h.id)), all, (p) => placeScore(score, p), Math.min(5, Math.ceil(all.length / 3))).map((h) => h.id)); }, 700);
+    return () => clearTimeout(id);
+  }, [step, dest, score]);
+  const paintHood = useCallback((h: Hood) => (areas?.includes(h.id) ? t.c.accent : !areas?.length && best.includes(h.id) ? t.c.levels[1] : t.c.land), [areas, best, t]);
+  const pickHood = (id: string) => { setSeed(0); if (areas?.includes(id)) { setAreas(areas.length > 1 ? areas.filter((x) => x !== id) : null); return; } if (!areas?.length || o.scope !== 'near') { setAreas([id]); setO({ ...o, scope: 'one' }); } else setAreas([...areas, id]); };
   const { out: choices, done } = useTrickle<Choice>(jobs);
   const choose = (x: Choice) => {
-    const point = (id: string | null) => starts.find((p) => p.id === id);
+    const point = pointOf;
     if (keep) Object.entries(swipes).forEach(([id, w]) => s.swipe(id, w));
     const single = x.plan.areas.length === 1 && o.scope === 'one';
-    const trip: Trip = { id: `t${Date.now().toString(36)}`, title: `${LONG[o.weekday]} ${single ? `in ${hood(x.plan.areas[0]).name}` : inCity(c)}`, cityId: dest, hoodIds: single ? x.plan.areas : [...new Set([...chosen, ...x.plan.areas])], mode, options: { ...o, startPoint: point(startId), endPoint: point(endId) }, startName: point(startId)?.name, endName: point(endId)?.name, swipes, view: useView ? s.view : undefined, must, pickedBy, later: [], plan: x.plan };
+    const trip: Trip = { id: `t${Date.now().toString(36)}`, title: `${LONG[o.weekday]} ${single ? `in ${hood(x.plan.areas[0]).name}` : inCity(c)}`, cityId: dest, hoodIds: single ? x.plan.areas : [...new Set([...chosen, ...x.plan.areas])], mode, options: { ...o, startPoint: point(startId), endPoint: point(endId), ...(x.surprise && { surprise: true }) }, startName: point(startId)?.name, endName: point(endId)?.name, swipes, view: useView ? s.view : undefined, must, pickedBy, later: [], plan: x.plan, ...(party.length && { party }) };
     s.saveTrip(trip);
     router.push({ pathname: '/trip/[id]', params: { id: trip.id } });
   };
@@ -99,8 +113,8 @@ export default function Plan() {
   const areaPicker = <Col gap={8}><Row style={{ justifyContent: 'space-between' }}><T v="item">{o.scope === 'one' ? `Which ${isArea(dest) ? 'town' : 'neighborhood'}?` : 'Only these areas'}</T>{!!areas?.length && <Button kind="plain" title="Clear" onPress={() => setAreas(null)} />}</Row>
     <HoodPicker hoods={hoods} role={o.scope === 'one' ? 'radio' : 'checkbox'} picked={areas ?? []} onPick={(id) => { setSeed(0); setAreas((a) => (a?.includes(id) ? a.filter((x) => x !== id) : o.scope === 'one' ? [id] : [...(a ?? []), id])); }} />
     <Muted>{o.scope === 'one' ? 'Not sure? Leave it empty and we’ll suggest a few, each with its own day.' : `Leave this empty and we’ll use all of ${c.name}.`}</Muted></Col>;
-  const details = <DayDetails o={o} onChange={(x) => { setSeed(0); setO(x); }}>
-    <Col gap={8}><T v="item">Start from</T><Row wrap><Chip title="Wherever’s best" on={!startId} onPress={() => setStartId(null)} />{starts.map((p) => <Chip key={p.id} title={p.name} on={startId === p.id} onPress={() => setStartId(p.id)} />)}</Row></Col>
+  const details = <DayDetails company={false} o={o} onChange={(x) => { setSeed(0); setO(x); }}>
+    <Col gap={8}><T v="item">Start from</T><Row wrap><Chip title="Wherever’s best" on={!startId || (startId === 'here' && !here.point)} onPress={() => setStartId(null)} /><Chip title={here.asking ? 'Finding you…' : 'Where I am'} on={startId === 'here' && !!here.point} onPress={() => { setSeed(0); here.ask().then((x) => setStartId(x ? 'here' : null)); }} />{starts.map((p) => <Chip key={p.id} title={p.name} on={startId === p.id} onPress={() => setStartId(p.id)} />)}</Row>{!!here.note && <Muted>{here.note}</Muted>}<Muted>Your location stays on this device. The plan keeps the closest place on our map instead.</Muted></Col>
     <Col gap={8}><T v="item">End near</T><Row wrap><Chip title="Doesn’t matter" on={!endId} onPress={() => setEndId(null)} />{starts.map((p) => <Chip key={p.id} title={p.name} on={endId === p.id} onPress={() => setEndId(p.id)} />)}</Row></Col>
   </DayDetails>;
   const dayLine = <View style={{ flex: 1 }}><T v="item">{DAYS[o.weekday]}, {clock(o.start)} to {clock(o.end)}</T><Muted>{BUDGET[o.budget]} each, {{ walk: 'on foot', transit: 'by transit', car: 'by car' }[o.travel]}</Muted></View>;
@@ -131,6 +145,7 @@ export default function Plan() {
   );
   if (step === 'swipe') return <Page><Row style={{ justifyContent: 'space-between' }}><Button kind="plain" title="Back" onPress={() => setStep('how')} /><Button kind="plain" title="Skip to the plans" onPress={build} /></Row><Deck ask="interest" places={deck} onSwipe={(p, x) => setSwipes((m) => ({ ...m, [p.id]: x }))} onUndo={(p) => setSwipes((m) => { const n = { ...m }; delete n[p.id]; return n; })} onDone={build} /></Page>;
   if (step === 'choose') {
+    const sure = choices.length ? dayConfidence(score, choices[0].plan.stops.flatMap((x) => place(x.placeId) ?? []), evidence) : null;
     const pickOne = o.scope === 'one' && areas?.length !== 1;
     return (
       <Page max={wide ? 1080 : 760}>
@@ -140,7 +155,8 @@ export default function Plan() {
         <Row wrap>{(Object.keys(SCOPE) as Scope[]).filter((k) => k !== 'city' || hoods.length > 3).map((k) => <Chip key={k} title={isArea(dest) ? SCOPE[k].town : SCOPE[k].title} on={(o.scope ?? 'near') === k} onPress={() => { setSeed(0); setO({ ...o, scope: k }); if (k === 'city') setAreas(null); }} />)}</Row>
         <Press label="Change the details" onPress={() => setMore(!more)} style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 18 }}><Row>{dayLine}<T bold>{more ? 'Done' : 'Change'}</T></Row></Press>
         {more && <Col gap={24}>{details}{o.scope !== 'city' && areaPicker}</Col>}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>{choices.map((x) => <View key={x.id} style={{ width: wide ? '48.9%' : '100%' }}><PlanCard noteFor={pickNote} title={x.title} line={x.line} plan={x.plan} action="Choose this day" onPress={() => choose(x)} /></View>)}</View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>{choices.map((x) => <View key={x.id} style={{ width: wide ? '48.9%' : '100%' }}><PlanCard options={x.surprise ? { ...o, surprise: true } : o} score={score} noteFor={pickNote} title={x.title} line={x.line} plan={x.plan} action="Choose this day" onPress={() => choose(x)} /></View>)}</View>
+        {sure && <Row gap={12} style={{ alignItems: 'flex-start' }}><ConfidenceTag c={sure} /><Muted style={{ flex: 1 }}>{sure.why}</Muted></Row>}
         {!done && <Muted>{choices.length ? 'Working on another…' : 'Putting a few days together…'}</Muted>}
         {done && !choices.length && <Col gap={12} style={{ alignItems: 'flex-start' }}><T v="heading">Nothing fits those details</T><T>{must.length ? 'We couldn’t fit every pick. Check opening hours, distance and budget, or remove a pick above.' : 'Not enough is open, close together and in budget.'} A longer day, a bigger budget or a wider area usually fixes it.</T><Button title="Change the details" onPress={() => setMore(true)} /></Col>}
         {done && choices.length > 0 && pickOne && !areas?.length && !must.length && <Row><Button kind="quiet" title={seed ? 'Back to the first ones' : 'Show other neighborhoods'} onPress={() => setSeed(seed ? 0 : 8)} /></Row>}
@@ -153,6 +169,9 @@ export default function Plan() {
     <Page footer={<Row><Button kind="quiet" title={must.length ? 'Build our day' : 'Skip to plans'} onPress={() => { setSwipes({}); build(); }} style={{ flex: 1 }} /><Button title="Start swiping" onPress={() => { setSwipes({}); setStep('swipe'); }} style={{ flex: 1.4 }} /></Row>}>
       <Col gap={0}><View style={{ alignItems: 'flex-start' }}><Button kind="plain" title="Back" onPress={() => setStep('where')} /></View><T v="title">A day {areas?.length === 1 && o.scope === 'one' ? `in ${hood(areas[0]).name}` : inCity(c)}</T></Col>
       <CityBanner id={c.id} />
+      <Col gap={8}><CityMap key={dest} arrive cityId={dest} height={wide ? 380 : 280} fill={paintHood} picked={areas?.length === 1 ? areas[0] : undefined} onHood={pickHood} names={{ back: `Back to ${c.name}` }} />
+        <Muted>{areas?.length ? `Staying around ${areas.map((x) => hood(x).name).join(', ')}. Tap again to clear.` : best.length ? `Colored ${isArea(dest) ? 'towns' : 'neighborhoods'} have the most for you. Tap one to stay there, or leave it to us.` : 'Finding the parts of town that suit you…'}</Muted></Col>
+      <Col gap={20}><CompanyPicker value={o.company} onChange={(company) => { setSeed(0); setO({ ...o, company }); }} /><PartyPicker cityId={dest} value={party} onChange={(ids) => { setSeed(0); setParty(ids); if (ids.length > 1 && !o.company) setO({ ...o, company: 'group' }); }} /></Col>
       {mustLine}
       <Section title="How much do you want to see?">{scopes}{o.scope === 'one' && !must.length && areaPicker}</Section>
       <Col gap={0}>
@@ -161,7 +180,8 @@ export default function Plan() {
         <Row style={{ marginTop: 8 }}><Chip role="checkbox" title={`Rank by my current view: ${viewLabel}`} on={useView} onPress={() => setUseView(!useView)} /></Row>
       </Col>
       <Press label="Change day details" onPress={() => setMore(!more)} style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 18 }}><Row>{dayLine}<T bold>{more ? 'Done' : 'Change'}</T></Row></Press>
-      {more && <Col gap={20}>{details}{o.scope === 'near' && areaPicker}<Row><Chip role="checkbox" title="Save these swipes to my taste too" on={keep} onPress={() => setKeep(!keep)} /></Row></Col>}
+      {more && <Col gap={20}>{details}{o.scope === 'near' && areaPicker}</Col>}
+      <Row><Chip role="checkbox" title="Learn from these swipes" on={keep} onPress={() => setKeep(!keep)} /></Row>
       {!must.length && <FriendGuides cityId={dest} picked={areas?.length ? areas : undefined} />}
     </Page>
   );

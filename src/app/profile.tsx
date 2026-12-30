@@ -6,27 +6,36 @@ import { makeHomeGuide } from '@/features/guide';
 import { Fold, PlacesPanel } from '@/features/places-panel';
 import { RankSheet } from '@/features/rank';
 import { StatusLine, TasteBars } from '@/features/shared';
+import { MarkFacts, TasteMark } from '@/features/taste-mark';
 import { scoreOf } from '@/logic/ranking';
 import { tasteSummary } from '@/logic/taste';
 import type { Visit } from '@/logic/visits';
-import { useBeenHoods, useStore, useTaste, visitedIn } from '@/store';
+import { useBeenHoods, useStore, useTaste, useTasteTrend, visitedIn } from '@/store';
 import type { Hood, Privacy } from '@/types';
 import { Button, Col, Muted, Page, Press, Row, Segments, Sheet, T } from '@/ui/kit';
 import { useLayout, useTheme } from '@/ui/theme';
 
 const SEEN_BY: Record<Privacy, string> = { everyone: 'Everyone', friends: 'Friends', me: 'Only me' };
 export default function Profile() {
-  const s = useStore(), t = useTheme(), taste = useTaste(), { wide } = useLayout();
+  const s = useStore(), t = useTheme(), taste = useTaste(), { wide, width, gutter } = useLayout();
   const home = hood(s.homeHood), hoods = useBeenHoods(), [edit, setEdit] = useState(false), [gone, setGone] = useState(false), [thin, setThin] = useState(false), [doing, setDoing] = useState<string | null>(null);
   useCity(home.cityId); // brings in the counts below for someone who hasn't set up yet
   const been = useMemo(() => s.checkins.flatMap((id): Visit[] => { const p = place(id); return p ? [{ place: p, score: scoreOf(s.ranking, id) }] : []; }), [s.checkins, s.ranking]);
   const wants = useMemo(() => s.wants.flatMap((id) => place(id) ?? []), [s.wants]);
+  const visited = useMemo(() => been.map((v) => v.place), [been]), loved = useMemo(() => [...new Set([...s.ranking.great, ...s.favorites])].flatMap((id) => place(id) ?? []), [s.ranking.great, s.favorites]), trend = useTasteTrend();
   const level = useMemo(() => new Map(hoods.map((h) => [h.id, h.s.level])), [hoods]);
   const fill = useCallback((h: Hood) => { const n = level.get(h.id); return n === undefined ? t.c.land : t.c.levels[Math.max(1, n)]; }, [level, t]);
   const guide = s.trips.find((x) => x.guide), plans = s.trips.filter((x) => !x.guide);
   return (
     <Page max={wide ? 1000 : 720}>
-      <Col gap={4}><T v="title">{s.name || 'You'}</T><T>{tasteSummary(taste)}</T><Muted>Local in {home.name}</Muted></Col>
+      <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 48 : 20, alignItems: wide ? 'center' : undefined }}>
+        <TasteMark taste={taste} been={visited} loved={loved} size={Math.min(wide ? 380 : 320, width - gutter * 2)} />
+        <Col gap={16} style={{ flex: wide ? 1 : undefined }}>
+          <Col gap={4}><T v="title">{s.name || 'You'}</T><T>{tasteSummary(taste)}</T>{!!trend && <T bold>{trend}</T>}<Muted>Local in {home.name}</Muted></Col>
+          <MarkFacts been={visited} loved={loved} />
+          <Muted>This hill is your taste. It reaches furthest toward what you like most, and changes as you go. Tap a symbol to see what’s behind it.</Muted>
+        </Col>
+      </View>
       <PlacesPanel been={been} wants={wants} homeCityId={home.cityId} fill={fill} onRank={setDoing} />
       <View>
         <Fold title="Neighborhoods" value={hoods.length ? `${hoods.length} explored` : undefined}>

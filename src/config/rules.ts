@@ -74,6 +74,28 @@ export const WEIGHTS = {
   local: { taste: 0, community: 0.85, friends: 0, swipes: 0.15 },
 } as const;
 
+/** How the app learns someone's taste, and how fast it lets go of the past. */
+export const LEARN = {
+  /** After this long a signal counts half as much. */
+  halfLifeDays: 180,
+  /** How strongly each thing speaks. A favorite is a deliberate pick; a save is only curiosity. */
+  pull: { favorite: 2, ranked: 1.5, swipe: 1, revisit: 0.7, win: 0.6, save: 0.5, lose: 0.4, visit: 0.3 },
+  /** Only the latest returns to one place count, so a daily coffee doesn't drown out everything else. */
+  mostRevisits: 6,
+  /** A score set by hand holds like this many swipes. */
+  overrideWeight: 6,
+  overrideEvidence: 2,
+  /** Points a kind of place can gain or lose within its category. */
+  kindPoints: 16,
+  trendDays: 60,
+  /** Points a category must move to be worth mentioning, and how much must be known from before. */
+  trendStep: 6, trendNeeds: 4,
+};
+/** What it takes to call a pick more than a guess, in the same units as LEARN.pull. */
+export const CONFIDENCE = { category: 3, kind: 1, some: 2 };
+/** With friends along: how much of the score is everyone's average. The rest is whoever likes it least. */
+export const PARTY_MEAN = 0.6;
+
 /** Extra points for a card liked while planning this day. Enough to win a close call, not enough to drag the day across town. */
 export const LIKED_BONUS = 10;
 

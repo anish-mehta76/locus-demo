@@ -36,6 +36,16 @@
         {
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Shows places close to you, and lets a day start from where you are. Your location stays on this phone.",
+          "locationAlwaysPermission": false,
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationFullAccuracyPermission": false,
+          "motionUsagePermission": false
+        }
       ]
     ],
     "experiments": {
