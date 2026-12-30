@@ -24,7 +24,10 @@ export default function Onboarding() {
   // Until a neighborhood is picked in a new city, the one with the most going on stands in.
   const home = data?.hoods.find((h) => h.id === s.homeHood) ?? data?.hoods.reduce((a, b) => (b.count > a.count ? b : a));
   const n = STEPS.indexOf(step);
-  const go = (d: number) => { setQ(''); if (n + d < 0) return router.canGoBack() ? router.back() : router.replace({ pathname: '/', params: { stay: '1' } }); if (step === 'you' && home && home.id !== s.homeHood) s.set({ homeHood: home.id }); setStep(STEPS[n + d]); };
+  const go = (d: number) => { setQ(''); if (n + d < 0) return router.canGoBack() ? router.back() : router.replace({ pathname: '/', params: { stay: '1' } }); if (step === 'you' && home && home.id !== s.homeHood) s.set({ homeHood: home.id });
+    // A home and one loved place are all an account needs. Saving from here on means leaving early, or signing in somewhere else, never starts setup again.
+    if (step === 'loves' && d > 0 && s.account && !s.onboarded) s.set({ onboarded: true, name: s.name.trim() || 'You' });
+    setStep(STEPS[n + d]); };
   // Closest first, so the places you'd actually know come up top.
   const near = useMemo(() => (home && data ? data.places.map((p) => ({ p, d: p.hoodId === home.id ? 0 : km(home, p) })).sort((a, b) => a.d - b.d).map((x) => x.p) : []), [home, data]);
   const deck = useMemo(() => {

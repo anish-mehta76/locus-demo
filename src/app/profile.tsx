@@ -13,7 +13,7 @@ import { tasteSummary } from '@/logic/taste';
 import type { Visit } from '@/logic/visits';
 import { useBeenHoods, useStore, useTaste, useTasteTrend, visitedIn } from '@/store';
 import { unblockEveryone } from '@/store/friends';
-import { deleteEverything, startOver, useSync } from '@/store/sync';
+import { deleteEverything, signOut, startOver, useSync } from '@/store/sync';
 import type { Hood, Privacy } from '@/types';
 import { Button, Col, Muted, Page, Press, Row, Segments, Sheet, T } from '@/ui/kit';
 import { useLayout, useTheme } from '@/ui/theme';
@@ -69,9 +69,12 @@ export default function Profile() {
       {doing && <RankSheet placeId={doing} open onClose={() => setDoing(null)} />}
       <Sheet open={over} onClose={() => !busy && setOver(false)} title="Are you sure you want to start over?">
         <T>This erases your taste, check-ins, ratings, tips, saved places, plans and guides{sync.username ? ' on every device you use' : ' on this device'}. It can’t be undone.</T>
-        {!!sync.username && <T>You keep your account: your username, email, password, friends and who you’ve blocked.</T>}
-        <Button title={busy ? 'One moment…' : 'Yes, erase and start over'} disabled={busy} onPress={() => { setBusy(true); setProblem(''); startOver().then(() => { setOver(false); router.replace(sync.username ? '/onboarding' : '/'); }, () => setProblem('That didn’t go through, so nothing was erased. Check your connection and try again.')).finally(() => setBusy(false)); }} />
-        {!!problem && <T>{problem}</T>}<Button kind="quiet" title="Keep everything" disabled={busy} onPress={() => setOver(false)} />
+        {!!sync.username && <T>You keep your account: your username, email, password, friends and who you’ve blocked. You’ll have to set up again before anything shows on any device.</T>}
+        {!!sync.username && <T bold>Only leaving this device? Sign out instead. Everything comes back when you sign in again.</T>}
+        <Button title="Keep everything" disabled={busy} onPress={() => setOver(false)} />
+        {!!sync.username && <Button kind="quiet" title="Sign out instead" disabled={busy} onPress={() => { setBusy(true); setProblem(''); signOut().then(() => { setOver(false); router.replace('/'); }, () => setProblem('We couldn’t save your latest changes, so you’re still signed in. Check your connection and try again.')).finally(() => setBusy(false)); }} />}
+        <Button kind="quiet" title={busy ? 'One moment…' : 'Yes, erase and start over'} disabled={busy} onPress={() => { setBusy(true); setProblem(''); startOver().then(() => { setOver(false); router.replace(sync.username ? '/onboarding' : '/'); }, () => setProblem('That didn’t go through, so nothing was erased. Check your connection and try again.')).finally(() => setBusy(false)); }} />
+        {!!problem && <T>{problem}</T>}
       </Sheet>
       <Sheet open={gone} onClose={() => setGone(false)} title="Delete your account?"><T>This erases your taste, check-ins, lists, friends and plans. It can’t be undone.</T><Button title="Delete everything" onPress={() => deleteEverything().then(() => { setGone(false); router.replace('/'); }, () => setProblem('That didn’t go through, so nothing was deleted. Check your connection and try again.'))} />{!!problem && <T>{problem}</T>}<Button kind="quiet" title="Keep it" onPress={() => setGone(false)} /></Sheet>
     </Page>
