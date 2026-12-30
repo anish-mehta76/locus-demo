@@ -5,7 +5,7 @@ import type { Collection } from '@/types';
 /** The part of the saved data that belongs to an account. The rest is about this device or the sample friends. */
 export type Synced = Pick<Data, 'name' | 'homeHood' | 'favorites' | 'least' | 'swipes' | 'overrides' | 'checkins' | 'wants' | 'ranking' | 'tips' | 'privacy' | 'trips' | 'when' | 'visits' | 'duels' | 'overrideAt' | 'journal' | 'lists' | 'challenges' | 'activity'>;
 /** Everything else in the saved data, on purpose. Type-checking fails here if a new field is in neither list, so nothing goes unsaved by accident. */
-type OnDevice = 'onboarded' | 'friends' | 'incoming' | 'outgoing' | 'blocked' | 'reported' | 'trust' | 'view' | 'flown' | 'sound' | 'sample' | 'account';
+type OnDevice = 'onboarded' | 'friends' | 'incoming' | 'outgoing' | 'blocked' | 'reported' | 'trust' | 'view' | 'flown' | 'sound' | 'sample' | 'bio' | 'photo' | 'followers' | 'ring' | 'banner' | 'mostFriends' /* these need a place in the database before they can sync */ | 'draft' /* not saved until they say so */ | 'account';
 const everyFieldIsSorted: Exclude<keyof Data, keyof Synced | OnDevice> extends never ? true : false = true;
 void everyFieldIsSorted;
 export const pick = (d: Synced): Synced => ({ name: d.name, homeHood: d.homeHood, favorites: d.favorites, least: d.least, swipes: d.swipes, overrides: d.overrides, checkins: d.checkins, wants: d.wants, ranking: d.ranking, tips: d.tips, privacy: d.privacy, trips: d.trips, when: d.when, visits: d.visits, duels: d.duels, overrideAt: d.overrideAt, journal: d.journal, lists: d.lists, challenges: d.challenges, activity: d.activity });

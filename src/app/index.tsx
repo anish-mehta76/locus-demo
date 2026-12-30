@@ -24,9 +24,9 @@ export default function Landing() {
   if (resetting) return <Redirect href="/account" />;
   if (invited && ACCOUNTS && !busy) return <Redirect href="/invite" />;
   if (arrived && ACCOUNTS && !busy) return <Redirect href="/together" />;
-  if (onboarded && !busy) return <Redirect href="/home" />;
+  if (onboarded && !busy) return <Redirect href="/feed" />;
   if (unfinished && named && !busy) return <Redirect href="/onboarding" />;
-  const demo = () => { setBusy(true); setFailed(false); loadDemo().then(() => router.replace('/home'), () => { setBusy(false); setFailed(true); }); };
+  const demo = () => { setBusy(true); setFailed(false); loadDemo().then(() => router.replace('/feed'), () => { setBusy(false); setFailed(true); }); };
   const leave = () => { setLeaving(true); setStuck(false); signOut().catch(() => setStuck(true)).finally(() => setLeaving(false)); };
   return (
     <Page max={1080}>

@@ -1,5 +1,5 @@
 import { ChevronLeft, type LucideIcon } from '@/ui/icons';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import Animated, { FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -143,21 +143,36 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   );
 }
 export function Back({ label = 'Back' }: { label?: string }) {
-  return <View style={{ alignItems: 'flex-start', marginLeft: -6 }}><Press label={label} onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))}><Row gap={2}><ChevronLeft size={22} color={useTheme().c.ink} strokeWidth={2.4} /><T v="small" bold>{label}</T></Row></Press></View>;
+  return <View style={{ alignItems: 'flex-start', marginLeft: -6 }}><Press label={label} onPress={() => (router.canGoBack() ? router.back() : router.replace('/feed'))}><Row gap={2}><ChevronLeft size={22} color={useTheme().c.ink} strokeWidth={2.4} /><T v="small" bold>{label}</T></Row></Press></View>;
 }
-export const IN_APP = /^\/(home|explore|plan|friends|profile|city|hood|place|today|check|friend|trip|feed|journal|lists|list|decide|shared-list|challenges)(\/|$)/;
+export const IN_APP = /^\/(home|explore|plan|friends|profile|city|hood|place|today|check|friend|trip|feed|journal|lists|list|decide|shared-list|challenges|settings|you|recap|featured|nearby)(\/|$)/;
+type Scroll = { y: number; room: number; full: number; heard: Set<() => void> };
+const Scrolled = createContext<Scroll | null>(null);
+const NEAR_END = 900;
+/** Runs once for each `key` when the bottom of the page is close, for loading more. A null key means there's nothing to load now. */
+export function useNearEnd(key: string | null, run: () => void) {
+  const page = useContext(Scrolled), latest = useRef(run), asked = useRef<string | null>(null);
+  useEffect(() => { latest.current = run; });
+  useEffect(() => {
+    if (!page || key === null) return;
+    // A page that's hidden behind another has no size, and shouldn't load anything.
+    const look = () => { if (asked.current !== key && page.room > 0 && page.full > 0 && page.full - page.y - page.room < NEAR_END) { asked.current = key; latest.current(); } };
+    page.heard.add(look); look();
+    return () => { page.heard.delete(look); };
+  }, [page, key]);
+}
 /** Scrolling page with safe areas, a sensible measure and an optional pinned action. */
 export function Page({ children, back, footer, max = 720, top }: { children: ReactNode; back?: boolean; footer?: ReactNode; max?: number; top?: ReactNode }) {
   const t = useTheme(), inset = useSafeAreaInsets(), { gutter, wide } = useLayout();
   const bare = !IN_APP.test(usePathname()), still = useReducedMotion();
-  const under = bare || wide ? 0 : TAB_SPACE + inset.bottom;
+  const under = bare || wide ? 0 : TAB_SPACE + inset.bottom, [at] = useState<Scroll>(() => ({ y: 0, room: 0, full: 0, heard: new Set() })), moved = (p: Partial<Scroll>) => { Object.assign(at, p); at.heard.forEach((x) => x()); };
   return (
-    <View style={{ flex: 1, backgroundColor: t.c.bg }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: top ? 0 : inset.top + (back ? 4 : 18), paddingBottom: footer ? 32 : 48 + under }}>
+    <Scrolled value={at}><View style={{ flex: 1, backgroundColor: t.c.bg }}>
+      <ScrollView keyboardShouldPersistTaps="handled" scrollEventThrottle={100} onScroll={(e) => moved({ y: e.nativeEvent.contentOffset.y })} onLayout={(e) => moved({ room: e.nativeEvent.layout.height })} onContentSizeChange={(_, full) => moved({ full })} contentContainerStyle={{ paddingTop: top ? 0 : inset.top + (back ? 4 : 18), paddingBottom: footer ? 32 : 48 + under }}>
         {top}
         <Animated.View entering={Platform.OS === 'web' && !still ? FadeInDown.duration(MOTION.slow).easing(MOTION.out) : undefined} style={{ width: '100%', maxWidth: max + gutter * 2, alignSelf: 'center', paddingHorizontal: gutter, gap: SPACE.xl, paddingTop: top ? SPACE.l : 0 }}>{back && !top && <Back />}{children}</Animated.View>
       </ScrollView>
       {footer && <View style={{ backgroundColor: t.c.bg, paddingHorizontal: gutter, paddingTop: 10, paddingBottom: under || Math.max(14, inset.bottom) }}><View style={{ width: '100%', maxWidth: max, alignSelf: 'center' }}>{footer}</View></View>}
-    </View>
+    </View></Scrolled>
   );
 }

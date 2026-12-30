@@ -1,7 +1,7 @@
 import { loadedCities, onCityLoaded } from '@/data';
 import { call } from '@/data/account';
 import { FRIENDS } from '@/data/people';
-import type { Category, TrustLevel, TrustMap } from '@/types';
+import type { Category, TrustLevel, TrustMap, User } from '@/types';
 import { useStore } from '.';
 import { takeCity, takePeople, usePeople, type CityReply, type PeopleReply } from './people';
 
@@ -48,7 +48,14 @@ export async function askFriend(username: string): Promise<Asked> {
 }
 export async function answerFriend(id: string, yes: boolean) {
   if (real()) return act('answer_friend', { who: id, yes });
-  store().set({ incoming: without(store().incoming, id), ...(yes && { friends: [...store().friends, id] }) });
+  store().set({ incoming: without(store().incoming, id), ...(yes && { friends: [...new Set([...store().friends, id])], followers: [...new Set([...store().followers, id])] }) });
+}
+/** Follow a sample person: at once if everyone may see them, otherwise once they say yes. Real people are asked by username. */
+export async function follow(u: User) {
+  if (real()) return void (await askFriend(u.username));
+  const s = store();
+  if (s.friends.includes(u.id) || s.outgoing.includes(u.id)) return;
+  s.set(u.privacy === 'everyone' ? { friends: [...s.friends, u.id] } : { outgoing: [...s.outgoing, u.id] });
 }
 export async function dropFriend(id: string) {
   if (real()) return act('drop_friend', { who: id });
@@ -56,7 +63,7 @@ export async function dropFriend(id: string) {
 }
 export async function blockPerson(id: string) {
   if (real()) return act('block_person', { who: id });
-  store().set({ blocked: [...store().blocked, id] });
+  store().set({ blocked: [...store().blocked, id], followers: without(store().followers, id) });
 }
 export async function unblockEveryone() {
   if (real()) return act('unblock_everyone');

@@ -70,3 +70,7 @@ export { default as Lock } from 'lucide-react-native/icons/lock';
 export { default as LinkIcon } from 'lucide-react-native/icons/link';
 export { default as MessageCircle } from 'lucide-react-native/icons/message-circle';
 export { default as Vote } from 'lucide-react-native/icons/vote';
+export { default as Newspaper } from 'lucide-react-native/icons/newspaper';
+export { default as Settings } from 'lucide-react-native/icons/settings';
+export { default as UserPlus } from 'lucide-react-native/icons/user-plus';
+export { default as Gift } from 'lucide-react-native/icons/gift';

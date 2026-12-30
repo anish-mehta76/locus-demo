@@ -15,7 +15,7 @@ export default function Invite() {
   const [busy, setBusy] = useState(false), [said, setSaid] = useState<Asked | null>(null), [failed, setFailed] = useState(false);
   if (!who || !ACCOUNTS) return <Redirect href="/" />;
   const at = `@${who}`, own = me === who;
-  const leave = () => { dropInvite(); router.replace(!useStore.getState().onboarded ? (account ? '/onboarding' : '/') : account ? '/friends' : '/home'); };
+  const leave = () => { dropInvite(); router.replace(!useStore.getState().onboarded ? (account ? '/onboarding' : '/') : account ? '/friends' : '/feed'); };
   const ask = () => { setBusy(true); setFailed(false); askFriend(who).then((r) => { setSaid(r); dropInvite(); }, () => setFailed(true)).finally(() => setBusy(false)); };
   if (said || own) return (
     <Page>

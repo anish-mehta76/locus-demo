@@ -1,22 +1,25 @@
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
-import { cityData, cityOfPlace, loadCity, place } from '@/data';
+import { categoryOf, cityData, cityOfPlace, loadCity, place } from '@/data';
 import { ACCOUNTS } from '@/data/account';
 import { MyPhotos } from '@/features/my-photos';
-import { Avatar, homeCity, openPlace, PlaceRow } from '@/features/shared';
-import { dayLine, dayOf, firstOf, groupDays, mergeItems, sampleActivity, says, type FeedItem, type Filter } from '@/logic/feed';
+import { Avatar, factLine, homeCity, KindDot, openPlace } from '@/features/shared';
+import { dayLine, dayOf, firstOf, markerOf, mergeItems, myActivity, sampleActivity, says, type FeedItem, type Filter } from '@/logic/feed';
 import { canSee } from '@/logic/ratings';
+import { scoreOf } from '@/logic/ranking';
 import { useStore, useWorld } from '@/store';
 import { moreFeed, openFeed, reportActivity, retryFeed, shareActivity, useFeed } from '@/store/feed';
 import { blockPerson, refreshPeople } from '@/store/friends';
 import { usePeople } from '@/store/people';
 import type { Place } from '@/types';
-import { Heart, Lock, MoreHorizontal, Users } from '@/ui/icons';
-import { Button, Col, IconButton, Muted, Press, Row, Score, Section, Sheet, T } from '@/ui/kit';
+import { Bookmark, Heart, Lock, MoreHorizontal, Repeat, Users } from '@/ui/icons';
+import { Button, Col, IconButton, Muted, Press, Row, Score, Section, Sheet, T, useNearEnd } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
 import { useTrickle } from '@/ui/trickle';
 
+/** The price stays with the word before it, so it never wraps onto a line of its own. */
+export const facts = (p: Place) => factLine(p, true).replace(/, ([^,]+)$/, ',\u00a0$1');
 const OFFLINE = 'That didn’t go through. Check your connection and try again.';
 /** Reads each city in a list. Whatever has loaded can be shown while the rest is on its way. */
 function useCities(ids: string[]) {
@@ -31,13 +34,13 @@ function useCities(ids: string[]) {
 
 const START = 20;
 /** The feed from the database, or made up on the device for the sample friends. */
-function useFriendFeed(filter: Filter) {
+function useFriendFeed(filter: Filter, /** One person's part of it. */ only?: string) {
   const real = useStore((s) => !!s.account), w = useWorld(), checkins = useStore((s) => s.checkins), homeHood = useStore((s) => s.homeHood), reported = useStore((s) => s.reported);
   const owner = useStore((s) => s.account?.owner), page = useFeed((s) => (s.owner === owner ? s.by[filter] : undefined)), people = usePeople((s) => s.ready), noPeople = usePeople((s) => s.failed);
   const today = dayOf(new Date()), [shown, setShown] = useState<Partial<Record<Filter, number>>>({}), limit = shown[filter] ?? START;
   useEffect(() => { if (real && people) void openFeed(filter); }, [real, people, filter]);
 
-  const samples = useMemo(() => (real ? [] : [...w.friendIds].flatMap((id) => (canSee(w, id) ? w.user(id) ?? [] : []))), [real, w]);
+  const samples = useMemo(() => (real ? [] : (only ? [only] : [...w.friendIds]).flatMap((id) => (canSee(w, id) ? w.user(id) ?? [] : []))), [real, w, only]);
   const theirs = useCities(real ? [] : [homeCity(homeHood).id, ...samples.map((u) => u.cityId)]);
   const jobs = useMemo(() => (real || !theirs.ready ? null : samples.map((u) => () => {
     const near = [...new Set([homeCity(homeHood).id, u.cityId])].flatMap((c) => { const d = cityData(c); return d ? [d.places] : []; });
@@ -48,15 +51,15 @@ function useFriendFeed(filter: Filter) {
   const mock = useMemo(() => firstOf(made, filter, limit), [made, filter, limit]);
   // Someone may have been blocked or unfriended, or something reported, since this was read.
   const items = useMemo(() => (real ? page?.items ?? [] : mock.items).flatMap((i): FeedItem[] => {
-    if (!w.friendIds.has(i.userId) || !canSee(w, i.userId)) return [];
+    if ((only ? i.userId !== only : !w.friendIds.has(i.userId)) || !canSee(w, i.userId)) return [];
     if (!reported.includes(`${i.userId}|${i.placeId}`)) return [i];
     const quiet = { ...i }; delete quiet.tip; delete quiet.entries;
     return says(quiet) ? [quiet] : [];
-  }), [real, page, mock, w, reported]);
+  }), [real, page, mock, w, reported, only]);
   const nameOf = (id: string) => w.user(id)?.name ?? 'A friend';
-  if (!real) return { real, nameOf, items, today, friends: w.friendIds.size, waiting: !!samples.length && !done && !theirs.failed, failed: theirs.failed, more: mock.more, retry: theirs.retry, next: () => setShown({ ...shown, [filter]: limit + START }) };
+  if (!real) return { real, nameOf, items, today, friends: w.friendIds.size, waiting: !!samples.length && !done && !theirs.failed, failed: theirs.failed, more: mock.more, at: `${limit}`, retry: theirs.retry, next: () => setShown({ ...shown, [filter]: limit + START }) };
   return {
-    real, nameOf, items, today, friends: w.friendIds.size, waiting: people ? !page || page.state === 'loading' : !noPeople, failed: people ? page?.state === 'failed' : noPeople, more: !!page?.next,
+    real, nameOf, items, today, friends: w.friendIds.size, waiting: people ? !page || page.state === 'loading' : !noPeople, failed: people ? page?.state === 'failed' : noPeople, more: !!page?.next, /** Where the next part starts. */ at: page?.next ?? '',
     retry: () => { if (people) void retryFeed(filter); else void refreshPeople().catch(() => undefined); }, next: () => void moreFeed(filter),
   };
 }
@@ -75,7 +78,7 @@ export function ShareCard({ compact }: { compact?: boolean }) {
       <T v="item">{on ? 'Your activity is on' : 'Your activity is off'}</T>
       {!on && <Muted>Turn it on and friends see the places you went, ranked and saved over the last 60 days, with the day. They also see your tips and any visits you share from your journal.</Muted>}
       {line}
-      <Row wrap gap={18}><Button kind="plain" title={on ? 'Turn off' : 'Turn on'} onPress={flip} /><Button kind="plain" title="What friends see" onPress={() => router.push('/feed')} /></Row>
+      <Row wrap gap={18}><Button kind="plain" title={on ? 'Turn off' : 'Turn on'} onPress={flip} /><Button kind="plain" title="What friends see" onPress={() => router.push('/settings')} /></Row>
     </Col>
   );
   return (
@@ -88,7 +91,7 @@ export function ShareCard({ compact }: { compact?: boolean }) {
         <T>• For visits you share from your journal: your note, what stood out, your photos and if you’d go back</T>
       </Col>
       <Muted>They never see the time of day or who you were with. What you write about a visit stays private unless you share it, but the visit itself still shows as a place you went.</Muted>
-      {hidden && <T>Your profile is set to “Only me”, so friends won’t see any of this until you change that on the You page.</T>}
+      {hidden && <T>Your profile is set to “Only me”, so friends won’t see any of this until you change that above.</T>}
       {!real && <Muted>You’re not signed in, so nobody sees anything yet. Your choice comes with you when you sign in.</Muted>}
       {line}
       <View style={{ alignItems: 'flex-start' }}><Button kind={on ? 'quiet' : 'main'} title={on ? 'Turn off' : 'Turn on'} onPress={flip} /></View>
@@ -96,30 +99,43 @@ export function ShareCard({ compact }: { compact?: boolean }) {
   );
 }
 
-function Item({ i, p, name, today, onReport }: { i: FeedItem; p: Place; name: string; today: string; onReport: () => void }) {
+/** One thing someone did, whole in itself: who and when, then the place. `solo` is for a page that's all one person's, where their name is already at the top. */
+function Item({ i, p, name, today, onReport, solo }: { i: FeedItem; p: Place; name: string; today: string; onReport?: () => void; solo?: boolean }) {
   const t = useTheme(), been = useStore((s) => s.checkins.includes(p.id)), saved = useStore((s) => s.wants.includes(p.id)), toggle = useStore((s) => s.toggleWant);
+  const mine = i.userId === 'me', day = dayLine(i.day, today), mark = markerOf(i), words = !!i.tip || !!i.entries?.some((e) => e.note || e.best?.length || e.again || e.photos?.length || e.private);
+  const marker = mark && <Row gap={4}>{mark === 'Went back' ? <Repeat size={13} color={t.c.muted} strokeWidth={2.4} /> : <Bookmark size={13} color={t.c.muted} strokeWidth={2.4} />}<Muted lines={1}>{mine && mark === 'Wants to go' ? 'Want to go' : mark}</Muted></Row>;
   return (
-    <Col gap={6}>
-      <Row gap={4}>
-        <Press role="link" label={`${name} ${says(i)}. Open ${name}`} onPress={() => router.push({ pathname: '/friend/[id]', params: { id: i.userId } })} style={{ flex: 1, minWidth: 0 }}>
-          <Row gap={12}><Avatar id={i.userId} size={40} /><View style={{ flex: 1, minWidth: 0 }}><T><T bold>{name}</T> {says(i)}</T><Muted>{dayLine(i.day, today)}</Muted></View></Row>
+    <View style={{ backgroundColor: t.c.surface, borderRadius: t.radius, paddingHorizontal: 14, paddingTop: solo ? 8 : 6, paddingBottom: words ? 14 : 8 }}>
+      {!solo && <Row gap={10} style={{ justifyContent: 'space-between' }}>
+        <Press role="link" label={`${name}, ${day}. Open ${name}’s page`} onPress={() => router.push({ pathname: '/friend/[id]', params: { id: i.userId } })} style={{ flexShrink: 1 }}><Row gap={9}><Avatar id={i.userId} size={30} /><T v="small" lines={1} style={{ flexShrink: 1 }}><T v="small" bold>{name}</T><T v="small" color={t.c.muted}>{`  ·  ${day}`}</T></T></Row></Press>
+        {marker}
+      </Row>}
+      <Row gap={6}>
+        <Press role="link" label={`${p.name}, ${factLine(p, true)}. ${name} ${says(i, mine)}, ${day}${i.score === undefined ? '' : `. Score ${i.score.toFixed(1)}`}`} onPress={() => openPlace(p.id)} style={{ flex: 1, minWidth: 0 }}>
+          <Row gap={12} style={{ paddingVertical: 6 }}>
+            <KindDot kind={p.kind} size={42} />
+            <View style={{ flex: 1, minWidth: 0 }}>{solo && <Row gap={10}><T v="small" bold color={t.c.muted}>{day}</T>{marker}</Row>}<T v="item" lines={2} style={{ lineHeight: 22 }}>{p.name}</T><Muted lines={2}>{facts(p)}</Muted></View>
+            {i.score !== undefined && <Score score={i.score} size={42} />}
+          </Row>
         </Press>
-        {!!(i.tip || i.entries?.length) && <IconButton icon={MoreHorizontal} label={`Report or block ${name}`} size={44} onPress={onReport} />}
+        {!been && !mine && <Press role="checkbox" selected={saved} label={saved ? `Take ${p.name} off your want to go list` : `Want to go to ${p.name}`} onPress={() => toggle(p.id)} style={{ width: 44, height: 44, alignItems: 'center', marginRight: -10 }}><Heart size={21} color={saved ? t.c.route : t.c.ink} fill={saved ? t.c.route : 'none'} strokeWidth={2.2} /></Press>}
       </Row>
-      <Col gap={8} style={{ marginLeft: 14, paddingLeft: 14, borderLeftWidth: 2, borderLeftColor: t.c.line }}>
-        <PlaceRow place={p} withCity onPress={() => openPlace(p.id)} right={i.score !== undefined ? <Score score={i.score} /> : undefined} />
-        {!!i.tip && <T>“{i.tip}”</T>}
-        {i.entries?.map((e) => (
-          <Col key={e.id} gap={6}>
-            {!!e.note && <T>{e.note}</T>}
-            {!!e.best?.length && <Muted>What stood out: {e.best.join(', ')}</Muted>}
-            {e.again && <Muted>Would go back</Muted>}
-            {!!e.photos?.length && <MyPhotos ids={e.photos} owner={i.userId} />}
-          </Col>
-        ))}
-        {!been && (saved ? <Muted>On your want to go list</Muted> : <View style={{ alignItems: 'flex-start' }}><Button kind="plain" icon={Heart} title="Want to go" onPress={() => toggle(p.id)} /></View>)}
-      </Col>
-    </Col>
+      {words && <Row gap={4} style={{ alignItems: 'flex-start', marginTop: 4 }}>
+        <Col gap={8} style={{ flex: 1, minWidth: 0 }}>
+          {!!i.tip && <T>“{i.tip}”</T>}
+          {i.entries?.map((e) => (
+            <Col key={e.id} gap={6}>
+              {!!e.note && <T>{e.note}</T>}
+              {!!e.best?.length && <Muted>What stood out: {e.best.join(', ')}</Muted>}
+              {e.again && <Muted>Would go back</Muted>}
+              {!!e.photos?.length && <MyPhotos ids={e.photos} owner={mine ? undefined : i.userId} />}
+              {e.private && <Row gap={6}><Lock size={13} color={t.c.muted} /><Muted>Only you see this note</Muted></Row>}
+            </Col>
+          ))}
+        </Col>
+        {!!onReport && <View style={{ marginRight: -10, marginTop: -10 }}><IconButton icon={MoreHorizontal} label={`Report or block ${name}`} size={44} fill="transparent" onPress={onReport} /></View>}
+      </Row>}
+    </View>
   );
 }
 /** Report or block, for anything a friend wrote. */
@@ -135,43 +151,66 @@ function ReportSheet({ i, onClose }: { i: FeedItem | null; onClose: () => void }
   );
 }
 const Failed = ({ text, retry }: { text: string; retry: () => void }) => <Col gap={8} style={{ alignItems: 'flex-start' }}><T>{text}</T><Button kind="quiet" title="Try again" onPress={retry} /></Col>;
-const SAMPLE = 'These friends and what they did are made up. The places are real.';
+const SAMPLE = 'Made-up friends, real places.', END = 'That’s everything from the last 60 days.';
 const EMPTY: Record<Filter, string> = {
   all: 'Nothing from the last 60 days. A friend’s activity shows up here once they turn on sharing.', visits: 'No visits from friends who share their activity.',
   saved: 'No saved places from friends who share their activity.', recommended: 'No recommendations from friends who share their activity.',
 };
 
-/** The latest few things friends did, on the Friends page. */
-export function FeedPreview(): React.ReactNode {
-  const f = useFriendFeed('all'), top = f.items.slice(0, 3), c = useCities(top.map((i) => cityOfPlace(i.placeId))), [open, setOpen] = useState<FeedItem | null>(null);
-  const rows = top.flatMap((i) => { const p = place(i.placeId); return p ? [{ i, p }] : []; });
-  if (!f.friends && !f.waiting) return null; // the page already asks them to add someone
+/** Reads on by itself as the bottom comes near, once for each part. After a failure it waits to be asked. */
+function useMore(f: ReturnType<typeof useFriendFeed>, c: ReturnType<typeof useCities>, filter: Filter) {
+  useNearEnd(f.more && !f.waiting && !f.failed && c.ready && !c.failed ? `${filter}|${f.at}` : null, f.next);
+  return f.next;
+}
+/** One friend's part of the feed, for their page. */
+export function PersonFeed({ id, name }: { id: string; name: string }) {
+  const f = useFriendFeed('all', id), c = useCities(f.items.map((i) => cityOfPlace(i.placeId))), [open, setOpen] = useState<FeedItem | null>(null), rows = f.items.flatMap((i) => { const p = place(i.placeId); return p ? [{ i, p }] : []; });
+  const more = useMore(f, c, 'all');
   return (
-    <Section title="Friends’ activity" action={<Button kind="plain" title="See all" onPress={() => router.push('/feed')} />}>
-      {!f.real && !!rows.length && <Muted>{SAMPLE}</Muted>}
-      {rows.map(({ i, p }) => <Item key={`${i.day}${i.userId}${i.placeId}`} i={i} p={p} name={f.nameOf(i.userId)} today={f.today} onReport={() => setOpen(i)} />)}
-      {!rows.length && (f.failed ? <Failed text="We couldn’t load your friends’ activity." retry={f.retry} /> : c.failed ? <Failed text="We couldn’t load these places." retry={c.retry} />
-        : f.waiting || !c.ready ? <Muted>Seeing what your friends have been up to…</Muted> : <T>{EMPTY.all}</T>)}
-      <ShareCard compact />
+    <Col gap={12}>
+      {rows.map(({ i, p }) => <Item key={`${i.day}${i.placeId}`} i={i} p={p} name={name} today={f.today} solo onReport={() => setOpen(i)} />)}
+      {f.failed || c.failed ? <Failed text={`We couldn’t load what ${name} has been up to.`} retry={f.failed ? f.retry : c.retry} />
+        : f.waiting || !c.ready ? <Muted>{rows.length ? 'Loading…' : `Seeing what ${name} has been up to…`}</Muted>
+          : f.more ? <Button kind="quiet" title={rows.length ? 'Show more' : 'Look further back'} onPress={more} />
+            : rows.length ? <Muted center>{END}</Muted> : <T>{name} hasn’t shared anything from the last 60 days.</T>}
       <ReportSheet i={open} onClose={() => setOpen(null)} />
+    </Col>
+  );
+}
+/** Your own, on the You page. */
+export function MyFeed() {
+  const t = useTheme();
+  const checkins = useStore((s) => s.checkins), visits = useStore((s) => s.visits), when = useStore((s) => s.when), wants = useStore((s) => s.wants), tips = useStore((s) => s.tips), journal = useStore((s) => s.journal), ranking = useStore((s) => s.ranking), sharing = useStore((s) => s.activity && s.privacy !== 'me');
+  const [limit, setLimit] = useState(8), today = dayOf(new Date()), all = useMemo(() => myActivity({ checkins, visits, when, wants, tips, journal }, (id) => scoreOf(ranking, id, categoryOf)).filter((i) => place(i.placeId)), [checkins, visits, when, wants, tips, journal, ranking]);
+  const more = () => setLimit(limit + 12);
+  useNearEnd(all.length > limit ? `${limit}` : null, more);
+  return (
+    <Section title="Your activity" action={<Press label={sharing ? 'Friends can see this. Change who sees it' : 'Only you can see this. Change who sees it'} onPress={() => router.push('/settings')}><Row gap={6}>{sharing ? <Users size={15} color={t.c.muted} /> : <Lock size={15} color={t.c.muted} />}<Muted>{sharing ? 'Friends see the last 60 days' : 'Only you'}</Muted></Row></Press>}>
+      {all.length ? <Col gap={12}>{all.slice(0, limit).map((i) => <Item key={`${i.day}${i.placeId}`} i={i} p={place(i.placeId)!} name="You" today={today} solo />)}</Col> : <Col gap={10} style={{ alignItems: 'flex-start' }}><T>Nothing yet. Open a place you’ve been to and tap “Been here”.</T><Button kind="quiet" title="Find a place" onPress={() => router.replace('/explore')} /></Col>}
+      {all.length > limit && <Button kind="quiet" title="Show more" onPress={more} />}
     </Section>
   );
 }
-/** The whole feed by day, a page at a time, with an end. */
-export function FeedList({ filter }: { filter: Filter }) {
-  const f = useFriendFeed(filter), c = useCities(f.items.map((i) => cityOfPlace(i.placeId))), [open, setOpen] = useState<FeedItem | null>(null);
-  const groups = groupDays(f.items.filter((i) => place(i.placeId)), f.today);
+/** After how many items each of the other cards comes. */
+const PAUSES = [2, 5, 9];
+/** Everyone's activity as one stream, newest first, read on as they scroll until it ends. `between` are other things to look at along the way. */
+export function FeedList({ filter, between = [] }: { filter: Filter; between?: ReactNode[] }) {
+  const f = useFriendFeed(filter), c = useCities(f.items.map((i) => cityOfPlace(i.placeId))), [open, setOpen] = useState<FeedItem | null>(null), more = useMore(f, c, filter);
+  const rows = f.items.flatMap((i) => { const p = place(i.placeId); return p ? [{ i, p }] : []; }), stream: ReactNode[] = [], settled = !!rows.length || (!f.waiting && c.ready);
+  const pause = (k: number) => stream.push(<View key={`between${k}`} style={{ paddingVertical: 10 }}>{between[k]}</View>);
+  rows.forEach(({ i, p }, n) => { stream.push(<Item key={`${i.day}${i.userId}${i.placeId}`} i={i} p={p} name={f.nameOf(i.userId)} today={f.today} onReport={() => setOpen(i)} />); between.forEach((_, k) => { if (PAUSES[k] === n + 1) pause(k); }); });
+  // A short feed still gets the rest of them.
+  if (settled) between.forEach((_, k) => { if (PAUSES[k] > rows.length) pause(k); });
+  const none = !f.failed && !f.waiting && c.ready && !f.more && !rows.length;
   return (
-    <Col gap={28}>
-      {!f.real && !!groups.length && <Muted>{SAMPLE}</Muted>}
-      {groups.map((g) => <Section key={g.title} title={g.title}><Col gap={24}>{g.items.map((i) => <Item key={`${i.day}${i.userId}${i.placeId}`} i={i} p={place(i.placeId)!} name={f.nameOf(i.userId)} today={f.today} onReport={() => setOpen(i)} />)}</Col></Section>)}
+    <Col gap={12}>
+      {none && (!f.friends ? <Col gap={10} style={{ alignItems: 'flex-start' }}><T>Add a friend, and what they choose to share will show up here.</T><Button kind="quiet" title="Find friends" onPress={() => router.replace('/friends')} /></Col> : !c.failed && <T>{EMPTY[filter]}</T>)}
+      {!f.real && !!rows.length && <Muted>{SAMPLE}</Muted>}
+      {stream}
       {c.failed && <Failed text="We couldn’t load some of these places." retry={c.retry} />}
       {f.failed ? <Failed text="We couldn’t load your friends’ activity." retry={f.retry} />
-        : f.waiting || !c.ready ? <Muted>{f.items.length ? 'Loading…' : 'Seeing what your friends have been up to…'}</Muted>
-          : f.more ? <Button kind="quiet" title="Show more" onPress={f.next} />
-            : groups.length ? <Muted center>That’s everything from the last 60 days.</Muted>
-              : !f.friends ? <Col gap={10} style={{ alignItems: 'flex-start' }}><T>Add a friend, and what they choose to share will show up here.</T><Button kind="quiet" title="Find friends" onPress={() => router.replace('/friends')} /></Col>
-                : !c.failed && <T>{EMPTY[filter]}</T>}
+        : f.waiting || !c.ready ? <Muted center={!!rows.length}>{rows.length ? 'Loading…' : 'Seeing what your friends have been up to…'}</Muted>
+          : f.more ? <Button kind="quiet" title="Show more" onPress={more} /> : !!rows.length && <Muted center>{END}</Muted>}
       {ACCOUNTS && !f.real && <Row style={{ justifyContent: 'space-between' }}><Muted style={{ flex: 1 }}>Sign in to see what real friends share.</Muted><Button kind="plain" title="Sign in" onPress={() => router.push('/account')} /></Row>}
       <ReportSheet i={open} onClose={() => setOpen(null)} />
     </Col>

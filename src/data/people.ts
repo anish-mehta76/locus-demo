@@ -78,3 +78,7 @@ export function sampleWants(u: User, places: Place[]): string[] {
   }
   return out;
 }
+/** Which sample people follow each other. Made up, and the same every time. */
+const followsOne = (a: User, b: User) => a.id !== b.id && hash01(`${a.id}>${b.id}`) < 0.5;
+export const sampleFollowers = (u: User) => FRIENDS.filter((x) => followsOne(x, u));
+export const sampleFollowing = (u: User) => FRIENDS.filter((x) => followsOne(u, x));

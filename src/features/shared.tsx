@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Fish, PawPrint, Bike, ChevronRight, Clapperboard, Coffee, FerrisWheel, Footprints, Landmark, MapPin, Mountain, Search, ShoppingBag, Ticket, Trees, Utensils, Wine, type LucideIcon } from '@/ui/icons';
 import { useMemo, useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { Image, View } from 'react-native';
 import Animated, { LinearTransition, useReducedMotion } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { city, hood, hoodWord, searchCities, stateName, townFor } from '@/data';
@@ -44,8 +44,9 @@ export function FriendLine({ id, note }: { id: string; note?: string }) {
   return <Row gap={12} style={{ minHeight: 56, flex: 1 }}><Avatar id={id} /><View style={{ flex: 1 }}><T v="item">{u.name}</T><Muted lines={1}>{note ?? [u.homeHood ? hood(u.homeHood).name : `@${u.username}`, u.bio].filter(Boolean).join('. ')}</Muted></View><ChevronRight size={18} color={t.c.muted} /></Row>;
 }
 export function Avatar({ id, size = 44 }: { id: string; size?: number }) {
-  const t = useTheme(), name = usePerson(id)?.name || '?';
+  const t = useTheme(), them = usePerson(id)?.name, mine = useStore((s) => (id === 'me' ? s.name : '')), photo = useStore((s) => (id === 'me' ? s.photo : '')), name = them || mine || '?';
   const fills = [t.art.hot, t.art.mid, t.art.sun, t.art.near, t.art.far], n = [...id].reduce((s, c) => s + c.charCodeAt(0), 0) % 5;
+  if (photo) return <Image source={{ uri: `data:image/jpeg;base64,${photo}` }} accessibilityIgnoresInvertColors resizeMode="cover" style={{ width: size, height: size, borderRadius: size / 2 }} />;
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: fills[n], alignItems: 'center', justifyContent: 'center' }}><T color={n === 2 || n === 4 ? t.art.dark : t.art.light} style={{ fontFamily: t.font.head, fontSize: size * 0.46, lineHeight: size * 0.6 }}>{name[0].toUpperCase()}</T></View>;
 }
 export function TooFew({ s }: { s: ViewScore }) {

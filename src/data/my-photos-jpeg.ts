@@ -1,5 +1,7 @@
 /** Size and quality to try, best first. The first that comes in under TARGET is used; the last will do if it's under MOST, the database's limit. */
 export const TRIES: [side: number, quality: number][] = [[1280, 0.75], [1280, 0.6], [1024, 0.6], [800, 0.5]];
+/** A profile picture is only ever drawn small. */
+export const SMALL: [side: number, quality: number][] = [[400, 0.75], [320, 0.6]];
 export const TARGET = 300 * 1024, MOST = 400 * 1024;
 /** Fits a picture inside a square without stretching it, and never makes it bigger. */
 export function fit(width: number, height: number, side: number) {
@@ -40,9 +42,9 @@ export function clean(b: Uint8Array): Uint8Array | null {
   return null;
 }
 /** Makes one picture by asking `draw` for smaller and smaller versions. Base64, ready to save; null if it can't be done. */
-export async function shrink(draw: (side: number, quality: number) => Promise<Uint8Array | null>): Promise<string | null> {
+export async function shrink(draw: (side: number, quality: number) => Promise<Uint8Array | null>, tries = TRIES): Promise<string | null> {
   let last: Uint8Array | null = null;
-  for (const [side, quality] of TRIES) {
+  for (const [side, quality] of tries) {
     const drawn = await draw(side, quality), b = drawn && clean(drawn);
     if (!b) return null;
     last = b;

@@ -33,7 +33,9 @@ export type Data = {
   duels: Preference[]; /** When each taste score was last set by hand. */ overrideAt: Partial<Record<Category, number>>;
   /** Visits they wrote about, by id. */ journal: Record<string, Entry>; lists: Collection[]; /** Challenges they've taken on, and when. */ challenges: Record<string, number>;
   /** Friends may see when they went places, ranked and saved things. Off until they choose. */ activity: boolean;
-  trips: Trip[]; view: ViewChoice; flown: string[]; /** Swipe sounds. */ sound: boolean;
+  /** A line or two about them. */ bio: string; /** Their profile picture: a small JPEG, as base64. */ photo: string; /** People who follow them. Sample ones only, until accounts can follow. */ followers: string[];
+  /** Chosen extras, by id: a ring around their picture and a banner on their profile. */ ring: string; banner: string; /** The most friends their account has had, so an extra that opened stays open. */ mostFriends: number;
+  trips: Trip[]; /** A day they're looking at but haven't saved. It stays on this device, and out of `trips` until they say so. */ draft: Trip | null; view: ViewChoice; flown: string[]; /** Swipe sounds. */ sound: boolean;
   /** Looking around as Sam. None of it belongs to a real person, so it never goes to an account. */
   sample: boolean;
   /** What this device and the account last agreed on. Kept with the data it describes, so two open tabs can't mix them up. */
@@ -52,17 +54,18 @@ type Actions = {
   removeEntry(id: string): void;
   /** Adds or replaces a list. */ saveList(l: Collection): void;
   removeList(id: string): void;
-  saveTrip(t: Trip): void;
+  /** Adds or replaces a saved plan. A draft with the same id stops being one. */ saveTrip(t: Trip): void;
+  /** Changes a plan where it is: a draft stays a draft. */ editTrip(t: Trip): void;
   removeTrip(id: string): void;
   loadDemoAccount(): Promise<void>;
 };
 export const FIRST_HOME = 'new-york-ny:forest-hills';
 export const blank: Data = {
   onboarded: false, name: '', homeHood: FIRST_HOME, favorites: [], least: [], swipes: {}, overrides: {}, checkins: [], wants: [], ranking: emptyRanking(), tips: {},
-  friends: [], incoming: [], outgoing: [], blocked: [], reported: [], trust: {}, privacy: 'friends', when: {}, visits: {}, duels: [], overrideAt: {}, journal: {}, lists: [], challenges: {}, activity: false, trips: [], view: { view: 'locals' }, flown: [], sound: true, sample: false, account: null,
+  friends: [], incoming: [], outgoing: [], blocked: [], reported: [], trust: {}, privacy: 'friends', when: {}, visits: {}, duels: [], overrideAt: {}, journal: {}, lists: [], challenges: {}, activity: false, bio: '', photo: '', followers: [], ring: '', banner: '', mostFriends: 0, trips: [], draft: null, view: { view: 'locals' }, flown: [], sound: true, sample: false, account: null,
 };
 const has = (id: string) => FRIENDS.some((f) => f.id === id);
-const DEMO_FRIENDS = { friends: ['u-bob', 'u-mei', 'u-priya', 'u-dante', 'u-ruth'].filter(has), incoming: ['u-theo'].filter(has) };
+const DEMO_FRIENDS = { friends: ['u-bob', 'u-mei', 'u-priya', 'u-dante', 'u-ruth'].filter(has), incoming: ['u-theo'].filter(has), followers: ['u-bob', 'u-mei', 'u-dante', 'u-walt', 'u-ines'].filter(has) };
 
 type Dated = Pick<Data, 'when' | 'overrideAt'>;
 /** Dates whatever this change added or moved, so what we learn from it can fade with time. */
@@ -101,7 +104,8 @@ export const useStore = create<Data & Actions>()(persist((set) => ({
   removeEntry: (id) => set((d) => { const journal = { ...d.journal }; delete journal[id]; return { journal }; }),
   saveList: (l) => set((d) => ({ lists: d.lists.some((x) => x.id === l.id) ? d.lists.map((x) => (x.id === l.id ? l : x)) : [l, ...d.lists] })),
   removeList: (id) => set((d) => ({ lists: d.lists.filter((x) => x.id !== id) })),
-  saveTrip: (t) => set((d) => ({ trips: [t, ...d.trips.filter((x) => x.id !== t.id)] })),
+  saveTrip: (t) => set((d) => ({ trips: [t, ...d.trips.filter((x) => x.id !== t.id)], ...(d.draft?.id === t.id && { draft: null }) })),
+  editTrip: (t) => set((d) => (d.draft?.id === t.id ? { draft: t } : { trips: [t, ...d.trips.filter((x) => x.id !== t.id)] })),
   removeTrip: (id) => set((d) => ({ trips: d.trips.filter((t) => t.id !== id) })),
   loadDemoAccount: async () => {
     await Promise.all([loadCity('new-york-ny'), loadCity('chicago-il')]);
@@ -112,7 +116,7 @@ export const useStore = create<Data & Actions>()(persist((set) => ({
     // Dates a couple of weeks apart, so Sam reads like someone who has used this a while.
     const day = 864e5, when = Object.fromEntries([...been, ...parks].map((id, i) => [id, Date.now() - (i + 1) * 16 * day]));
     set({
-      ...blank, ...DEMO_FRIENDS, when, visits: Object.fromEntries(Object.entries(when).map(([id, at]) => [id, [at]])), overrideAt: { museums: Date.now() - 200 * day }, onboarded: true, sample: true, name: 'Sam', checkins: [...been, ...parks], wants: firstWants([FIRST_HOME, 'new-york-ny:astoria', 'chicago-il:pilsen'].flatMap((h) => placesIn([h])), [...been, ...parks]),
+      ...blank, ...DEMO_FRIENDS, when, visits: Object.fromEntries(Object.entries(when).map(([id, at]) => [id, [at]])), overrideAt: { museums: Date.now() - 200 * day }, onboarded: true, sample: true, name: 'Sam', bio: 'Forest Hills most days. Will cross town for a good bench.', checkins: [...been, ...parks], wants: firstWants([FIRST_HOME, 'new-york-ny:astoria', 'chicago-il:pilsen'].flatMap((h) => placesIn([h])), [...been, ...parks]),
       favorites: local.slice(0, 3), ranking: { great: been, fine: parks, no: [] },
       swipes: Object.fromEntries(placesIn([FIRST_HOME]).filter((p) => p.category === 'food' && !been.includes(p.id)).slice(0, 4).map((p) => [p.id, 'like' as const])),
       overrides: { museums: 30 }, trust: { 'u-bob': { food: 'medium' } },
@@ -132,12 +136,14 @@ export function stampUndated() {
  * It covers everything `carryOver` looks at, since that lets go of places it can't find.
  * Until someone sets up, their home is only a placeholder. Counting it would ask for a city they never opened, which fails offline.
  */
-export const citiesInUse = (d: Data) => [...new Set([...(d.onboarded ? [d.homeHood.split(':')[0]] : []), ...savedPlaces(d).map(cityOfPlace), ...d.trips.map((t) => t.cityId)])];
+export const citiesInUse = (d: Data) => [...new Set([...(d.onboarded ? [d.homeHood.split(':')[0]] : []), ...savedPlaces(d).map(cityOfPlace), ...d.trips.map((t) => t.cityId), ...(d.draft ? [d.draft.cityId] : [])])];
 
 export function visitedIn(checkins: string[], hoodId: string) {
   const all = new Set(placesIn([hoodId]).map((p) => p.id));
   return statusFor(checkins.filter((c) => all.has(c)).length, all.size || hood(hoodId).count);
 }
+/** A plan by id, saved or still a draft. */
+export const useTrip = (id: string) => useStore((s) => (s.draft?.id === id ? s.draft : s.trips.find((t) => t.id === id)));
 export const useStatus = (hoodId: string) => { const c = useStore((s) => s.checkins); return useMemo(() => visitedIn(c, hoodId), [c, hoodId]); };
 /** Neighborhoods with at least one check-in, most complete first. */
 export function useBeenHoods() {

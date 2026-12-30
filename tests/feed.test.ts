@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { cityData, loadCity, place } from '@/data';
 import { FRIENDS, sampleUser } from '@/data/people';
-import { dayLine, FEED_DAYS, firstOf, fits, groupDays, mergeItems, recommends, sampleActivity, says, type FeedItem } from '@/logic/feed';
+import { dayLine, FEED_DAYS, firstOf, fits, markerOf, mergeItems, recommends, sampleActivity, says, type FeedItem } from '@/logic/feed';
 import { database, uid } from './db';
 
 const item = (day: string, x: Partial<FeedItem> = {}): FeedItem => ({ userId: 'bob', placeId: 'c~1', day, ...x });
@@ -15,11 +15,11 @@ describe('putting the feed together', () => {
     expect(got).toEqual([item('2026-12-30', { userId: 'ann', visit: 'first' }), item('2026-12-30', { visit: 'first', score: 8.2, entries: [{ id: 'a' }, { id: 'b' }] }), item('2026-12-30', { placeId: 'c~2', visit: 'again' }), item('2026-12-29', { visit: 'first' })]);
     expect(mergeItems([...got, ...got])).toEqual(got); // the same page twice changes nothing
   });
-  it('groups by day, and reads a day ahead as today', () => {
-    const days = ['2027-01-02', '2027-01-01', '2026-12-31', '2026-12-26', '2026-12-25', '2026-11-20'];
-    expect(groupDays(days.map((d) => item(d)), '2027-01-01').map((g) => [g.title, g.items.length])).toEqual([['Today', 2], ['Yesterday', 1], ['This week', 1], ['Earlier', 2]]);
-    expect([days[0], days[2], days[3], days[4]].map((d) => dayLine(d, '2027-01-01'))).toEqual(['Today', 'Yesterday', 'Saturday', 'December 25']);
-    expect(groupDays([], '2027-01-01')).toEqual([]);
+  it('dates each one, and reads a day ahead as today', () => {
+    expect(['2027-01-02', '2027-01-01', '2026-12-31', '2026-12-26', '2026-12-25', '2026-11-20', '2025-12-01'].map((d) => dayLine(d, '2027-01-01'))).toEqual(['Today', 'Today', 'Yesterday', 'Saturday', 'Dec 25', 'Nov 20', 'Dec 1, 2025']);
+  });
+  it('marks only what a card doesn’t already show', () => {
+    expect([item('d', { saved: true }), item('d', { visit: 'again', score: 8 }), item('d', { visit: 'first' }), item('d', { score: 8 }), item('d', { tip: 'x' })].map(markerOf)).toEqual(['Wants to go', 'Went back', null, null, null]);
   });
   it('filters, and stops at the end', () => {
     const visit = item('2026-12-30', { visit: 'first', score: 6.9 }), top = item('2026-12-29', { score: 7 }), save = item('2026-12-28', { saved: true }), tip = item('2026-12-27', { tip: 'Go early' }), again = item('2026-12-26', { entries: [{ id: 'a', again: true }] }), wrote = item('2026-12-25', { entries: [{ id: 'b', note: 'Loud' }] });

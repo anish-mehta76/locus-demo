@@ -10,12 +10,13 @@ import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND } from '@/config/brand';
+import { leaveDraft, SaveAsk } from '@/features/draft';
 import { Loading } from '@/features/shared';
 import { OfflineNotice } from '@/features/offline';
 import { stampUndated, useStore } from '@/store';
 import { getReady } from '@/store/carry-over';
 import { startSync } from '@/store/sync';
-import { Compass, House, Route, User, Users } from '@/ui/icons';
+import { Compass, Newspaper, Route, User, Users } from '@/ui/icons';
 import { IN_APP, Press, Row, T } from '@/ui/kit';
 import { useFull } from '@/ui/full-screen';
 import { useLayout, useTheme } from '@/ui/theme';
@@ -26,7 +27,7 @@ import '@/data/my-photos'; // sends photos that are still waiting
 import '@/data/recovery';
 
 const TABS = [
-  { href: '/home', title: 'Home', Icon: House }, { href: '/explore', title: 'Explore', Icon: Compass }, { href: '/plan', title: 'Plan', Icon: Route },
+  { href: '/feed', title: 'Feed', Icon: Newspaper }, { href: '/explore', title: 'Explore', Icon: Compass }, { href: '/plan', title: 'Plan', Icon: Route },
   { href: '/friends', title: 'Friends', Icon: Users }, { href: '/profile', title: 'You', Icon: User },
 ] as const;
 function Nav() {
@@ -35,7 +36,7 @@ function Nav() {
   const items = TABS.map(({ href, title, Icon }) => {
     const on = path === href;
     return (
-      <Press key={href} role="tab" label={title === 'Friends' && incoming ? `Friends, ${incoming} waiting` : title} selected={on} onPress={() => router.replace(href)} style={wide ? { paddingHorizontal: 16, minHeight: 50, borderRadius: t.pill, backgroundColor: on ? t.c.accent : 'transparent' } : { flex: 1, minHeight: 58, alignItems: 'center' }}>
+      <Press key={href} role="tab" label={title === 'Friends' && incoming ? `Friends, ${incoming} waiting` : title} selected={on} onPress={() => leaveDraft(() => router.replace(href))} style={wide ? { paddingHorizontal: 16, minHeight: 50, borderRadius: t.pill, backgroundColor: on ? t.c.accent : 'transparent' } : { flex: 1, minHeight: 58, alignItems: 'center' }}>
         <View style={{ flexDirection: wide ? 'row' : 'column', alignItems: 'center', gap: wide ? 12 : 1 }}>
           <View style={wide ? undefined : { width: 46, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? t.c.accent : 'transparent' }}><Icon size={21} color={on ? t.c.onAccent : t.c.ink} strokeWidth={2.2} />{title === 'Friends' && !!incoming && <View style={{ position: 'absolute', top: wide ? -3 : 2, right: wide ? -4 : 8, width: 10, height: 10, borderRadius: 5, backgroundColor: t.c.route, borderWidth: 2, borderColor: t.c.card }} />}</View>
           <T v="small" bold style={wide ? { fontSize: 16 } : { fontSize: 12, lineHeight: 15 }} color={on ? (wide ? t.c.onAccent : t.c.ink) : wide ? t.c.ink : t.c.muted}>{title}</T>
@@ -56,7 +57,7 @@ function useBoot() {
   const run = useCallback(() => {
     setState('wait');
     const go = () => {
-      const d = useStore.getState(), saved = d.onboarded || d.trips.length > 0; // someone can plan a day before setting up
+      const d = useStore.getState(), saved = d.onboarded || d.trips.length > 0 || !!d.draft; // someone can plan a day before setting up
       (saved ? getReady(d) : Promise.resolve({})).then((fix) => { d.set(fix); if (saved) stampUndated(); setState('ready'); startSync(); }).catch(() => setState('failed'));
     };
     if (useStore.persist.hasHydrated()) go(); else return useStore.persist.onFinishHydration(go);
@@ -82,6 +83,7 @@ export default function Layout() {
         </View>
         {!wide && inApp && !full && <Nav />}
       </View>
+      <SaveAsk />
     </GestureHandlerRootView>
   );
 }

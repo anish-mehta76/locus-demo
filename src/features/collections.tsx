@@ -1,28 +1,12 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { isFull, LIMITS, newestFirst, newList } from '@/logic/collections';
 import { useStore } from '@/store';
 import { ListOrdered, Plus } from '@/ui/icons';
-import { Button, Col, Input, Muted, Row, Sheet, T } from '@/ui/kit';
-import { countLine, FULL, ListLine, NewListSheet, PickRow, useToggle } from './collections-parts';
-import { Fold } from './places-panel';
+import { Button, Col, Input, Muted, Sheet, T } from '@/ui/kit';
+import { countLine, FULL, PickRow, useToggle } from './collections-parts';
 import { SharedListPicker } from './shared-lists';
 
-const FEW = 3;
-/** On the You page. */
-export function ListsFold(): React.ReactNode {
-  const lists = useStore((s) => s.lists), [making, setMaking] = useState(false);
-  return (
-    <>
-      <Fold title="Your lists" value={lists.length ? `${lists.length} ${lists.length === 1 ? 'list' : 'lists'}` : undefined}>
-        {lists.length ? <View>{newestFirst(lists).slice(0, FEW).map((l) => <ListLine key={l.id} l={l} />)}</View> : <T>None yet. Make one for anything: date nights, hidden gems, weekend walks.</T>}
-        <Row wrap gap={10}><Button kind="quiet" icon={Plus} title="New list" onPress={() => setMaking(true)} /><Button kind="quiet" title="See all" onPress={() => router.push('/lists')} /></Row>
-      </Fold>
-      <NewListSheet open={making} onClose={() => setMaking(false)} />
-    </>
-  );
-}
 /** On a place's page: put it on a list. */
 export function AddToList({ id }: { id: string }): React.ReactNode {
   const n = useStore((s) => s.lists.filter((l) => l.placeIds.includes(id)).length), [open, setOpen] = useState(false);

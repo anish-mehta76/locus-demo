@@ -157,7 +157,7 @@ export async function signOut() {
     if (!warned && (await settlePhotos())) { warned = true; throw Object.assign(new Error('photos waiting'), { code: 'photos_waiting' }); }
   }
   warned = false;
-  await inLine(async () => { await supabase!.auth.signOut({ scope: 'local' }); const { onboarded, trips } = useStore.getState(); forget(onboarded ? {} : { trips }); }); // nothing is in the account until they've set up
+  await inLine(async () => { await supabase!.auth.signOut({ scope: 'local' }); const { onboarded, trips, draft } = useStore.getState(); forget(onboarded ? {} : { trips, draft }); }); // nothing is in the account until they've set up
 }
 /** Empties the account, or just this device without one. The account, its username, friends and blocks stay. If it fails, nothing is erased. */
 export async function startOver() {
@@ -166,7 +166,7 @@ export async function startOver() {
     const s = useStore.getState(), mine = supabase && useSync.getState().username ? s.account : null;
     if (!mine) return s.set({ ...blank, sound: s.sound });
     const resets = await call<number>('reset_my_data');
-    s.set({ ...pick(blank), name: s.name, privacy: s.privacy, onboarded: false, account: { owner: mine.owner, base: null, rev: 0, resets } });
+    s.set({ ...pick(blank), draft: null, bio: '', photo: '', name: s.name, privacy: s.privacy, onboarded: false, account: { owner: mine.owner, base: null, rev: 0, resets } });
     stale = true;
   });
   await sync(true).catch(() => undefined); // it's done by now; this only fetches the new version number

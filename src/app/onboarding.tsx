@@ -43,7 +43,7 @@ export default function Onboarding() {
     s.set({ onboarded: true, name: s.name.trim() || 'You', ...(s.account ? {} : DEMO_FRIENDS) });
     const guide = makeHomeGuide(useStore.getState());
     if (guide) s.saveTrip(guide);
-    router.replace(useArrival.getState().at ? '/together' : '/home');
+    router.replace(useArrival.getState().at ? '/together' : '/feed');
   };
   const top = <Row gap={14}><Button kind="plain" title="Back" onPress={() => go(-1)} /><View style={{ flex: 1 }}><Bar value={(n + 1) / STEPS.length} /></View></Row>;
 

@@ -4,7 +4,6 @@ import { View } from 'react-native';
 import { place } from '@/data';
 import { ACCOUNTS } from '@/data/account';
 import { DecideCard } from '@/features/decide';
-import { FeedPreview } from '@/features/feed';
 import { SharedListsCard } from '@/features/shared-lists';
 import { askedSays, InviteFriends } from '@/features/invite';
 import { FriendsSaved, PeopleLikeYou } from '@/features/overlap';
@@ -38,7 +37,6 @@ export default function Friends() {
       {real && !!me && <InviteFriends key={me} me={me} />}
       {!!incoming.length && <Section title="Wants to be friends">{incoming.map((u) => <Row key={u.id} gap={12} wrap><Avatar id={u.id} /><View style={{ flex: 1, minWidth: 120 }}><T v="item">{u.name}</T><Muted>{u.demo ? u.bio : `@${u.username}`}</Muted></View><Button title="Accept" disabled={busy} onPress={() => run(() => answerFriend(u.id, true))} /><Button kind="plain" title="No thanks" disabled={busy} onPress={() => run(() => answerFriend(u.id, false))} /></Row>)}</Section>}
       {!!outgoing.length && <Section title="Waiting on them">{outgoing.map((u) => <Row key={u.id} style={{ justifyContent: 'space-between' }}><T v="item" style={{ flexShrink: 1 }}>{u.name}</T>{u.demo ? <Button kind="plain" title="Demo: accept as them" onPress={() => s.set({ outgoing: s.outgoing.filter((x) => x !== u.id), friends: [...s.friends, u.id] })} /> : <Button kind="plain" title="Take it back" disabled={busy} onPress={() => run(() => dropFriend(u.id))} />}</Row>)}</Section>}
-      <FeedPreview />
       <DecideCard />
       <SharedListsCard />
       <Section title="Your people">

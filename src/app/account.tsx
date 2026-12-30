@@ -75,7 +75,7 @@ function Reset({ email: typed, onDone }: { email: string; onDone: () => void }) 
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [sent, setSent] = useState(false);
   const run = (problem: string | null, job: () => Promise<unknown>) => { if (busy) return; if (problem) return setMsg(problem); setBusy(true); setMsg(''); job().catch((e) => setMsg(say(e))).finally(() => setBusy(false)); };
   const ask = () => run(/^\S+@\S+\.\S+$/.test(email.trim()) ? null : 'Check your email address.', async () => { await emailReset(email); setSent(true); });
-  const choose = () => run(newPasswordProblem(fresh), async () => { await finishReset(fresh); router.replace(useSync.getState().nameless ? '/account' : useStore.getState().onboarded ? '/home' : '/onboarding'); });
+  const choose = () => run(newPasswordProblem(fresh), async () => { await finishReset(fresh); router.replace(useSync.getState().nameless ? '/account' : useStore.getState().onboarded ? '/feed' : '/onboarding'); });
   const leave = () => { useRecovery.setState({ link: null }); onDone(); };
   if (choosing) return (
     <Page>
@@ -99,7 +99,7 @@ export default function Account() {
   const t = useTheme(), [birthday, setBirthday] = useState(''), [agreed, setAgreed] = useState(false), [first, setFirst] = useState(''), [seen, setSeen] = useState(false);
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [forgot, setForgot] = useState(false), link = useRecovery((s) => s.link);
   const run = (job: () => Promise<unknown>) => { setBusy(true); setMsg(''); job().catch((e) => setMsg(say(e))).finally(() => setBusy(false)); };
-  const next = () => { if (!useSync.getState().nameless) router.replace(useInvite.getState().from ? '/invite' : useArrival.getState().at ? '/together' : useStore.getState().onboarded ? '/home' : '/onboarding'); };
+  const next = () => { if (!useSync.getState().nameless) router.replace(useInvite.getState().from ? '/invite' : useArrival.getState().at ? '/together' : useStore.getState().onboarded ? '/feed' : '/onboarding'); };
   const note = !!msg && <T>{msg}</T>;
   if (!ACCOUNTS) return <Page back><T v="title">Accounts</T><T>Accounts aren’t switched on in this version. Everything saves on this device.</T></Page>;
   if (link || forgot) return <Reset email={email} onDone={() => { setForgot(false); setMsg(''); }} />;

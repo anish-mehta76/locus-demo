@@ -8,6 +8,7 @@ import { CityResults, CityRow, HoodPicker, SearchBox } from '@/features/shared';
 import { isWalk, passingStop, walkingRoutes } from '@/logic/walks';
 import { LIKED_BONUS } from '@/config/rules';
 import { Deck } from '@/features/deck';
+import { openDraft } from '@/features/draft';
 import { BUDGET, CompanyPicker, DayDetails, DAYS, LONG, SCOPE } from '@/features/day-details';
 import { ConfidenceTag } from '@/features/confidence-tag';
 import { Flight } from '@/features/flight';
@@ -39,15 +40,16 @@ const NONE: string[] = [];
 
 export default function Plan() {
   /** `hood` stays in one neighborhood; `around` builds the day on one place. */
-  const { to, hood: inHood, around } = useLocalSearchParams<{ to?: string; hood?: string; around?: string }>();
+  const { to: asked, hood: inHood, around } = useLocalSearchParams<{ to?: string; hood?: string; around?: string }>();
+  const to = CITIES.some((x) => x.id === asked) ? asked : undefined; // a mistyped link starts blank too
   const s = useStore(), t = useTheme(), { wide } = useLayout(), viewLabel = useViewLabel();
   const home = city(hood(s.homeHood).cityId), scopeFor = (id: string): Scope => defaultScope(km(home, city(id)), city(id).hoodCount);
-  const [dest, setDest] = useState<string>(to ?? 'chicago-il'), [step, setStep] = useState<Step>(to ? 'fly' : 'where');
+  const [dest, setDest] = useState<string>(to ?? '' /* none until they pick one */), [step, setStep] = useState<Step>(to ? 'fly' : 'where');
   const [mode, setMode] = useState<Mode>('mix'), [useView, setUseView] = useState(false), [areas, setAreas] = useState<string[] | null>(inHood ? [inHood] : null), [more, setMore] = useState(false);
   const [o, setO] = useState<DayOptions>(() => ({ ...defaultOptions(to), scope: to ? (inHood ? 'one' : scopeFor(to)) : 'near' })), [startId, setStartId] = useState<string | null>(null), [endId, setEndId] = useState<string | null>(null);
   const [swipes, setSwipes] = useState<Record<string, Swipe>>({}), [keep, setKeep] = useState(true), [party, setParty] = useState<string[]>(NONE), [best, setBest] = useState<string[]>(NONE);
   const [pickedBy, setPickedBy] = useState<Record<string, string>>({});
-  const [must, setMust] = useState<string[]>(around ? [around] : NONE), [town, setTown] = useState<string>(), [seed, setSeed] = useState(0), [q, setQ] = useState(''), [state, setState] = useState('IL');
+  const [must, setMust] = useState<string[]>(around ? [around] : NONE), [town, setTown] = useState<string>(), [seed, setSeed] = useState(0), [q, setQ] = useState(''), [state, setState] = useState<string>();
   const c = city(dest), hoods = hoodsOf(dest), starts = cityData(dest)?.starts ?? [];
   const chosen = useMemo(() => (areas?.length ? areas : hoods.map((h) => h.id)), [areas, hoods]);
   const score = useScoreInput(mode, swipes, useView ? s.view : undefined, { company: o.company, party: useParty(party) }), evidence = useEvidence(), here = useStartHere(dest);
@@ -103,8 +105,7 @@ export default function Plan() {
     if (keep) Object.entries(swipes).forEach(([id, w]) => s.swipe(id, w));
     const single = x.plan.areas.length === 1 && o.scope === 'one';
     const trip: Trip = { id: `t${Date.now().toString(36)}`, title: `${LONG[o.weekday]} ${single ? `in ${hood(x.plan.areas[0]).name}` : inCity(c)}`, cityId: dest, hoodIds: single ? x.plan.areas : [...new Set([...chosen, ...x.plan.areas])], mode, options: { ...o, startPoint: point(startId), endPoint: point(endId), ...(x.surprise && { surprise: true }) }, startName: point(startId)?.name, endName: point(endId)?.name, swipes, view: useView ? s.view : undefined, must, pickedBy, later: [], plan: x.plan, ...(party.length && { party }) };
-    s.saveTrip(trip);
-    router.push({ pathname: '/trip/[id]', params: { id: trip.id } });
+    openDraft(trip);
   };
   const scopes = <Col gap={8}>{(Object.keys(SCOPE) as Scope[]).filter((k) => k !== 'city' || hoods.length > 3).map((k) => { const on = (o.scope ?? 'near') === k; return (
     <Press key={k} role="radio" selected={on} label={isArea(dest) ? SCOPE[k].town : SCOPE[k].title} onPress={() => { setSeed(0); setO({ ...o, scope: k }); if (k === 'city') setAreas(null); }} style={{ borderRadius: t.radius, paddingHorizontal: 18, paddingVertical: 13, backgroundColor: on ? t.c.accent : t.c.surface }}>
@@ -128,15 +129,16 @@ export default function Plan() {
   const pickNote = (p: Place) => must.includes(p.id) ? 'Must-see · ' + (pickedBy[p.id] || 'Me') : undefined;
 
   if (step === 'fly') return <Flight from={home} spot={hood(s.homeHood)} to={c} short={s.flown.includes(`${home.id}>${dest}`)} load={load} onDone={landed} onCancel={() => setStep('where')} />;
-  if (step === 'where') return (
+  if (step === 'where' || !dest) return (
     <Page max={wide ? 1080 : 720}>
-      <Col gap={4}><T v="title">Where’s the day?</T><Muted>Leaving from {home.name}</Muted></Col>
+      <Col gap={4}><T v="title">Where’s the day?</T><Muted>Pick a city to start planning. Search for one, or tap a state to see its cities.</Muted></Col>
+      {s.draft && <Col gap={6} style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 18 }}><T v="item">{s.draft.title}</T><Muted>You didn’t save this one. Pick it back up, or let it go.</Muted><Row gap={20}><Button kind="plain" title="Open the draft" onPress={() => router.push({ pathname: '/trip/[id]', params: { id: s.draft!.id } })} /><Button kind="plain" title="Don’t save" onPress={() => s.set({ draft: null })} /></Row></Col>}
       <SearchBox label="Search any city" placeholder="Any city or town" value={q} onChange={setQ} />
       {q.trim() ? <CityResults q={q} onPick={(x, inTown) => { setQ(''); fly(x.id, inTown); }} /> : <View style={{ flexDirection: wide ? 'row' : 'column', gap: wide ? 44 : 20 }}>
         <View style={{ flex: wide ? 1.4 : undefined }}><USMap state={state} onState={setState} onCity={fly} cityLabel={(name) => `Plan a day in ${name}`} /></View>
         <View style={{ flex: wide ? 1 : undefined }}>
           {CITIES.filter((x) => x.state === state).slice(0, 4).map((x) => <CityRow key={x.id} c={x} onPress={() => fly(x.id)} />)}
-          <CityRow c={home} note="Stay close to home" onPress={() => fly(home.id)} />
+          {s.onboarded && <CityRow c={home} note="Your home city" onPress={() => fly(home.id)} />}
           <CityRow c={city('shanghai')} note="China. A long flight, with made-up places" onPress={() => fly('shanghai')} />
         </View>
       </View>}

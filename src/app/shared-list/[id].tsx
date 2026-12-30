@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { AppState, ScrollView, View } from 'react-native';
 import { TAG, tagOf, TAGS, type Tag } from '@/config/tags';
 import { city } from '@/data';
+import { openDraft } from '@/features/draft';
 import { defaultOptions } from '@/features/guide';
 import { Loading } from '@/features/shared';
 import { AddPlaces } from '@/features/shared-lists-add';
@@ -11,7 +12,7 @@ import { Faces, usePlaces } from '@/features/shared-lists-parts';
 import { DaySheet, ItemRow, NotesSheet } from '@/features/shared-lists-place';
 import { canSee } from '@/logic/ratings';
 import { addDays, byVotes, dayName, dayToPlan, inDays, numbered, step, undoOf, weekdayOf, whenLine, type Op, type SharedItem, type SharedList } from '@/logic/shared-lists';
-import { useStore, useWorld, type Trip } from '@/store';
+import { useWorld, type Trip } from '@/store';
 import { change, refreshList, useMe, useSharedList } from '@/store/shared-lists';
 import { CityMap, type Pin } from '@/ui/city-map';
 import { MoreHorizontal, Plus, Route, Users, X } from '@/ui/icons';
@@ -35,7 +36,7 @@ export default function SharedListPage() {
 
 type View_ = 'all' | 'days' | 'map';
 function Open({ list, me }: { list: SharedList; me: string }) {
-  const t = useTheme(), w = useWorld(), saveTrip = useStore((s) => s.saveTrip), [view, setView] = useState<View_>('all'), [tag, setTag] = useState<Tag | null>(null);
+  const t = useTheme(), w = useWorld(), [view, setView] = useState<View_>('all'), [tag, setTag] = useState<Tag | null>(null);
   const [sheet, setSheet] = useState<'add' | 'people' | 'settings' | { notes: string } | { day: string } | null>(null), [problem, setProblem] = useState(''), [undo, setUndo] = useState<{ name: string; op: Op } | null>(null), [noPlan, setNoPlan] = useState<{ day: number; line: string } | null>(null);
   const ids = useMemo(() => list.items.map((x) => x.placeId), [list.items]), { find, failed, retry } = usePlaces(ids), placeOf = (id: string) => { const x = find(id); return x.state === 'here' ? x.place : undefined; };
   const act = (asked: Op) => {
@@ -67,8 +68,7 @@ function Open({ list, me }: { list: SharedList; me: string }) {
     // Friends whose tastes you can see come along on the plan too.
     const party = list.people.map((p) => p.id).filter((id) => w.friendIds.has(id) && canSee(w, id));
     const trip: Trip = { id: `t${Date.now().toString(36)}`, title: `${list.title}${list.days > 1 ? `, day ${day}` : ''}`, cityId: first!.cityId, hoodIds: got.plan.areas, mode: 'mix', options: got.options, swipes: {}, must: [], later: [], plan: got.plan, own: true, ...(party.length && { party }) };
-    saveTrip(trip);
-    router.push({ pathname: '/trip/[id]', params: { id: trip.id } });
+    openDraft(trip);
   };
   const shownAll = byVotes(list.items.filter(fits)), sub = [list.cityId && city(list.cityId).name, whenLine(list), `${list.items.length} ${list.items.length === 1 ? 'place' : 'places'}`].filter(Boolean).join('. ');
   const open = sheet !== null;

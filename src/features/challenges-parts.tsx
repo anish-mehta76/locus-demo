@@ -19,6 +19,7 @@ import type { Mine } from './challenges-data';
 import { TAG_ICON } from './shared';
 
 const ICON: Record<string, LucideIcon> = { kinds: Compass, borough: Flag, area: House, best: Star, friends: Users, crawl: Route, walks: Footprints, rain: Bookmark, free: Sparkles, again: Repeat, fresh: MapPin };
+export const iconOf = (def: Def): LucideIcon => ICON[def.id] ?? TAG_ICON[def.tag];
 /** Bigger challenges get more corners, as higher levels do on the neighborhood badges. */
 const SHAPES = ['M50 3L95 27L95 73L50 97L5 73L5 27Z', 'M30 3L70 3L97 30L97 70L70 97L30 97L3 70L3 30Z', 'M50 1L63 12L81 9L86 27L99 38L93 55L96 73L80 80L73 96L55 92L38 99L27 86L9 81L12 63L1 50L12 37L9 19L27 14L38 1Z'];
 export function ChallengeBadge({ def, done, size = 46 }: { def: Def; done?: boolean; size?: number }) {

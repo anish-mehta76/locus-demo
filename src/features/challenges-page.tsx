@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { MOST_ACTIVE } from '@/config/challenges';
@@ -16,9 +17,11 @@ const save = (challenges: Record<string, number>) => useStore.getState().set({ c
 const list = (n: string[]) => (n.length < 3 ? n.join(' and ') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`);
 
 export function ChallengesPage() {
-  const b = useChallenges(true), { won, close } = useFinishes(b), [pick, setPick] = useState<Offer | null>(null), [stop, setStop] = useState<Mine | null>(null);
+  const b = useChallenges(true), { won, close } = useFinishes(b), [pick, setPick] = useState<Offer | null>(null), { pick: asked } = useLocalSearchParams<{ pick?: string }>(), [met, setMet] = useState(false), [stop, setStop] = useState<Mine | null>(null);
   const { taken, facts, around, input, friends, ready } = b, active = b.rows.filter((r) => !r.pr.done), done = b.rows.filter((r) => r.pr.done).sort((x, y) => y.pr.finished! - x.pr.finished!), room = hasRoom(b.rows);
   const open = useMemo(() => (ready ? offers(taken, facts, around, { taste: input.taste, kinds: input.kinds, friends, inHood: hood }) : []), [ready, taken, facts, around, input, friends]);
+  // Came here for one in particular: open it, once.
+  if (ready && asked && !met) { setMet(true); setPick(open.find((o) => o.def.id === asked) ?? null); }
   if (!ready) return <Page back><T v="title">Challenges</T><Loading name="your challenges" failed={b.failed} retry={b.retry} /></Page>;
   return (
     <Page back max={760}>

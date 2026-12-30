@@ -1,9 +1,9 @@
 import { sampleBeen, sampleWants } from '@/data/people';
 import { hash01 } from '@/data/hash';
-import type { Place, User } from '@/types';
+import type { Entry, Place, User } from '@/types';
 
 /** A visit a friend wrote up and chose to share. */
-export type SharedEntry = { id: string; note?: string; best?: string[]; again?: true; photos?: string[] };
+export type SharedEntry = { id: string; note?: string; best?: string[]; again?: true; photos?: string[]; /** Your own, and nobody else sees it. */ private?: true };
 /** Everything one friend did at one place on one day. The day has no time, on purpose. */
 export type FeedItem = {
   userId: string; placeId: string; /** "2026-12-30" */ day: string;
@@ -43,29 +43,17 @@ export function firstOf(items: FeedItem[], f: Filter, n: number) {
   return { items: all.slice(0, n), more: all.length > n };
 }
 
-export type DayGroup = { title: 'Today' | 'Yesterday' | 'This week' | 'Earlier'; items: FeedItem[] };
-/** Someone further east can be a day ahead. That still reads as today. */
-function titleFor(day: string, today: string): DayGroup['title'] {
-  const ago = count(today) - count(day);
-  return ago <= 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago < 7 ? 'This week' : 'Earlier';
-}
-export function groupDays(items: FeedItem[], today: string): DayGroup[] {
-  const out: DayGroup[] = [];
-  for (const i of items) {
-    const title = titleFor(i.day, today), last = out.find((g) => g.title === title);
-    if (last) last.items.push(i); else out.push({ title, items: [i] });
-  }
-  return out;
-}
-/** "Today", "Monday" or "December 3". */
+/** When, for beside a name: "Today", "Monday" or "Dec 3". Someone further east can be a day ahead, and that still reads as today. */
 export function dayLine(day: string, today: string) {
-  const t = titleFor(day, today);
-  if (t === 'Today' || t === 'Yesterday') return t;
-  return new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', ...(t === 'This week' ? { weekday: 'long' } : { month: 'long', day: 'numeric' }) });
+  const ago = count(today) - count(day);
+  if (ago < 2) return ago <= 0 ? 'Today' : 'Yesterday';
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', ...(ago < 7 ? { weekday: 'long' } : { month: 'short', day: 'numeric', ...(ago > 300 && { year: 'numeric' }) }) });
 }
-/** What they did, to follow their name: "went here, ranked it and left a tip". */
-export function says(i: FeedItem) {
-  const did = [i.visit === 'again' ? 'went back here' : i.visit ? 'went here' : '', i.score !== undefined ? 'ranked' : '', i.tip ? 'left a tip' : '', i.entries?.length ? (i.visit ? 'shared the visit' : 'shared a visit') : '', i.saved ? 'wants to go here' : ''].filter(Boolean)
+/** The only things worth a word on a card. An ordinary visit needs none, and a score speaks for itself. */
+export const markerOf = (i: FeedItem): 'Wants to go' | 'Went back' | null => (i.visit === 'again' ? 'Went back' : i.saved && !i.visit ? 'Wants to go' : null);
+/** What they did in words, for a screen reader: "went here, ranked it and left a tip". */
+export function says(i: FeedItem, mine = false) {
+  const did = [i.visit === 'again' ? 'went back here' : i.visit ? 'went here' : '', i.score !== undefined ? 'ranked' : '', i.tip ? 'left a tip' : '', i.entries?.length ? (i.visit ? 'shared the visit' : 'shared a visit') : '', i.saved ? (mine ? 'saved this for later' : 'wants to go here') : ''].filter(Boolean)
     .map((x, n) => (x === 'ranked' ? (n ? 'ranked it' : 'ranked this') : x));
   return did.length < 2 ? did.join('') : `${did.slice(0, -1).join(', ')} and ${did[did.length - 1]}`;
 }
@@ -84,4 +72,19 @@ export function sampleActivity(u: User, cities: Place[][], mine: string[], today
   });
   const wants = cities.flatMap((ps) => sampleWants(u, ps)).map((placeId): FeedItem => ({ userId: u.id, placeId, day: back(today, ago(placeId)), saved: true }));
   return mergeItems([...been, ...wants].filter((i) => ago(i.placeId) < FEED_DAYS));
+}
+
+type Mine = { checkins: string[]; visits: Record<string, number[]>; when: Record<string, number>; wants: string[]; tips: Record<string, string>; journal: Record<string, Entry> };
+/** Everything you've done, for your own profile. Goes back as far as there are dates, and includes what only you can see. */
+export function myActivity(d: Mine, scoreOf: (id: string) => number | null): FeedItem[] {
+  const out: FeedItem[] = [], day = (ms: number) => dayOf(new Date(ms)), add = (placeId: string, ms: number, x: Partial<FeedItem>) => out.push({ userId: 'me', placeId, day: day(ms), ...x });
+  for (const id of d.checkins) {
+    const went = [...(d.visits[id] ?? [])].sort((a, b) => a - b), ranked = d.when[id], score = scoreOf(id);
+    if (!went.length && ranked !== undefined) went.push(ranked);
+    went.forEach((ms, i) => add(id, ms, { visit: i ? 'again' : 'first' }));
+    if (score !== null && ranked !== undefined) add(id, ranked, { score, ...(d.tips[id] && { tip: d.tips[id] }) });
+  }
+  for (const id of d.wants) if (d.when[id] !== undefined && !d.checkins.includes(id)) add(id, d.when[id], { saved: true });
+  for (const e of Object.values(d.journal)) add(e.placeId, e.at, { entries: [{ id: e.id, ...(e.note && { note: e.note }), ...(e.best && { best: e.best }), ...(e.again && { again: true as const }), ...(e.photos && { photos: e.photos }), ...(!e.shared && { private: true as const }) }] });
+  return mergeItems(out);
 }

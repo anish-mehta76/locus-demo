@@ -22,11 +22,12 @@ import { ShareSheet } from '@/features/share-sheet';
 import { DayIntro, useWhy, WhyStop } from '@/features/why';
 import type { Pin } from '@/ui/city-map';
 import { DayDetails, LONG } from '@/features/day-details';
+import { useDraftGuard, useGone } from '@/features/draft';
 import { FinderBar, FinderResults, useFinder } from '@/features/finder';
 import { factLine, KindDot, TagPill } from '@/features/shared';
 import { summary } from '@/logic/describe';
 import { directionsUrl, openLink, routeUrl } from '../place/[id]';
-import { useEvidence, useScoreInput, useStatus, useStore, type Trip } from '@/store';
+import { useEvidence, useScoreInput, useStatus, useStore, useTrip, type Trip } from '@/store';
 import type { Place } from '@/types';
 import { PlanMap, StopIndex } from '@/features/plan-card';
 import { Back, Button, Chip, Col, IconButton, Input, Muted, Page, Press, Row, Sheet, T } from '@/ui/kit';
@@ -34,17 +35,17 @@ import { TAB_SPACE, useLayout, useTheme } from '@/ui/theme';
 
 export default function TripPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const trip = useStore((s) => s.trips.find((t) => t.id === id));
-  if (!trip) return <Page back><T v="title">No plan here</T><T>It was deleted, or it was saved on another device.</T><Button title="Plan a new day" onPress={() => router.replace('/plan')} /></Page>;
-  return <Day trip={trip} />;
+  const now = useTrip(id), gone = useGone(id), trip = now ?? gone, draft = useDraftGuard(id);
+  if (!trip) return <Page back><T v="title">No plan here</T><T>It wasn’t saved, or it’s on another device.</T><Button title="Plan a new day" onPress={() => router.replace('/plan')} /></Page>;
+  return <Day trip={trip} draft={draft || !now} />;
 }
 
 const near = (n: number) => `${Math.floor(n / 60) ? `${Math.floor(n / 60)} hr ` : ''}${n % 60 || n < 60 ? `${n % 60} min` : ''}`.trim();
 
-function Day({ trip }: { trip: Trip }) {
-  const t = useTheme(), { wide, gutter, height } = useLayout(), inset = useSafeAreaInsets(), save = useStore((s) => s.saveTrip), remove = useStore((s) => s.removeTrip);
+function Day({ trip, draft }: { trip: Trip; /** Not saved yet. */ draft: boolean }) {
+  const t = useTheme(), { wide, gutter, height } = useLayout(), inset = useSafeAreaInsets(), save = useStore((s) => s.editTrip), keep = useStore((s) => s.saveTrip), remove = useStore((s) => s.removeTrip);
   const score = useScoreInput(trip.mode, trip.swipes, trip.view, { company: trip.options.company, party: useParty(trip.party) }), evidence = useEvidence(), wants = useStore((s) => s.wants);
-  const [active, setActive] = useState(trip.plan.stops[0].placeId), [swap, setSwap] = useState<number | null>(null), [editing, setEditing] = useState(false), [adding, setAdding] = useState(false), [note, setNote] = useState(''), [sharing, setSharing] = useState(false), [peek, setPeek] = useState<string | null>(null);
+  const [active, setActive] = useState(trip.plan.stops[0].placeId), [swap, setSwap] = useState<number | null>(null), [editing, setEditing] = useState(false), [adding, setAdding] = useState(false), [note, setNote] = useState(''), [sharing, setSharing] = useState(false), [peek, setPeek] = useState<string | null>(null), [kept, setKept] = useState(false);
   const [tops] = useState(() => new Map<string, number>());
   const status = useStatus(trip.hoodIds[0]);
   const { plan, options: o } = trip, { swap: ask } = useLocalSearchParams<{ swap?: string }>();
@@ -113,11 +114,12 @@ function Day({ trip }: { trip: Trip }) {
     if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 8) now = stops[stops.length - 1].placeId;
     if (now !== active) setActive(now);
   };
+  const state = draft ? <Muted>Not saved yet. Tap Save plan to keep it in your plans.</Muted> : kept && <View accessibilityLiveRegion="polite"><Muted>Saved to your plans.</Muted></View>;
   return (
     <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column', backgroundColor: t.c.bg, paddingTop: inset.top }}>
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ paddingHorizontal: gutter, paddingTop: 8, gap: 8 }}>
-          <Row style={{ justifyContent: 'space-between' }}><Back label="Plans" /><Row><IconButton size={44} icon={Pencil} label="Change the day" onPress={() => setEditing(true)} /><IconButton size={44} icon={Share2} label="Share this plan" onPress={() => setSharing(true)} /><IconButton size={44} icon={Trash2} label="Delete this plan" onPress={() => { remove(trip.id); router.replace(trip.guide ? '/profile' : '/plan'); }} /></Row></Row>
+          <Row style={{ justifyContent: 'space-between' }}><Back label="Plans" /><Row>{draft && <Press label="Save plan" onPress={() => { keep(trip); setKept(true); }} style={{ paddingHorizontal: 16, borderRadius: t.pill, backgroundColor: t.c.action }}><T v="small" bold color={t.c.onAction}>Save plan</T></Press>}<IconButton size={44} icon={Pencil} label="Change the day" onPress={() => setEditing(true)} /><IconButton size={44} icon={Share2} label="Share this plan" onPress={() => setSharing(true)} />{!draft && <IconButton size={44} icon={Trash2} label="Delete this plan" onPress={() => { remove(trip.id); router.replace(trip.guide ? '/profile' : '/plan'); }} />}</Row></Row>
           <Row gap={8}>
             <Chip fit title="Route map" on={overview} onPress={() => setOverview(true)} />
             <Chip fit title="Full itinerary" on={!overview} onPress={() => setOverview(false)} />
@@ -127,6 +129,7 @@ function Day({ trip }: { trip: Trip }) {
         {overview ? <ScrollView key="overview" contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: 16, gap: 12, paddingBottom: TAB_SPACE + 50 + inset.bottom }}>
           {wide && <CityBanner id={trip.cityId} />}
           <T v="heading">{trip.title}</T>
+          {state}
           <Muted>{stops.length} stops · {near(plan.travelTotal)} of travel · About ${plan.spend} each</Muted>
           {trip.sharedBy && <Muted>The sender signed this “{trip.sharedBy}”. This copy is yours to change.</Muted>}
           <DayIntro plan={plan} options={o} />
@@ -137,7 +140,7 @@ function Day({ trip }: { trip: Trip }) {
           {fits}
         </ScrollView> : <ScrollView key="details" onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: 14, paddingBottom: wide ? 60 : TAB_SPACE + 40 + inset.bottom, gap: 18, maxWidth: 720 }}>
           <CityBanner id={trip.cityId} />
-          <Col gap={6}><T v="title">{trip.title}</T><T>{friend ? `From ${friend.name}’s guide. This copy is yours to change.` : why}</T><Muted>{stops.length} stops. {near(plan.travelTotal)} of travel in total. About ${plan.spend} each.{trip.startName ? ` Starts from ${trip.startName}.` : ''}</Muted>
+          <Col gap={6}><T v="title">{trip.title}</T>{state}<T>{friend ? `From ${friend.name}’s guide. This copy is yours to change.` : why}</T><Muted>{stops.length} stops. {near(plan.travelTotal)} of travel in total. About ${plan.spend} each.{trip.startName ? ` Starts from ${trip.startName}.` : ''}</Muted>
             {trip.guide && <Row wrap><Chip title="Private guide" on={trip.guide === 'private'} onPress={() => save({ ...trip, guide: 'private' })} /><Chip title="Public guide" on={trip.guide === 'public'} onPress={() => save({ ...trip, guide: 'public' })} /><Muted>By {score.world.user('me')!.name}, {status.label} in {hood(trip.hoodIds[0]).name}</Muted></Row>}
           </Col>
           {!!note && <View accessibilityLiveRegion="polite" style={{ backgroundColor: t.c.accentSoft, borderRadius: t.radius, paddingLeft: 14 }}><Row style={{ justifyContent: 'space-between' }}><T style={{ flex: 1 }}>{note}</T><Press label="Dismiss" onPress={() => setNote('')} style={{ alignItems: 'center' }}><X size={18} color={t.c.ink} /></Press></Row></View>}

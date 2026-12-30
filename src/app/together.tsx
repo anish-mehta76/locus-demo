@@ -18,7 +18,7 @@ export default function Together() {
   const at = useArrival((s) => s.at), [here] = useState(at), account = useStore((s) => !!s.account), onboarded = useStore((s) => s.onboarded), nameless = useSync((s) => s.nameless);
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
   if (!here || !ACCOUNTS) return <Redirect href="/" />;
-  const say = SAY[here.to], leave = () => { dropArrival(); router.replace(onboarded ? '/home' : account ? '/onboarding' : '/'); };
+  const say = SAY[here.to], leave = () => { dropArrival(); router.replace(onboarded ? '/feed' : account ? '/onboarding' : '/'); };
   const join = () => {
     setBusy(true); setProblem('');
     (here.to === 'decide' ? joinDecision(here.code) : joinSharedList(here.code)).then((id) => {

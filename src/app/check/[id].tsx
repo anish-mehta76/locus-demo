@@ -8,7 +8,7 @@ import { liveDetails, type Answer } from '@/data/live';
 import { GoogleCard, Voices, whyNot } from '@/features/google';
 import { clock } from '@/logic/itinerary';
 import { trustedRatings } from '@/logic/score';
-import { useScoreInput, useStore, type Trip } from '@/store';
+import { useScoreInput, useStore, useTrip, type Trip } from '@/store';
 import { useSync } from '@/store/sync';
 import type { Place } from '@/types';
 import { Button, Col, Muted, Page, Row, T } from '@/ui/kit';
@@ -19,8 +19,8 @@ import { useTheme } from '@/ui/theme';
  * for the person to weigh: its terms don't allow mixing them into our scores, saving them, or showing them with our map.
  */
 export default function Check() {
-  const { id } = useLocalSearchParams<{ id: string }>(), trip = useStore((s) => s.trips.find((t) => t.id === id));
-  if (!trip) return <Page back><T v="title">No plan here</T><T>It was deleted, or it was saved on another device.</T></Page>;
+  const { id } = useLocalSearchParams<{ id: string }>(), trip = useTrip(id);
+  if (!trip) return <Page back><T v="title">No plan here</T><T>It wasn’t saved, or it’s on another device.</T></Page>;
   return <Stops trip={trip} />;
 }
 type State = Answer | 'wait' | 'failed';
