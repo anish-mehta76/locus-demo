@@ -1,4 +1,4 @@
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { BRAND } from '@/config/brand';
@@ -18,9 +18,12 @@ const COUNT = CITIES.length, HOODS = CITIES.reduce((n, c) => n + c.hoodCount, 0)
 export default function Landing() {
   const t = useTheme(), { tablet, width } = useLayout(), onboarded = useStore((s) => s.onboarded), loadDemo = useStore((s) => s.loadDemoAccount), signedIn = useSync((s) => !!s.email), who = useSync((s) => (s.username ? `@${s.username}` : s.email));
   const resetting = useRecovery((s) => !!s.link), invited = useInvite((s) => !!s.from), [busy, setBusy] = useState(false), [failed, setFailed] = useState(false), [leaving, setLeaving] = useState(false), [stuck, setStuck] = useState(false), [state, setState] = useState('NY');
+  // Opening the app signed in without having finished setup carries on with setup. Coming Back from there stays here.
+  const { stay } = useLocalSearchParams<{ stay?: string }>(), [unfinished] = useState(() => !stay && !onboarded && !!useStore.getState().account), named = useSync((s) => !!s.username);
   if (resetting) return <Redirect href="/account" />;
   if (invited && ACCOUNTS && !busy) return <Redirect href="/invite" />;
   if (onboarded && !busy) return <Redirect href="/home" />;
+  if (unfinished && named && !busy) return <Redirect href="/onboarding" />;
   const demo = () => { setBusy(true); setFailed(false); loadDemo().then(() => router.replace('/home'), () => { setBusy(false); setFailed(true); }); };
   const leave = () => { setLeaving(true); setStuck(false); signOut().catch(() => setStuck(true)).finally(() => setLeaving(false)); };
   return (
@@ -30,8 +33,9 @@ export default function Landing() {
         <Col gap={16} style={{ flex: tablet ? 1 : undefined }}>
           <T v="hero" style={tablet ? { fontSize: 60, lineHeight: 62 } : width < 360 ? { fontSize: 38, lineHeight: 41 } : undefined}>{'One day in town? Do what locals\u00a0do.'}</T>
           <T>Pick a place and we’ll plan you one good day there. Tell us what you love at home and the next one will fit you better.</T>
-          <Button title="Plan a day now" onPress={() => router.push('/plan')} />
-          <Button kind="quiet" title="Teach it my taste first" onPress={() => router.push('/onboarding')} />
+          {signedIn && <Button title="Finish setting up" onPress={() => router.push('/onboarding')} />}
+          <Button kind={signedIn ? 'quiet' : 'main'} title="Plan a day now" onPress={() => router.push('/plan')} />
+          {!signedIn && <Button kind="quiet" title="Teach it my taste first" onPress={() => router.push('/onboarding')} />}
           <View style={{ alignItems: 'center' }}>
             {signedIn && <Muted center>Signed in as {who}</Muted>}
             {ACCOUNTS && <Row gap={24} wrap style={{ justifyContent: 'center' }}>{signedIn

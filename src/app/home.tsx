@@ -20,7 +20,7 @@ export default function Home() {
   const s = useStore(), t = useTheme(), { tablet } = useLayout();
   const home = hood(s.homeHood), st = useStatus(home.id), input = useScoreInput('mix', NONE), evidence = useEvidence();
   const next = useMemo(() => placesIn([home.id]).filter((p) => !s.checkins.includes(p.id)).map((p) => ({ p, v: placeScore(input, p) })).sort((a, b) => b.v - a.v).slice(0, 4).map((x) => x.p), [home.id, s.checkins, input]);
-  if (!s.onboarded) return <Redirect href="/" />;
+  if (!s.onboarded) return <Redirect href={s.account ? '/onboarding' : '/'} />; // signed in, the only thing missing is setup
   const fresh = hoodsOf(home.cityId).filter((h) => h.id !== home.id).sort((a, b) => km(home, a) - km(home, b)).slice(0, 6).map((h) => ({ h, st: visitedIn(s.checkins, h.id) })).sort((a, b) => a.st.share - b.st.share)[0];
   const trip = s.trips.find((x) => !x.guide), top = ordered(s.ranking).slice(0, 3);
   return (
