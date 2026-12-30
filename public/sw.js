@@ -44,6 +44,8 @@ self.addEventListener('message', (e) => {
 self.addEventListener('fetch', (e) => {
   const { request } = e;
   if (request.method !== 'GET' || request.headers.has('range')) return;
+  // The invite page only passes people on, so it must never be kept as the app's own page.
+  if (request.mode === 'navigate' && new URL(request.url).pathname.startsWith(`${SCOPE.pathname}join/`)) return;
   // Every address in the app is the same page, so one copy of it answers for all of them.
   const page = request.mode === 'navigate', r = page ? { name: APP, first: false } : rule(request.url);
   if (!r) return;

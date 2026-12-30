@@ -1,9 +1,16 @@
 import { create } from 'zustand';
+import { BRAND } from '@/config/brand';
 import { USERNAME } from '@/logic/age';
 import { openedWith, sitePage } from './opened';
 
 /** An invite link only says who sent it. Opening one never adds anybody: the person who opens it taps to ask, and the sender still accepts. */
-export const inviteUrl = (username: string) => `${sitePage()}#friend=${username}`;
+export function inviteUrl(username: string) {
+  const site = sitePage();
+  // The published site has a small page for invites, so a chat app's preview says "Join me on Locus" (scripts/make-preview.mjs). It passes the name on.
+  return `${site}${site === BRAND.site ? 'join/' : ''}#friend=${username}`;
+}
+/** What gets sent: a line from them, then the link. */
+export const inviteText = (username: string) => `Join me on ${BRAND.name}! We can share our favorite places and plan days out together.\n${inviteUrl(username)}`;
 export function readInvite(hash: string): string | null {
   const who = /^#friend=(.+)$/.exec(hash)?.[1]?.toLowerCase() ?? '';
   return USERNAME.test(who) ? who : null;

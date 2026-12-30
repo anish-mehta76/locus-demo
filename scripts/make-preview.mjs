@@ -70,4 +70,28 @@ html,body{height:100%}body{margin:0;overflow:hidden;background:#fff;color:#0f172
 </body>
 </html>
 `);
+// Where invite links lead (src/data/invite.ts). Chat apps read the title from here, since they never see what's after the #. Then it opens the app.
+const site = /site: '([^']+)'/.exec(readFileSync('src/config/brand.ts', 'utf8'))[1];
+mkdirSync(`${out}/join`, { recursive: true });
+writeFileSync(`${out}/join/index.html`, `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Join me on Locus</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Share your favorite places and plan days out together.">
+<meta name="robots" content="noindex">
+<meta property="og:site_name" content="Locus">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Join me on Locus">
+<meta property="og:description" content="Share your favorite places and plan days out together.">
+<meta property="og:url" content="${site}join/">
+<meta property="og:image" content="${site}icon.png">
+<meta name="twitter:card" content="summary">
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>location.replace('../' + location.hash);</script>
+</head>
+<body><a href="../">Open Locus</a></body>
+</html>
+`);
 console.log(`${out}: ${fonts.size} fonts, ${(code.length / 1e6).toFixed(1)} MB of script`);
