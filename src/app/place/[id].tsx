@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { MOOD_LABEL, moodsOf, tagOf } from '@/config/tags';
-import { city, cityOfPlace, hood, place, useCity } from '@/data';
+import { categoryOf, city, cityOfPlace, hood, place, useCity } from '@/data';
 import { BeenAgain } from '@/features/been-again';
 import { GOOGLE } from '@/data/account';
 import { Celebrate, type Win } from '@/features/celebrate';
@@ -15,11 +15,11 @@ import { factLine, kindLine, Loading, openPlace, PlaceRow, SampleNote, TagPill, 
 import { Tips } from '@/features/tips';
 import { confidenceOf } from '@/logic/confidence';
 import { describe, pairings } from '@/logic/describe';
-import { bucketOf, BUCKETS, scoreOf } from '@/logic/ranking';
+import { bucketOf, BUCKETS, rankedAs, rankedWith, scoreOf } from '@/logic/ranking';
 import { viewScore } from '@/logic/ratings';
 import { reasonFor } from '@/logic/score';
 import { useEvidence, useScoreInput, useStore, useViewLabel, useWorld, visitedIn } from '@/store';
-import type { Place, View as RatingView } from '@/types';
+import { CATEGORY_LABEL, type Place, type View as RatingView } from '@/types';
 import { CityMap } from '@/ui/city-map';
 import { Clock, ExternalLink, Globe, MapPin, Phone, Sparkles, Ticket, type LucideIcon } from '@/ui/icons';
 import { Back, Button, Col, Muted, Page, Press, Row, Score, Section, T } from '@/ui/kit';
@@ -53,7 +53,7 @@ const Chips = ({ list }: { list: string[] }) => { const t = useTheme(); return <
 function Details({ p, around }: { p: Place; around: Place[] }) {
   const id = p.id, h = hood(p.hoodId), t = useTheme(), { tablet } = useLayout(), s = useStore(), w = useWorld(), label = useViewLabel();
   const [ranking, setRanking] = useState(false), [win, setWin] = useState<Win | null>(null);
-  const been = s.checkins.includes(id), pile = bucketOf(s.ranking, id), main = viewScore(w, p, s.view);
+  const been = s.checkins.includes(id), pile = bucketOf(s.ranking, id), mine = rankedWith(s.ranking, id, categoryOf), main = viewScore(w, p, s.view);
   const beenHere = () => {
     if (been) return setRanking(true);
     const before = visitedIn(s.checkins, h.id);
@@ -77,7 +77,7 @@ function Details({ p, around }: { p: Place; around: Place[] }) {
         </Row>
         {p.path && <Col gap={8}><CityMap cityId={p.cityId} fit={p.path} paths={[p.path]} height={tablet ? 340 : 260} names={NAMES} streets /><Muted>Starts in {h.name}, at the colored dot.{p.waypoints && ' Suggested stops only. Lines and distances are straight between points. Check Google Maps for a walkable route.'}{p.kind === 'bike ride' ? ' A rental bike runs about $15.' : ''}</Muted></Col>}
         {p.waypoints && <Section title="Along the way">{p.waypoints.map((id, i) => <Button key={id} kind="plain" title={`${i + 1}. ${place(id)?.name}`} onPress={() => openPlace(id)} />)}</Section>}
-        {pile && <Row gap={14} style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 16 }}><Score score={scoreOf(s.ranking, id)} /><View style={{ flex: 1 }}><T v="item">Number {s.ranking[pile].indexOf(id) + 1} of {s.ranking[pile].length} on your list</T><Muted>{BUCKETS.find((b) => b.id === pile)!.label}</Muted></View></Row>}
+        {pile && <Row gap={14} style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 16 }}><Score score={scoreOf(s.ranking, id, categoryOf)} /><View style={{ flex: 1 }}><T v="item">Number {mine.indexOf(id) + 1} of {mine.length} in {CATEGORY_LABEL[rankedAs(p)]}</T><Muted>{BUCKETS.find((b) => b.id === pile)!.label}</Muted></View></Row>}
         {!been && <Row gap={12} style={{ alignItems: 'flex-start' }}><ConfidenceTag c={sure} /><View style={{ flex: 1 }}><T bold>{reasonFor(input, p)}</T>{sure && <Muted>{sure.why}.</Muted>}</View></Row>}
         <BeenAgain id={p.id} />
         <Row wrap gap={10}><WantButton id={p.id} /><Button kind="quiet" icon={Sparkles} title="Build a day around it" onPress={() => router.push({ pathname: '/plan', params: { to: p.cityId, around: p.id } })} /></Row>

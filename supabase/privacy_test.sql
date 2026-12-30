@@ -13,6 +13,7 @@ do $$ begin create role authenticated; exception when duplicate_object then null
 \i supabase/migrations/0005_people.sql
 \i supabase/migrations/0006_history.sql
 \i supabase/migrations/0007_start_over.sql
+\i supabase/migrations/0008_categories.sql
 grant usage on schema public, auth to authenticated, anon;
 create function u(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-00000000000' || n)::uuid $$;
 insert into auth.users select u(n) from generate_series(1, 7) n;

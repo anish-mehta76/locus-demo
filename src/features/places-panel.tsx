@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { city, hood } from '@/data';
+import { rankedAs } from '@/logic/ranking';
 import { citiesOf, countByCategory, sortVisits, type Visit } from '@/logic/visits';
 import { useStore } from '@/store';
 import { CATEGORY_LABEL, type Category, type Hood, type Place } from '@/types';
@@ -13,7 +14,7 @@ import { kindLine, openPlace, PlaceRow } from './shared';
 
 type Tab = 'been' | 'want';
 /** Pins past this many only cover each other up. */
-const MOST_PINS = 40, FIRST_ROWS = 8, ROOM = 0.018; // degrees, a little over a mile
+const MOST_PINS = 40, FIRST_ROWS = 8, FIRST_OF_EACH = 3, ROOM = 0.018; // degrees, a little over a mile
 const NAMES = { back: 'Back to the pins' };
 
 /**
@@ -31,7 +32,7 @@ export function PlacesPanel({ been, wants, who, homeCityId, fill, onRank }: {
   const listed = useMemo(() => (tab === 'been' ? ranked.map((v) => v.place) : tab === 'want' ? wants : []), [tab, ranked, wants]);
   const kinds = useMemo(() => countByCategory(listed), [listed]), kind = kinds.some((k) => k.c === cat) ? cat : null;
   const pins = useMemo(() => {
-    const on = (p: Place) => p.cityId === cityId && (!kind || p.category === kind), at = (p: Place) => ({ id: p.id, lat: p.lat, lng: p.lng });
+    const on = (p: Place) => p.cityId === cityId && (!kind || rankedAs(p) === kind), at = (p: Place) => ({ id: p.id, lat: p.lat, lng: p.lng });
     const went = tab === 'want' ? [] : ranked.filter((v) => on(v.place)).map((v): Pin => ({ ...at(v.place), name: `${v.place.name}, ${v.score === null ? 'been' : v.score.toFixed(1)}`, label: v.score === null ? '✓' : v.score.toFixed(1), tone: (v.score ?? 0) >= 8.5 ? 'hot' : 'soft' }));
     const next = tab === 'been' ? [] : wants.filter(on).map((p): Pin => ({ ...at(p), name: `${p.name}, want to go`, label: '★', tone: 'ink' }));
     return [...went, ...next].slice(0, MOST_PINS);
@@ -39,7 +40,12 @@ export function PlacesPanel({ been, wants, who, homeCityId, fill, onRank }: {
   // Room around the pins, so one or two on their own still show which part of the city they're in.
   const fit = useMemo(() => pins.flatMap((p) => [{ lat: p.lat - ROOM, lng: p.lng - ROOM }, { lat: p.lat + ROOM, lng: p.lng + ROOM }]), [pins]);
   const open = (x: Tab) => { setTab(tab === x ? null : x); setCat(null); setAll(false); };
-  const rows = listed.filter((p) => !kind || p.category === kind), shown = all ? rows : rows.slice(0, FIRST_ROWS), scores = useMemo(() => new Map(been.map((v) => [v.place.id, v.score])), [been]);
+  const rows = listed.filter((p) => !kind || rankedAs(p) === kind), shown = all ? rows : rows.slice(0, FIRST_ROWS), split = tab === 'been' && !kind && kinds.length > 1, scores = useMemo(() => new Map(been.map((v) => [v.place.id, v.score])), [been]);
+  const row = (p: Place, i: number) => {
+    const score = scores.get(p.id) ?? null, unranked = tab === 'been' && score === null;
+    return <PlaceRow key={p.id} place={p} n={tab === 'been' && !unranked ? i + 1 : undefined} note={`${kindLine(p)}, ${hood(p.hoodId).name}`} onPress={unranked && onRank ? () => onRank(p.id) : undefined}
+      right={tab === 'want' ? <ChevronRight size={18} color={t.c.muted} /> : unranked && onRank ? <T v="small" bold>Rank it</T> : <Score score={score} />} />;
+  };
   return (
     <Col gap={14}>
       <Row gap={12}>
@@ -48,12 +54,13 @@ export function PlacesPanel({ been, wants, who, homeCityId, fill, onRank }: {
       </Row>
       {tab && (listed.length ? <Col gap={10}>
         {kinds.length > 1 && <Row wrap><Chip title={`All ${listed.length}`} on={!kind} onPress={() => { setCat(null); setAll(false); }} />{kinds.map(({ c, n }) => <Chip key={c} title={`${CATEGORY_LABEL[c]} ${n}`} on={kind === c} onPress={() => { setCat(c); setAll(false); }} />)}</Row>}
-        <View>{shown.map((p, i) => {
-          const score = scores.get(p.id) ?? null, unranked = tab === 'been' && score === null;
-          return <PlaceRow key={p.id} place={p} n={tab === 'been' && !unranked ? i + 1 : undefined} note={`${kindLine(p)}, ${hood(p.hoodId).name}`} onPress={unranked && onRank ? () => onRank(p.id) : undefined}
-            right={tab === 'want' ? <ChevronRight size={18} color={t.c.muted} /> : unranked && onRank ? <T v="small" bold>Rank it</T> : <Score score={score} />} />;
-        })}</View>
-        {rows.length > shown.length && <Button kind="quiet" title={`Show all ${rows.length}`} onPress={() => setAll(true)} />}
+        {/* Each category is its own ranking, so each has its own numbers. */}
+        {split ? <Col gap={22} style={{ paddingTop: 8 }}>{kinds.map(({ c, n }) => (
+          <Col key={c} gap={4}>
+            <Row style={{ justifyContent: 'space-between' }}><T v="heading">{CATEGORY_LABEL[c]}</T>{n > FIRST_OF_EACH && <Button kind="plain" title={`See all ${n}`} onPress={() => { setCat(c); setAll(true); }} />}</Row>
+            <View>{rows.filter((p) => rankedAs(p) === c).slice(0, FIRST_OF_EACH).map(row)}</View>
+          </Col>))}</Col> : <View>{shown.map(row)}</View>}
+        {!split && rows.length > shown.length && <Button kind="quiet" title={`Show all ${rows.length}`} onPress={() => setAll(true)} />}
       </Col> : <T>{who ? `Nothing on ${who}’s list yet.` : tab === 'been' ? 'Nowhere yet. Open a place you’ve been to and tap “Been here”.' : 'Nothing saved yet. Open any place and tap “Want to go”.'}</T>)}
       {cities.length > 1 && <Row wrap>{cities.map((c) => <Chip key={c} title={city(c).name} on={c === cityId} onPress={() => setPicked(c)} />)}</Row>}
       <CityMap key={cityId} cityId={cityId} height={wide ? 420 : 300} pins={pins} fit={fit} fill={fill} names={NAMES} onPin={openPlace} onHood={(id) => router.push({ pathname: '/hood/[id]', params: { id } })} />

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { city, hood, place, useCity } from '@/data';
+import { categoryOf, city, hood, place, useCity } from '@/data';
 import { ACCOUNTS } from '@/data/account';
 import { makeHomeGuide } from '@/features/guide';
 import { Fold, PlacesPanel } from '@/features/places-panel';
@@ -23,7 +23,7 @@ export default function Profile() {
   const s = useStore(), sync = useSync(), t = useTheme(), taste = useTaste(), { wide, width, gutter } = useLayout();
   const home = hood(s.homeHood), hoods = useBeenHoods(), [edit, setEdit] = useState(false), [gone, setGone] = useState(false), [over, setOver] = useState(false), [busy, setBusy] = useState(false), [thin, setThin] = useState(false), [doing, setDoing] = useState<string | null>(null), [problem, setProblem] = useState('');
   useCity(home.cityId); // brings in the counts below for someone who hasn't set up yet
-  const been = useMemo(() => s.checkins.flatMap((id): Visit[] => { const p = place(id); return p ? [{ place: p, score: scoreOf(s.ranking, id) }] : []; }), [s.checkins, s.ranking]);
+  const been = useMemo(() => s.checkins.flatMap((id): Visit[] => { const p = place(id); return p ? [{ place: p, score: scoreOf(s.ranking, id, categoryOf) }] : []; }), [s.checkins, s.ranking]);
   const wants = useMemo(() => s.wants.flatMap((id) => place(id) ?? []), [s.wants]);
   const visited = useMemo(() => been.map((v) => v.place), [been]), loved = useMemo(() => [...new Set([...s.ranking.great, ...s.favorites])].flatMap((id) => place(id) ?? []), [s.ranking.great, s.favorites]), trend = useTasteTrend();
   const level = useMemo(() => new Map(hoods.map((h) => [h.id, h.s.level])), [hoods]);

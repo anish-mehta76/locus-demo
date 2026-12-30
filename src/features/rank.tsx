@@ -3,16 +3,16 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, ZoomIn } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { city, hood, place } from '@/data';
-import { answer, BUCKETS, isSettled, questionsLeft, rival, scoreOf, settle, startDuel, type Bucket, type Duel } from '@/logic/ranking';
+import { categoryOf, city, hood, place } from '@/data';
+import { answer, BUCKETS, isSettled, questionsLeft, rankedAs, rankedWith, rival, scoreOf, settle, startDuel, type Bucket, type Duel } from '@/logic/ranking';
 import { useStore } from '@/store';
-import type { Place, Preference } from '@/types';
+import { CATEGORY_LABEL, type Place, type Preference } from '@/types';
 import { Art } from '@/ui/art';
 import { Button, Col, Input, Muted, Press, Row, Score, Sheet, T } from '@/ui/kit';
 import { cheer, MOTION } from '@/ui/motion';
 import { useLayout, useTheme } from '@/ui/theme';
 
-/** Pick a pile, then settle where it lands by comparing. No numbers to type. */
+/** Pick a pile, then settle where it lands by comparing it with others in its category. No numbers to type. */
 export function RankSheet({ placeId, open, onClose }: { placeId: string; open: boolean; onClose: () => void }) {
   const p = place(placeId);
   return p ? <Sheet open={open} onClose={onClose} title={p.name}>{open && <Flow p={p} onClose={onClose} />}</Sheet> : null;
@@ -30,13 +30,13 @@ function Flow({ p, onClose }: { p: Place; onClose: () => void }) {
   };
   const fade = still ? {} : { entering: FadeIn.duration(MOTION.base) };
   if (saved) {
-    const list = ranking[saved], at = list.indexOf(p.id), b = BUCKETS.find((x) => x.id === saved)!;
+    const list = rankedWith(ranking, p.id, categoryOf), at = list.indexOf(p.id), kind = CATEGORY_LABEL[rankedAs(p)];
     return (
       <Animated.View key="done" {...fade} style={{ gap: 16 }}>
         <Col gap={8} style={{ alignItems: 'center', paddingVertical: 8 }}>
-          <Animated.View entering={still ? undefined : ZoomIn.springify().damping(14)}><Score score={scoreOf(ranking, p.id)} size={96} /></Animated.View>
-          <T v="heading" center>{list.length === 1 ? `First in “${b.label}”` : `Number ${at + 1} of ${list.length} in “${b.label}”`}</T>
-          <Muted center>{list.length === 1 ? 'The next one gets compared with this.' : at === 0 ? `Knocked ${place(list[1])?.name ?? 'the old favorite'} off the top.` : `Right behind ${place(list[at - 1])?.name}.`}</Muted>
+          <Animated.View entering={still ? undefined : ZoomIn.springify().damping(14)}><Score score={scoreOf(ranking, p.id, categoryOf)} size={96} /></Animated.View>
+          <T v="heading" center>{list.length === 1 ? `First in ${kind}` : `Number ${at + 1} of ${list.length} in ${kind}`}</T>
+          <Muted center>{list.length === 1 ? `We only compare it with other places in ${kind}.` : at === 0 ? `Knocked ${place(list[1])?.name ?? 'the old favorite'} off the top.` : `Right behind ${place(list[at - 1])?.name}.`}</Muted>
         </Col>
         <Input label="Tip, optional" placeholder="A tip for the next person (optional)" value={text} onChangeText={setText} maxLength={140} />
         <Button title="Done" onPress={() => { setTip(p.id, text.trim()); onClose(); }} />
@@ -48,7 +48,7 @@ function Flow({ p, onClose }: { p: Place; onClose: () => void }) {
       <T>How do you feel about it now?</T>
       <Row gap={8} style={{ alignItems: 'flex-start' }}>
         {BUCKETS.map((b) => { const [bg, fg] = pile(t.c, b.id), was = ranking[b.id].includes(p.id); return (
-          <Press key={b.id} label={`${b.label}. ${b.line}`} onPress={() => push(startDuel(ranking, p.id, b.id))} style={{ flex: 1, alignItems: 'center', gap: 10, paddingVertical: 6, justifyContent: 'flex-start' }}>
+          <Press key={b.id} label={`${b.label}. ${b.line}`} onPress={() => push(startDuel(ranking, p.id, b.id, categoryOf))} style={{ flex: 1, alignItems: 'center', gap: 10, paddingVertical: 6, justifyContent: 'flex-start' }}>
             <View style={{ width: 78, height: 78, borderRadius: 39, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>{was ? <Check size={30} color={fg} strokeWidth={2.8} /> : <Face mood={b.id} color={fg} />}</View>
             <View><T bold center>{b.label}</T><Muted center>{b.line}</Muted></View>
           </Press>); })}

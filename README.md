@@ -97,7 +97,7 @@ How it stays free and within Google's rules:
 | `src/config/brand.ts` | The name (also in `app.json`) |
 | `src/config/rules.ts` | Every tunable number: levels, travel limits, scoring weights |
 | `src/logic/` | Taste, ratings, scoring, itinerary. No UI, fully tested |
-| `src/logic/ranking.ts` | Three piles, then "which would you go back to first?" |
+| `src/logic/ranking.ts` | Three piles, then "which would you go back to first?", only ever within one category |
 | `src/data/` | Places, sample people and map shapes, behind one interface |
 | `public/data/` | One file of places per state, loaded when needed |
 | `src/features/flight*` | The flight across the map |
@@ -118,6 +118,7 @@ How it stays free and within Google's rules:
 | `src/store/people.ts`, `friends.ts` | Real friends, ratings and averages, held in memory, and what you can do with them |
 | `supabase/migrations/0005_people.sql` | Who can see what, and how averages avoid giving a private rating away |
 | `supabase/migrations/0006_history.sql` | Visit dates and answers to "which would you go back to?", private to each person |
+| `supabase/migrations/0008_categories.sql` | Scores worked out within each category, to match the app |
 | `src/config/sounds.json` | Swipe sounds. Run `node scripts/make-sounds.mjs` after a change |
 | `src/ui/theme.ts` | Colors and type, light and dark |
 | `scripts/places/` | How the place data is made |

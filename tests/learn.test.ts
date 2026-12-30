@@ -64,16 +64,17 @@ describe('learning taste', () => {
 });
 
 describe('asking which one', () => {
-  it('offers different kinds and never repeats', () => {
-    const ids = all.slice(0, 12).map((p) => p.id), d = history({ checkins: ids });
+  it('offers different kinds from one category, and never repeats', () => {
+    const ids = [...all.filter((p) => p.category === 'food').slice(0, 12), ...all.filter((p) => p.category === 'parks').slice(0, 4)].map((p) => p.id), d = history({ checkins: ids });
     const seen = new Set<string>();
     for (let i = 0; i < 10; i++) {
       const [a, b] = nextPair(d, place)!, key = [a.id, b.id].sort().join();
-      expect(a.kind).not.toBe(b.kind); expect(seen.has(key)).toBe(false);
+      expect(a.category).toBe(b.category); expect(a.kind).not.toBe(b.kind); expect(seen.has(key)).toBe(false);
       seen.add(key); d.duels.push({ win: a.id, lose: b.id, at: NOW });
     }
     const same = all.filter((p) => p.kind === of('food').kind).slice(0, 3).map((p) => p.id);
     expect(nextPair(history({ checkins: same }), place)).toBeNull();
+    expect(nextPair(history({ checkins: [of('food').id, of('parks').id] }), place)).toBeNull();
   });
 });
 
@@ -133,14 +134,17 @@ describe('the store', () => {
     useStore.setState({ checkins: [a, b] }); S().revisit(b);
     expect(S().visits[b]).toHaveLength(2);
   });
-  it('moves a preferred place above the one it beat, within a pile', () => {
-    const [a, b, c, d] = all.map((p) => p.id);
+  it('moves a preferred place above the one it beat, within a pile and a category', () => {
+    const [a, b, c, d] = all.filter((p) => p.category === 'food').map((p) => p.id), park = of('parks').id;
     useStore.setState({ ranking: { great: [a, b, c], fine: [d], no: [] } });
     S().prefer(c, a);
     expect(S().ranking.great).toEqual([c, a, b]);
     S().prefer(c, b); S().prefer(d, a);
     expect(S().ranking).toEqual({ great: [c, a, b], fine: [d], no: [] });
     expect(S().duels).toHaveLength(3);
+    useStore.setState({ ranking: { great: [a, b, park], fine: [], no: [] } });
+    S().prefer(park, a);
+    expect(S().ranking.great).toEqual([a, b, park]);
   });
   it('carries it all over when places get new ids', () => {
     const [a, b] = all.map((p) => p.id);

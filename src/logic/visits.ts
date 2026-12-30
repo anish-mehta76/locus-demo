@@ -1,3 +1,4 @@
+import { rankedAs } from './ranking';
 import { CATEGORIES, type Category, type Place } from '@/types';
 
 /** One place on someone's map. No score means they've been but haven't ranked it. */
@@ -6,7 +7,7 @@ export type Visit = { place: Place; score: number | null };
 export const sortVisits = (v: Visit[]) => [...v].sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 /** The kinds of place in a list with how many of each, in the app's usual order. */
 export const countByCategory = (places: Place[]): { c: Category; n: number }[] =>
-  CATEGORIES.map((c) => ({ c, n: places.filter((p) => p.category === c).length })).filter((x) => x.n);
+  CATEGORIES.map((c) => ({ c, n: places.filter((p) => rankedAs(p) === c).length })).filter((x) => x.n);
 /** Cities someone has places in, busiest first. */
 export function citiesOf(places: Place[]) {
   const n = new Map<string, number>();

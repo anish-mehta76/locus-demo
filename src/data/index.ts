@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { rankedAs } from '@/logic/ranking';
 import { suggestWalks } from '@/logic/suggest-walks';
 import { details } from '@/config/kinds';
 import type { Category, City, Hood, Place, StartPoint } from '@/types';
@@ -30,6 +31,8 @@ export const hoodWord = (id: string, n: number) => (isArea(id) ? (n === 1 ? 'tow
 export const inCity = (c: City) => `${c.id === 'long-island-ny' ? 'on' : 'in'} ${c.name}`;
 export const city = (id: string): City => cityById.get(id) ?? cityById.get(moved[id]) ?? cityById.get('new-york-ny')!;
 export const place = (id: string) => places.get(id);
+/** What a place is ranked against: only others with the same answer. */
+export const categoryOf = (id: string) => { const p = places.get(id); return p && rankedAs(p); };
 /** Always returns something readable, even before that city has loaded. */
 export const hood = (id: string): Hood => hoods.get(id) ?? { id, cityId: id.split(':')[0], name: (id.split(':')[1] ?? id).split('-').map((w) => w[0]?.toUpperCase() + w.slice(1)).join(' '), lat: 0, lng: 0, count: 0 };
 export const cityOfPlace = (placeId: string) => placeId.split('~')[0];

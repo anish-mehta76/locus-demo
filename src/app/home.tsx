@@ -1,15 +1,16 @@
 import { Redirect, router } from 'expo-router';
 import { useMemo } from 'react';
 import { View } from 'react-native';
-import { hoodsOf, hood, place, placesIn } from '@/data';
+import { categoryOf, hoodsOf, hood, place, placesIn } from '@/data';
 import { ConfidenceTag } from '@/features/confidence-tag';
 import { WhichOne } from '@/features/which-one';
 import { PlaceRow, StatusBadge, StatusLine } from '@/features/shared';
 import { confidenceOf } from '@/logic/confidence';
 import { km } from '@/logic/geo';
-import { ordered, scoreOf } from '@/logic/ranking';
+import { favorites, rankedAs, scoreOf } from '@/logic/ranking';
 import { placeScore, reasonFor } from '@/logic/score';
 import { useEvidence, useScoreInput, useStatus, useStore, visitedIn } from '@/store';
+import { CATEGORY_LABEL } from '@/types';
 import { ArrowRight } from '@/ui/icons';
 import { Art } from '@/ui/art';
 import { Bar, Button, Col, Muted, Page, Press, Row, Score, Section, T } from '@/ui/kit';
@@ -22,7 +23,7 @@ export default function Home() {
   const next = useMemo(() => placesIn([home.id]).filter((p) => !s.checkins.includes(p.id)).map((p) => ({ p, v: placeScore(input, p) })).sort((a, b) => b.v - a.v).slice(0, 4).map((x) => x.p), [home.id, s.checkins, input]);
   if (!s.onboarded) return <Redirect href={s.account ? '/onboarding' : '/'} />; // signed in, the only thing missing is setup
   const fresh = hoodsOf(home.cityId).filter((h) => h.id !== home.id).sort((a, b) => km(home, a) - km(home, b)).slice(0, 6).map((h) => ({ h, st: visitedIn(s.checkins, h.id) })).sort((a, b) => a.st.share - b.st.share)[0];
-  const trip = s.trips.find((x) => !x.guide), top = ordered(s.ranking).slice(0, 3);
+  const trip = s.trips.find((x) => !x.guide), top = favorites(s.ranking, categoryOf).slice(0, 3).map((id) => place(id)!);
   return (
     <Page max={920}>
       <T v="title">Hey {s.name}.</T>
@@ -36,8 +37,8 @@ export default function Home() {
       <Press label={`${home.name}: ${st.label}`} onPress={() => router.push({ pathname: '/hood/[id]', params: { id: home.id } })}>
         <Row gap={16}><StatusBadge level={st.level} size={72} /><Col gap={6} style={{ flex: 1 }}><T v="heading">{st.label} in {home.name}</T><Bar value={st.share} /><Muted>{st.next ? `${st.need} more ${st.need === 1 ? 'place' : 'places'} to reach ${st.next}` : `Legend. ${home.name} should name a sandwich after you.`}</Muted></Col></Row>
       </Press>
-      <Section title="Top of your list" action={<Button kind="plain" title={top.length ? 'See all' : ''} onPress={() => router.replace('/profile')} />}>
-        {top.length ? <View>{top.map((id, i) => <PlaceRow key={id} n={i + 1} place={place(id)!} right={<Score score={scoreOf(s.ranking, id)} />} />)}</View> : <T>Nothing ranked yet. Next time you go somewhere, open it here and tap “Been here”.</T>}
+      <Section title="Top of your lists" action={<Button kind="plain" title={top.length ? 'See all' : ''} onPress={() => router.replace('/profile')} />}>
+        {top.length ? <View>{top.map((p) => <PlaceRow key={p.id} place={p} note={`Your number one in ${CATEGORY_LABEL[rankedAs(p)]}`} right={<Score score={scoreOf(s.ranking, p.id, categoryOf)} />} />)}</View> : <T>No favorites yet. Next time you go somewhere, open it here and tap “Been here”.</T>}
       </Section>
       <WhichOne />
       <Section title="Try these next">{next.length ? <View>{next.map((p) => { const sure = confidenceOf(input, p, evidence); return <PlaceRow key={p.id} place={p} note={sure?.level === 'guess' ? sure.why : reasonFor(input, p)} right={<ConfidenceTag c={sure} />} />; })}</View> : <T>You’ve been everywhere on the {home.name} list. Go bother another neighborhood.</T>}</Section>

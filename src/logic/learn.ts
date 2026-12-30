@@ -1,6 +1,6 @@
 import { LEARN } from '@/config/rules';
 import { CATEGORIES, type Category, type Place, type Preference, type Swipe, type Taste } from '@/types';
-import type { Ranking } from './ranking';
+import { rankedAs, type Ranking } from './ranking';
 
 /** One thing someone did that says what they like. `pull` is how strongly, below zero for a no. Undated ones never fade. */
 export type Signal = { category?: Category; kind?: string; pull: number; at?: number };
@@ -94,7 +94,7 @@ export function tasteTrend(signals: Signal[], overrides: Overrides = {}, overrid
 }
 
 export const pairKey = (a: string, b: string) => [a, b].sort().join('|');
-/** Two places worth comparing: different kinds, not asked before, and about the kinds we've compared least. */
+/** Two places worth comparing: the same category but different kinds, not asked before, and about the kinds we've compared least. */
 export function nextPair(d: Pick<History, 'ranking' | 'checkins' | 'duels'>, place: (id: string) => Place | undefined, skipped: Iterable<string> = []): [Place, Place] | null {
   const no = new Set(d.ranking.no), pile = (id: string) => (d.ranking.great.includes(id) ? 2 : d.ranking.fine.includes(id) ? 1 : 0);
   const been = [...new Set([...d.ranking.great, ...d.ranking.fine, ...d.checkins])].filter((id) => !no.has(id)).flatMap((id) => place(id) ?? []).slice(0, 40);
@@ -103,8 +103,8 @@ export function nextPair(d: Pick<History, 'ranking' | 'checkins' | 'duels'>, pla
   let best: [Place, Place] | null = null, low = Infinity;
   for (let i = 0; i < been.length; i++) for (let j = i + 1; j < been.length; j++) {
     const a = been[i], b = been[j];
-    if (a.kind === b.kind || asked.has(pairKey(a.id, b.id))) continue;
-    const cost = (seen.get(a.kind) ?? 0) + (seen.get(b.kind) ?? 0) + (a.category === b.category ? 1.5 : 0) + Math.abs(pile(a.id) - pile(b.id)) * 2 + (a.cityId === b.cityId ? 0 : 0.5) + (i + j) * 0.01;
+    if (rankedAs(a) !== rankedAs(b) || a.kind === b.kind || asked.has(pairKey(a.id, b.id))) continue;
+    const cost = (seen.get(a.kind) ?? 0) + (seen.get(b.kind) ?? 0) + Math.abs(pile(a.id) - pile(b.id)) * 2 + (a.cityId === b.cityId ? 0 : 0.5) + (i + j) * 0.01;
     if (cost < low) { low = cost; best = [a, b]; }
   }
   return best;

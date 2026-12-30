@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { sameData, type Synced } from '@/logic/merge';
+import { scoreOf } from '@/logic/ranking';
 
 const file = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 /** Runs the psql script in a throwaway Postgres: pulls in \i files, drops the other backslash commands. */
@@ -44,6 +45,23 @@ describe('saving an account', () => {
     expect(await save(A, next, 1)).toBe(2);
     expect((await load(A))!.data).toEqual(next);
     expect(await save(A, data, 2)).toBe(3);
+  });
+  it('scores each category on its own, the way the app does', async () => {
+    const D = '00000000-0000-0000-0000-00000000000d', cat = (id: string) => (id.startsWith('w') ? 'walks' : 'food');
+    await db.exec(`insert into auth.users values ('${D}'); insert into places select 'w' || n, 'c:h', 'W' || n, 'walks', 'walk', 0, 0, 1440, '{}', 30, '', '', 0, 0, true from generate_series(1, 3) n;
+      insert into places values ('hall', 'c:h', 'Hall', 'landmarks', 'market hall', 1, 0, 1440, '{}', 30, '', '', 0, 0, true);`);
+    await as(D, `select claim_username('dee')`);
+    const ranking = { great: ['w1', 'p1', 'p2', 'w2', 'hall', 'p3'], fine: ['w3', 'p4'], no: ['p5'] };
+    await save(D, { ...data, checkins: Object.values(ranking).flat(), wants: [], tips: {}, trips: [], ranking }, 0);
+    const scores = async () => Object.fromEntries((await db.query<{ place_id: string; score: string }>(`select place_id, score from ratings where user_id = '${D}'`)).rows.map((r) => [r.place_id, Number(r.score)]));
+    const app = Object.fromEntries(Object.values(ranking).flat().map((id) => [id, scoreOf(ranking, id, cat)]));
+    expect(await scores()).toEqual(app);
+    expect((await load(D))!.data.ranking).toEqual(ranking);
+    // Scores saved before this rule are put right by the update itself.
+    await db.exec(`update ratings set score = case bucket when 'great' then 7 when 'fine' then 4 else 1 end where user_id = '${D}'`);
+    await db.exec(file('supabase/migrations/0008_categories.sql'));
+    expect(await scores()).toEqual(app);
+    await as(D, 'select delete_my_account()');
   });
   it('keeps visit history when an older version of the app saves without it', async () => {
     const { when, visits, duels, overrideAt, ...older } = data, rev = (await load(A))!.rev;

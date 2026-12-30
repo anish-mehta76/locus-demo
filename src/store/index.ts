@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { cityOfPlace, hood, loadCity, place, placesIn } from '@/data';
+import { categoryOf, cityOfPlace, hood, loadCity, place, placesIn } from '@/data';
 import { FRIENDS, sampleRatings, sampleUser } from '@/data/people';
 import { firstWants } from '@/logic/visits';
 import type { DayOptions, Plan } from '@/logic/itinerary';
@@ -80,8 +80,8 @@ export const useStore = create<Data & Actions>()(persist((set) => ({
   revisit: (id) => set((d) => ({ visits: { ...d.visits, [id]: [...(d.visits[id] ?? [d.when[id] ?? Date.now()]), Date.now()] } })),
   prefer: (win, lose) => set((d) => {
     const duels = [...d.duels, { win, lose, at: Date.now() }], b = bucketOf(d.ranking, win), list = b ? d.ranking[b] : [];
-    // Two in the same pile, the wrong way round: the winner moves up to just above the other.
-    if (!b || !list.includes(lose) || list.indexOf(win) < list.indexOf(lose)) return { duels };
+    // Two of a category in the same pile, the wrong way round: the winner moves up to just above the other.
+    if (!b || !list.includes(lose) || categoryOf(win) !== categoryOf(lose) || list.indexOf(win) < list.indexOf(lose)) return { duels };
     return { duels, ranking: { ...d.ranking, [b]: list.flatMap((x) => (x === win ? [] : x === lose ? [win, lose] : [x])) } };
   }),
   toggleWant: (id) => set((d) => ({ wants: d.wants.includes(id) ? d.wants.filter((x) => x !== id) : [id, ...d.wants], ...(!d.wants.includes(id) && { when: { ...d.when, [id]: Date.now() } }) })),
@@ -158,7 +158,7 @@ export function useWorld(): World {
   const real = useStore((s) => !!s.account), users = usePeople((s) => s.users), byPlace = usePeople((s) => s.byPlace), crowd = usePeople((s) => s.crowd);
   return useMemo(() => {
     const me: User = { id: 'me', name: name || 'You', username: 'you', homeHood, cityId: hood(homeHood).cityId, privacy, taste: {} as Taste, demo: false };
-    const mine = new Map(ordered(ranking).map((placeId): [string, Rating] => [placeId, { userId: 'me', placeId, score: scoreOf(ranking, placeId)!, tip: tips[placeId] }]));
+    const mine = new Map(ordered(ranking).map((placeId): [string, Rating] => [placeId, { userId: 'me', placeId, score: scoreOf(ranking, placeId, categoryOf)!, tip: tips[placeId] }]));
     const expert = new Set([...new Set(checkins.flatMap((c) => place(c)?.hoodId ?? []))].filter((h) => { const s = visitedIn(checkins, h); return isExpert(s.visited, s.total); }));
     return {
       viewerId: 'me', user: (id) => (id === 'me' ? me : real ? users[id] : sampleUser(id)), mine: [...mine.keys()],
