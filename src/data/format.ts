@@ -1,6 +1,9 @@
 /** What scripts/places/build.py writes to public/data. Arrays, not objects, to keep downloads small. */
 export type CityFile = {
   h: [name: string, lat: number, lng: number, borough: string | 0, places: number][];
+  /** Extra venues and source cuisines for existing rows, kept separate to preserve stable walks. */
+  r?: [name: string, kind: number, lat: number, lng: number, hood: number, address: string, cuisine: string][];
+  cuisines?: Record<number, string>;
   p: [name: string, kind: number, lat: number, lng: number, hood: number, address: string, fame?: number, hours?: [open: number, close: number, closedDays: number[]]][];
   /** Walks and rides. The path is lat, lng, lat, lng, ... in 1/100,000 degree. */
   w?: [name: string, kind: number, hood: number, minutes: number, km: number, line: string, path: number[], fame: number][];

@@ -35,7 +35,7 @@ export function DayDetails({ o, onChange, children, company = true }: { o: DayOp
   return (
     <Col gap={20}>
       {company && <CompanyPicker value={o.company} onChange={(c) => set({ company: c })} />}
-      <Col gap={8}><T v="item">Day</T><Row gap={4}>{DAYS.map((d, i) => <Chip fit key={d} title={d} on={o.weekday === i} onPress={() => set({ weekday: i })} />)}</Row></Col>
+      <Col gap={8}><T v="item">Day</T><Row gap={4}>{DAYS.map((d, i) => <Chip fit key={d} title={d} on={o.weekday === i} onPress={() => set({ weekday: i, date: undefined })} />)}</Row></Col>
       <Stepper label="Start" text={clock(o.start)} less={o.start <= 420} more={o.start + 30 > o.end - 180} onLess={() => set({ start: o.start - 30 })} onMore={() => set({ start: o.start + 30 })} />
       <Stepper label="Finish" text={clock(o.end)} less={o.end - 30 < o.start + 180} more={o.end >= 1410} onLess={() => set({ end: o.end - 30 })} onMore={() => set({ end: o.end + 30 })} />
       <Col gap={8}><T v="item">Budget per person</T><Row wrap>{(Object.keys(BUDGET) as (keyof typeof BUDGET)[]).map((id) => <Chip key={id} title={BUDGET[id]} on={o.budget === id} onPress={() => set({ budget: id })} />)}</Row></Col>

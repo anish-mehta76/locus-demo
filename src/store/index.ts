@@ -196,11 +196,11 @@ export function useMutuals(): string[] {
   const w = useWorld(), real = useStore((s) => !!s.account), followers = useStore((s) => s.followers);
   return useMemo(() => [...w.friendIds].filter((id) => !real || followers.includes(id)), [w, real, followers]);
 }
-export function useScoreInput(mode: Mode, swipes: Record<string, Swipe>, view?: ViewChoice, { company, party }: { company?: Company; party?: ScoreInput['party'] } = {}): ScoreInput {
+export function useScoreInput(mode: Mode, swipes: Record<string, Swipe>, view?: ViewChoice, { company, party, cuisines }: { cuisines?: string[]; company?: Company; party?: ScoreInput['party'] } = {}): ScoreInput {
   const world = useWorld(), taste = useTaste(), kinds = useKinds(), trust = useStore((s) => s.trust), key = JSON.stringify(party ?? []);
   // By content, so a list written inline doesn't rescore the whole city on every render.
   const along = useMemo(() => { const x = JSON.parse(key) as NonNullable<ScoreInput['party']>; return x.length ? x : undefined; }, [key]);
-  return useMemo(() => ({ world, taste, kinds, trust, swipes, mode, view, company, party: along }), [world, taste, kinds, trust, swipes, mode, view, company, along]);
+  return useMemo(() => ({ world, taste, kinds, trust, swipes, mode, view, company, cuisines, party: along }), [world, taste, kinds, trust, swipes, mode, view, company, cuisines, along]);
 }
 /** What the rating views fall back to on screen: "Bob", "Friends", and so on. */
 export function useViewLabel() {

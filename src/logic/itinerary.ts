@@ -1,3 +1,4 @@
+import { fits, type Game } from './games';
 import { ARC, COMFORTABLE, MEMORABLE, PACE, UNEXPECTED } from '@/config/arc';
 import { BUDGETS, MEALS, PRICE_USD, ROUTE, SCOPES, SEARCH } from '@/config/rules';
 import type { Company, Hood, LatLng, Place, TravelMode } from '@/types';
@@ -6,6 +7,7 @@ import { estimateTravel, km, type TravelTime } from './geo';
 
 export type DayOptions = {
   start: number; end: number; weekday: number; budget: keyof typeof BUDGETS; travel: TravelMode;
+  date?: string; games?: Record<string, Game>; cuisines?: string[];
   startPoint?: LatLng; endPoint?: LatLng;
   /** Stay in one neighborhood, link a few close together, or see the whole city. */ scope?: Scope;
   /** Who it's for. Changes what gets picked and how full the day is. */ company?: Company;
@@ -13,7 +15,7 @@ export type DayOptions = {
 };
 export type Scope = keyof typeof SCOPES;
 const rulesFor = (o: DayOptions) => SCOPES[o.scope ?? 'near'];
-export type Stop = { placeId: string; arrive: number; leave: number; travelFromPrev: number; resume?: Pause; meal?: 'lunch' | 'dinner' };
+export type Stop = { game?: Game; placeId: string; arrive: number; leave: number; travelFromPrev: number; resume?: Pause; meal?: 'lunch' | 'dinner' };
 export type Plan = { stops: Stop[]; areas: string[]; travelTotal: number; travelToEnd: number; spend: number };
 export type PlanInput = { places: Place[]; hoods: Hood[]; scoreOf: (p: Place) => number; options: DayOptions; mustInclude?: string[]; travelTime?: TravelTime };
 
@@ -62,7 +64,9 @@ function schedule(s: State, p: Place, o: DayOptions, tt: TravelTime, resume?: Pa
   const depart = s.t - (resume?.remaining ?? 0), linger = previous && !resume ? lingerOf(o) : 0;
   const go = resume ? resume.back : s.at ? tt(s.at, p, o.travel) : 0;
   if (s.stops.length && go > rulesFor(o).maxLegMinutes) return null;
-  let at = up5(Math.max(depart + linger + go, p.open));
+  const game = o.games?.[p.id];
+  if (game && (game.venue !== p.id || !fits(game, o) || depart + linger + go > game.start || game.instant <= Date.now())) return null;
+  let at = game ? game.start : up5(Math.max(depart + linger + go, p.open));
   let meal: Stop['meal'];
   if (isMeal(p)) {
     const had = s.stops.map((x) => x.meal);
@@ -72,19 +76,19 @@ function schedule(s: State, p: Place, o: DayOptions, tt: TravelTime, resume?: Pa
     meal = slot;
   }
   const wait = at - depart - linger - go;
-  if (wait > ROUTE.maxWait) return null;
-  const leave = at + p.minutes;
+  if (!game && wait > ROUTE.maxWait) return null;
+  const leave = at + (game?.minutes ?? p.minutes);
   const exit = resume ? leavesAt(previous) : leavesAt(p);
   const finishAt = leave + (resume ? resume.remaining + resume.back : 0);
   if (resume && finishAt > previous.close) return null;
   const home = o.endPoint ? tt(exit, o.endPoint, o.travel) : 0;
   const travel = s.travel + go + (resume?.back ?? 0);
   const spend = s.spend + PRICE_USD[p.price];
-  if (leave > p.close || finishAt + home > o.end || travel + home > travelCap(o) || spend > budgetOf(o)) return null;
+  if ((!game && leave > p.close) || finishAt + home > o.end || travel + home > travelCap(o) || spend > budgetOf(o)) return null;
   const prior = resume ? [...s.stops.slice(0, -1), { ...s.stops[s.stops.length - 1], leave: depart }] : s.stops;
   return {
     t: finishAt, at: exit, travel, spend, wait: s.wait + wait, places: [...s.places, p],
-    stops: [...prior, { placeId: p.id, arrive: at, leave, travelFromPrev: go, meal, resume }],
+    stops: [...prior, { game, placeId: p.id, arrive: at, leave, travelFromPrev: go, meal, resume }],
     areas: p.hoodId === area ? s.areas : [...s.areas, p.hoodId],
   };
 }
@@ -162,6 +166,7 @@ export const stopTarget = (o: DayOptions) => Math.max(2, Math.min(ROUTE.maxStops
  * best partial days at every step (a beam search), so it weighs whole days, not single places.
  */
 export function planDay({ places, hoods, scoreOf, options: o, mustInclude = [], travelTime: tt = estimateTravel }: PlanInput): Plan | null {
+  places = places.filter(p => p.kind !== 'stadium' || mustInclude.includes(p.id) || o.games?.[p.id]);
   const score = new Map(places.map((p) => [p.id, scoreOf(p) + (o.surprise ? (isUnexpected(p) ? ARC.surprise : 0) - ARC.known * p.fame : 0)]));
   const required = places.filter(p => mustInclude.includes(p.id));
   if (mustInclude.length > ROUTE.maxStops || mustInclude.some(id => !required.some(p => p.id === id))) return null;
@@ -289,12 +294,14 @@ export function layOut(stops: Place[], o: DayOptions, stays: Record<string, numb
     if (resume) { t -= resume.remaining; out[out.length - 1].leave = t; }
     const go = resume ? resume.back : at ? tt(at, p, o.travel) : 0;
     let arrive = up5(t + go + (previous && !resume ? lingerOf(o) : 0));
-    if (arrive < p.open && p.open - arrive <= 60 && !p.closedDays.includes(o.weekday)) arrive = up5(p.open);
+    const game = o.games?.[p.id];
+    if (game) arrive = Math.max(arrive, game.start);
+    if (!game && arrive < p.open && p.open - arrive <= 60 && !p.closedDays.includes(o.weekday)) arrive = up5(p.open);
     // Nobody wants dinner at half past three. Leave a gap to wander instead.
     for (const [m, wait] of [['lunch', 60], ['dinner', 120]] as const) if (isMeal(p) && arrive < MEALS[m].from && MEALS[m].from - arrive <= wait && !out.some((x) => x.meal === m)) { arrive = MEALS[m].from; break; }
     const meal = isMeal(p) ? (['lunch', 'dinner'] as const).find((m) => arrive >= MEALS[m].from - 30 && arrive <= MEALS[m].to + 45 && !out.some((x) => x.meal === m)) : undefined;
-    t = arrive + (stays[p.id] ?? p.minutes); at = leavesAt(p); travel += go;
-    out.push({ placeId: p.id, arrive, leave: t, travelFromPrev: go, meal, resume });
+    t = arrive + (game?.minutes ?? stays[p.id] ?? p.minutes); at = leavesAt(p); travel += go;
+    out.push({ game, placeId: p.id, arrive, leave: t, travelFromPrev: go, meal, resume });
     if (resume) { t += resume.remaining + resume.back; at = leavesAt(previous); travel += resume.back; }
   }
   const travelToEnd = o.endPoint && at ? tt(at, o.endPoint, o.travel) : 0;
@@ -304,7 +311,7 @@ export function layOut(stops: Place[], o: DayOptions, stays: Record<string, numb
 export function problems(s: Stop, p: Place, o: DayOptions): string[] {
   const sure = p.hoursKnown ? '' : 'probably ';
   return [
-    p.closedDays.includes(o.weekday) ? `${p.hoursKnown ? 'Closed' : 'Probably closed'} that day` : s.arrive < p.open ? `It ${sure}opens at ${clock(p.open)}` : s.leave > p.close ? `It ${sure}closes at ${clock(p.close)}` : '',
+    s.game ? (!fits(s.game, o) || s.arrive !== s.game.start ? 'Event no longer fits this day.' : '') : p.closedDays.includes(o.weekday) ? `${p.hoursKnown ? 'Closed' : 'Probably closed'} that day` : s.arrive < p.open ? `It ${sure}opens at ${clock(p.open)}` : s.leave > p.close ? `It ${sure}closes at ${clock(p.close)}` : '',
     s.leave > o.end ? 'Runs past the end of your day' : '',
     s.travelFromPrev > 45 ? `A long way from the stop before: ${s.travelFromPrev} min` : '',
   ].filter(Boolean);
@@ -327,7 +334,7 @@ export function alternatives(plan: Plan, index: number, input: PlanInput, limit 
   const current = plan.stops.map((s) => byId.get(s.placeId)!);
   const out = current[index];
   return places
-    .filter((p) => !current.includes(p) && plan.areas.includes(p.hoodId) && isMeal(p) === isMeal(out))
+    .filter((p) => (p.kind !== 'stadium' || options.games?.[p.id]) && !current.includes(p) && plan.areas.includes(p.hoodId) && isMeal(p) === isMeal(out))
     .map((p) => ({ place: p, rank: scoreOf(p) + (p.category === out.category ? 15 : 0) + (p.hoodId === out.hoodId ? 10 : 0) }))
     .sort((a, b) => b.rank - a.rank)
     .slice(0, 14)
@@ -344,7 +351,10 @@ export function leftFar(plan: Plan, liked: Place[]) {
 /** The neighborhoods with the most to do for this person, best first. */
 export function strongAreas(places: Place[], hoods: Hood[], scoreOf: (p: Place) => number, n: number) {
   const by = new Map<string, number[]>();
-  places.forEach((p) => by.set(p.hoodId, [...(by.get(p.hoodId) ?? []), scoreOf(p)]));
+  for (const p of places) {
+    if (!by.has(p.hoodId)) by.set(p.hoodId, []);
+    by.get(p.hoodId)!.push(scoreOf(p));
+  }
   const worth = (h: Hood) => (by.get(h.id) ?? []).sort((a, b) => b - a).slice(0, 7).reduce((a, b) => a + b, 0);
   return hoods.map((h) => ({ h, w: worth(h) })).sort((a, b) => b.w - a.w).slice(0, n).map((x) => x.h);
 }
@@ -356,7 +366,10 @@ export function buildDeck(places: Place[], scoreOf: (p: Place) => number, size: 
   const candidates = walkingRoutes(walks, Infinity, false);
   const featured = candidates.slice(0, size >= 9 ? 2 : size >= 3 ? 1 : 0);
   const lanes = new Map<string, Place[]>();
-  places.filter(p => !isWalk(p)).map((p) => ({ p, s: scoreOf(p) })).sort((a, b) => b.s - a.s).forEach(({ p }) => lanes.set(p.hoodId, [...(lanes.get(p.hoodId) ?? []), p]));
+  places.filter(p => !isWalk(p)).map((p) => ({ p, s: scoreOf(p) })).sort((a, b) => b.s - a.s).forEach(({ p }) => {
+    if (!lanes.has(p.hoodId)) lanes.set(p.hoodId, []);
+    lanes.get(p.hoodId)!.push(p);
+  });
   const used: Record<string, number> = {};
   let showDealt = false;
   const deck: Place[] = [];

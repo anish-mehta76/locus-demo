@@ -1,3 +1,4 @@
+import { tourUrl } from './games';
 import { MOOD_LABEL, moodsOf, TAG, tagOf, type Mood, type Tag } from '@/config/tags';
 import type { LatLng, Place } from '@/types';
 import { whatItIs } from './describe';
@@ -24,7 +25,7 @@ function textOf(p: Place, c: FindContext) {
   let t = texts.get(p);
   if (!t) {
     texts.set(p, (t = {
-      name: plain(p.name), what: plain([whatItIs(p), p.kind, TAG[tagOf(p)].many, TAG[tagOf(p)].one, ...(p.more?.cuisine ?? []), ...moodsOf(p).map((m) => MOOD_LABEL[m]), p.price === 1 ? '$' : ''].join(' ')),
+      name: plain(p.name), what: plain([whatItIs(p), p.kind, tourUrl(p) ? 'stadium tours ballpark tour' : '', p.kind === 'stadium' ? 'sports arena' : '', TAG[tagOf(p)].many, TAG[tagOf(p)].one, ...(p.more?.cuisine ?? []), ...moodsOf(p).map((m) => MOOD_LABEL[m]), p.price === 1 ? '$' : ''].join(' ')),
       rest: plain([c.hoodName(p.hoodId), p.address, p.more?.about ?? '', ...(p.more?.highlights ?? [])].join(' ')),
     }));
   }

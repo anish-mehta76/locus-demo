@@ -239,3 +239,11 @@ neighborhood areas ODbL; walks and New York opening hours ODbL). Landmarks: Wiki
 - **Opening shared links in the iPhone app.** They open the website for now.
 - **App Store checklist.**
 - **Privacy and terms details.** The text is written. Fill in the names and dates in `src/config/legal.ts`, and have a lawyer read both pages before launch.
+
+### Restaurant coverage and sports schedules
+
+After rebuilding the base places and walks, run `python3 scripts/places/expand.py public/data raw/pl.parquet` with the Overture Places extract from the same release, PyArrow, NumPy and Shapely 2. This regenerates the supplemental city rows and cuisine tags, preserving existing place IDs. Use `npm run seed` for the local SQL export. Cuisine choices apply to one day. Learned preferences come from the existing taste history.
+
+The US day planner queries public ESPN scoreboards for the selected date. It sends the date and league, with no user location or preferences. Games require a matching stadium and state, scheduled status, confirmed future local start and room for an estimated duration. City time zones are in `src/data/zones.json`. A missing feed or venue match means no game recommendation. Ticket availability, actual finish times and cancellations are not guaranteed. Tour links open the venue's calendar. Only enter a tour time after confirming it with the venue.
+
+The expansion step excludes known dining chains. To clean an existing catalog, run `python3 scripts/places/chains.py public/data` before regenerating the seed. The normalized brand list uses [Name Suggestion Index](https://github.com/osmlab/name-suggestion-index) 9.0.20261121 US dining brands and additional aliases (see `scripts/places/chain-names.LICENSE.md`). Independent fast food remains eligible.

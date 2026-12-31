@@ -5,7 +5,7 @@ import sounds from '@/config/sounds.json';
 import { describe as about, pairings, summary } from '@/logic/describe';
 import { findPlaces, NO_FILTERS, type FindContext } from '@/logic/find';
 import { guideMakers } from '@/logic/friend-guides';
-import { insertAt, layOut, problems, type DayOptions } from '@/logic/itinerary';
+import { isMeal, insertAt, layOut, problems, type DayOptions } from '@/logic/itinerary';
 import { choiceMakers, defaultScope, type Choice, type ChoiceInput } from '@/logic/options';
 import { canSee, type World } from '@/logic/ratings';
 import type { Place, User } from '@/types';
@@ -23,7 +23,8 @@ describe('descriptions and types', () => {
       expect(TAGS).toContain(tagOf(p));
       const d = about(p, hood(p.hoodId)), text = `${d.text} ${d.tip} ${summary(p, hood(p.hoodId))}`;
       expect(d.text.length, p.name).toBeGreaterThan(30);
-      expect(text, p.name).not.toMatch(/undefined|null|NaN|\[object| {2}|\.\./);
+      // Real names such as NaNa Thai Street and names ending in ellipses are valid.
+      expect(text.replaceAll(p.name, 'Venue'), p.name).not.toMatch(/\b(?:undefined|null|NaN)\b|\[object| {2}|\.\./);
     }
   });
   it('covers the New York area in writing', () => {
@@ -106,7 +107,7 @@ describe('arranging a day by hand', () => {
     plan.stops.forEach((s, i) => { expect(s.leave).toBeGreaterThan(s.arrive); if (i) expect(s.arrive).toBeGreaterThanOrEqual(plan.stops[i - 1].leave); });
   });
   it('keeps dinner at dinnertime when an earlier stop goes', () => {
-    const eat = { ...base().find((p) => p.category === 'food')!, open: 660, close: 1380, closedDays: [] } as Place, walk = { ...base()[0], id: 'w', category: 'parks', kind: 'park', minutes: 330, open: 0, close: 1440 } as Place;
+    const eat = { ...base().find(isMeal)!, open: 660, close: 1380, closedDays: [] } as Place, walk = { ...base()[0], id: 'w', category: 'parks', kind: 'park', minutes: 330, open: 0, close: 1440 } as Place;
     expect(layOut([walk, eat], day).stops[1].arrive).toBeGreaterThanOrEqual(1020);
   });
   it('respects how long someone wants to stay', () => { const l = base(), s = layOut(l, day, { [l[0].id]: 200 }).stops[0]; expect(s.leave - s.arrive).toBe(200); });

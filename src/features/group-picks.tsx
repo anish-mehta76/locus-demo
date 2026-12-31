@@ -1,3 +1,4 @@
+import { tourUrl } from '@/logic/games';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { cityData, hood, place } from '@/data';
@@ -22,7 +23,7 @@ export function GroupPicks({ cityId, ids, owners, change }: {
     return (cityData(cityId)?.places ?? []).flatMap(p => {
       if (seen.has(p.id)) return [];
       const name = clean(p.name);
-      const text = name + ' ' + clean([p.kind, p.kind === 'coffee' ? 'coffee shop cafe' : '', hood(p.hoodId).name, p.address].join(' '));
+      const text = name + ' ' + clean([p.kind, tourUrl(p) ? 'stadium tours ballpark' : '', ...(p.more?.cuisine ?? []), p.kind === 'coffee' ? 'coffee shop cafe' : '', hood(p.hoodId).name, p.address].join(' '));
       if (!words.every(w => text.includes(w))) return [];
       seen.add(p.id);
       return [{ p, rank: name === key ? 20 : name.startsWith(key) ? 10 : name.includes(key) ? 5 : p.fame }];

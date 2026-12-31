@@ -77,6 +77,16 @@ function build(c: City, f: CityFile, demo = false, about?: AboutFile | null): Ci
     Object.entries(about.h).forEach(([id, line]) => lines.set(id, line));
     for (const p of ps) { const x = about.p[p.id]; if (x) p.more = { about: x.b, highlights: x.h, tip: x.t, cuisine: x.c, web: x.w, phone: x.n, year: x.y, outdoor: !!x.o, vegan: !!x.v, veggie: !!x.g, reserve: !!x.r, access: !!x.a }; }
   }
+  for (const [i, cuisine] of Object.entries(f.cuisines ?? {})) {
+    const p = ps[Number(i)];
+    if (!p.more?.cuisine?.length) p.more = { ...p.more, cuisine: [cuisine] };
+  }
+  for (const [name, kind, lat, lng, h, address, cuisine] of f.r ?? []) {
+    const [category, k] = index.kinds[kind];
+    hs[h].count++;
+    ps.push({ id: placeId(c.id, name, lat, lng), name, category: category as Category, kind: k, lat, lng,
+      hoodId: hs[h].id, cityId: c.id, address, demo, fame: 0, ...details(k), ...(cuisine && { more: { cuisine: [cuisine] } }) });
+  }
   hs.forEach((h) => hoods.set(h.id, h));
   hs.forEach((h) => inHood.set(h.id, []));
   ps.forEach((p) => { places.set(p.id, p); inHood.get(p.hoodId)!.push(p); });

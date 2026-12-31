@@ -102,7 +102,14 @@ export function dealPlaces({ places, hoods, outing, mix, scoreOf, seed, weekday,
   }
   const worth = new Map([...inPool].map((c) => [c, scoreOf(c.p) * 0.5 + ((mix.areas[c.p.hoodId] ?? 0) / Math.max(1, mix.people)) * 10 - (c.area + c.over + c.kind) * 14 + (again.includes(c.p.id) ? 60 : 0) + hash01(seed + c.p.id) * 4]));
   const total = wants.reduce((n, w) => n + w.weight, 0), got = new Map(wants.map((w) => [w.id, 0])), out: Card[] = [];
-  const count = (f: (c: Card) => boolean) => out.filter(f).length;
+  const kinds = new Map<string,number>(), areas = new Map<string,number>(), tags = new Map<string,number>();
+  const chains = new Map<string, Card[]>();
+  for (const c of inPool) {
+    const key = nameKey(c.p);
+    if (!chains.has(key)) chains.set(key, []);
+    chains.get(key)!.push(c);
+  }
+  const bump = (map: Map<string,number>, key: string) => map.set(key, (map.get(key) ?? 0) + 1);
   while (out.length < DECK.size && inPool.size) {
     let best: Card | undefined, top = -Infinity;
     for (const c of inPool) {
@@ -110,12 +117,13 @@ export function dealPlaces({ places, hoods, outing, mix, scoreOf, seed, weekday,
       // Whoever's wants have had the least so far pull hardest, so no one person's taste fills the deck.
       let pull = 0;
       for (const w of wants) if (w.test(c.p)) pull = Math.max(pull, 34 * Math.max(0.15, Math.min(1, ((w.weight / total) * DECK.size * 0.85 - got.get(w.id)!) / 2)) + (got.get(w.id) ? 0 : 20));
-      v += pull - 7 * count((x) => x.p.kind === c.p.kind) - 3 * count((x) => x.p.hoodId === c.p.hoodId) - (outing === 'any' ? 9 * count((x) => tagOf(x.p) === tagOf(c.p)) : 0);
+      v += pull - 7 * (kinds.get(c.p.kind) ?? 0) - 3 * (areas.get(c.p.hoodId) ?? 0) - (outing === 'any' ? 9 * (tags.get(tagOf(c.p)) ?? 0) : 0);
       if (v > top || (v === top && best && c.p.id < best.p.id)) { top = v; best = c; }
     }
     out.push(best!); inPool.delete(best!);
     wants.forEach((w) => { if (w.test(best!.p)) got.set(w.id, got.get(w.id)! + 1); });
-    for (const c of inPool) if (nameKey(c.p) === nameKey(best!.p)) inPool.delete(c); // one of a chain is plenty
+    bump(kinds, best!.p.kind); bump(areas, best!.p.hoodId); bump(tags, tagOf(best!.p));
+    for (const c of chains.get(nameKey(best!.p))!) inPool.delete(c); // one of a chain is plenty
   }
   const has = (f: (c: Card) => boolean, g: Gave): Gave[] => (out.some(f) ? [g] : []);
   const gave = [...has((c) => c.area === 1, 'near'), ...has((c) => c.area === 2, 'city'), ...has((c) => c.over === 1, 'price'), ...has((c) => c.over > 1, 'any'), ...has((c) => c.kind > 0, 'kind'),
@@ -174,7 +182,7 @@ export const pollGap = (idleMs: number) => (idleMs < 60_000 ? 4_000 : idleMs < 5
 /** What a made-up friend would say: led by their made-up taste, and the same every time. */
 export function sampleAnswer(u: { id: string; taste: Record<Category, number> }, outing: Outing, places: Place[], seed: string): Answer {
   const { wants, nos } = offered(outing, places), h = (x: string) => hash01(seed + u.id + x), here = places.filter((p) => suits(outing, p));
-  const leans = (o: Option) => { const some = here.filter(o.test).slice(0, 20); return some.reduce((n, p) => n + u.taste[p.category], 0) / some.length; };
+  const leans = (o: Option) => { const some: Place[] = []; for (const p of here) { if (o.test(p)) some.push(p); if (some.length === 20) break; } return some.reduce((n, p) => n + u.taste[p.category], 0) / some.length; };
   const ranked = wants.map((o) => ({ o, v: leans(o) + 24 * h(o.id) })).sort((a, b) => b.v - a.v), least = nos.map((o) => ({ o, v: leans(o) })).sort((a, b) => a.v - b.v)[0];
   return { budget: [null, null, 3, 2][Math.floor(h('budget') * 4)], areas: [], wants: ranked.slice(0, 2).map((x) => x.o.id), nos: outing === 'any' && least && least.v <= 25 ? [least.o.id] : [] };
 }

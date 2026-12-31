@@ -67,7 +67,7 @@ export function StopIndex({ plan, active, select, noteFor, options, score, full 
           </View>
           <View style={{ flex: 1, gap: 3 }}>
             {i > 0 && <T v="small" color={t.c.muted}>{s.resume ? 'Along the walk' : `${s.travelFromPrev} min to get here`}</T>}
-            <T bold>{p.name}</T>
+            <T bold>{s.game ? s.game.name + " · " + p.name : p.name}</T>
             {s.resume && <T v="small" bold>Continue the walk for {s.resume.remaining} min after this stop</T>}
             {whys?.[i] && (full || on) && <WhyStop why={whys[i]} />}
             <Row gap={6} wrap><TagPill place={p} /><Muted>{noteFor?.(p) ?? hood(p.hoodId).name}</Muted></Row>

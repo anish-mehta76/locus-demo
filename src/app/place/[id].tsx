@@ -1,3 +1,4 @@
+import { tourUrl } from '@/logic/games';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Linking, View } from 'react-native';
@@ -99,6 +100,7 @@ function Details({ p, around }: { p: Place; around: Place[] }) {
             {m?.web && <Fact icon={Globe} title={m.web.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0]} note="Official website" onPress={() => openLink(m.web!)} />}
             {m?.phone && <Fact icon={Phone} title={`(${m.phone.slice(0, 3)}) ${m.phone.slice(3, 6)}-${m.phone.slice(6)}`} note="Call" onPress={() => openLink(`tel:+1${m.phone}`)} />}
           </View>
+          {tourUrl(p) && <Button kind="quiet" icon={ExternalLink} title="Check stadium tour dates and tickets" onPress={() => openLink(tourUrl(p)!)} />}
           {p.path && <Button kind="quiet" icon={ExternalLink} title="Follow it on Google Maps" onPress={() => openLink(routeUrl(p))} />}
           {GOOGLE && !p.path && <Button kind="quiet" icon={Clock} title="Check today’s hours" onPress={() => router.push({ pathname: '/today/[id]', params: { id: p.id } })} />}
           <Button kind="quiet" icon={ExternalLink} title={p.path ? 'Photos and reviews on Google Maps' : 'Hours, photos, reviews on Google Maps'} onPress={() => openLink(mapsUrl(p))} />

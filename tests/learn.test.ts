@@ -182,3 +182,12 @@ describe('a saved day when a place leaves the map', () => {
     expect(run({ ...trip, plan: { ...trip.plan, stops: [stop('gone')] } })).toEqual([]);
   });
 });
+
+it('learns a cuisine from positive signals and respects an explicit choice', () => {
+  const p = { ...of('food'), more: { cuisine: ['Chinese'] } };
+  const kinds = learnKinds([{ cuisines: ['Chinese'], pull: 4, at: NOW }], NOW);
+  const base = placeScore(input(), p);
+  expect(placeScore(input({ kinds }), p)).toBeGreaterThan(base);
+  expect(placeScore(input({ cuisines: ['Chinese'] }), p)).toBeGreaterThan(base);
+  expect(placeScore(input({ cuisines: ['Italian'] }), p)).toBe(base);
+});

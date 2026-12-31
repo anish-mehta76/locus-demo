@@ -44,7 +44,7 @@ const near = (n: number) => `${Math.floor(n / 60) ? `${Math.floor(n / 60)} hr ` 
 
 function Day({ trip, draft }: { trip: Trip; /** Not saved yet. */ draft: boolean }) {
   const t = useTheme(), { wide, gutter, height } = useLayout(), inset = useSafeAreaInsets(), save = useStore((s) => s.editTrip), keep = useStore((s) => s.saveTrip), remove = useStore((s) => s.removeTrip);
-  const score = useScoreInput(trip.mode, trip.swipes, trip.view, { company: trip.options.company, party: useParty(trip.party) }), evidence = useEvidence(), wants = useStore((s) => s.wants);
+  const score = useScoreInput(trip.mode, trip.swipes, trip.view, { cuisines: trip.options.cuisines, company: trip.options.company, party: useParty(trip.party) }), evidence = useEvidence(), wants = useStore((s) => s.wants);
   const [active, setActive] = useState(trip.plan.stops[0].placeId), [swap, setSwap] = useState<number | null>(null), [editing, setEditing] = useState(false), [adding, setAdding] = useState(false), [note, setNote] = useState(''), [sharing, setSharing] = useState(false), [peek, setPeek] = useState<string | null>(null), [kept, setKept] = useState(false);
   const [tops] = useState(() => new Map<string, number>());
   const status = useStatus(trip.hoodIds[0]);
@@ -64,7 +64,7 @@ function Day({ trip, draft }: { trip: Trip; /** Not saved yet. */ draft: boolean
     if (neat && neat.stops.length === list.length + 1) put(neat, {}, true); else { const at = i < 0 ? insertAt(list, p, o) : i; arrange([...list.slice(0, at), p, ...list.slice(at)]); }
     setNote(`Added ${p.name}. Times updated.`); setAdding(false); setActive(p.id);
   };
-  const others = () => { const out = list[swap!]; return input.places.filter((p) => !list.includes(p) && plan.areas.includes(p.hoodId) && isMeal(p) === isMeal(out)).map((p) => ({ p, v: input.scoreOf(p) + (p.kind === out.kind ? 15 : 0) + (p.hoodId === out.hoodId ? 10 : 0) })).sort((a, b) => b.v - a.v).slice(0, 6).map(({ p }) => ({ place: p, plan: layOut(list.map((x, k) => (k === swap ? p : x)), o, trip.stays) })); };
+  const others = () => { const out = list[swap!]; return input.places.filter((p) => p.kind !== 'stadium' && !list.includes(p) && plan.areas.includes(p.hoodId) && isMeal(p) === isMeal(out)).map((p) => ({ p, v: input.scoreOf(p) + (p.kind === out.kind ? 15 : 0) + (p.hoodId === out.hoodId ? 10 : 0) })).sort((a, b) => b.v - a.v).slice(0, 6).map(({ p }) => ({ place: p, plan: layOut(list.map((x, k) => (k === swap ? p : x)), o, trip.stays) })); };
   const neatSwaps = swap === null || trip.own ? [] : alternatives(plan, swap, input), options = swap === null ? [] : neatSwaps.length ? neatSwaps : others();
   const liked = Object.entries(trip.swipes).filter(([, x]) => x === 'like').map(([k]) => place(k)).filter((p): p is Place => !!p);
   const far = leftFar(plan, liked).find((p) => !trip.later.includes(p.id));
@@ -160,7 +160,7 @@ function Day({ trip, draft }: { trip: Trip; /** Not saved yet. */ draft: boolean
                       <T bold style={{ lineHeight: 32 }}>{clock(s.arrive)} to {clock(s.leave)}{s.meal ? `, ${s.meal}` : ''}</T>
                       {trip.must.includes(s.placeId) && <T bold>Must-see · {trip.pickedBy?.[s.placeId] || 'Me'}</T>}
                       <Press label={`Open ${s.p.name}`} onPress={() => setPeek(s.placeId)}>
-                        <Row gap={12} style={{ alignItems: 'flex-start' }}><View style={{ flex: 1, gap: 2 }}><T v="heading">{s.p.name}</T><View style={{ marginVertical: 5 }}><TagPill place={s.p} /></View><Muted>{factLine(s.p)}</Muted><T>{summary(s.p, hood(s.p.hoodId))}</T>{friend ? <Muted>{friendNote(s.p)}</Muted> : whys?.[i] && <WhyStop why={whys[i]} />}<View style={{ marginTop: 5 }}><HoursPill place={s.p} at={{ weekday: o.weekday, minutes: s.arrive }} /></View></View><View style={{ width: 84 }}><PlacePhoto place={s.p} height={84} radius={24} credit={false} /></View></Row>
+                        <Row gap={12} style={{ alignItems: 'flex-start' }}><View style={{ flex: 1, gap: 2 }}><T v="heading">{s.game ? s.game.name + " · " + s.p.name : s.p.name}</T><View style={{ marginVertical: 5 }}><TagPill place={s.p} /></View><Muted>{factLine(s.p)}</Muted><T>{summary(s.p, hood(s.p.hoodId))}</T>{friend ? <Muted>{friendNote(s.p)}</Muted> : whys?.[i] && <WhyStop why={whys[i]} />}<View style={{ marginTop: 5 }}><HoursPill place={s.p} at={{ weekday: o.weekday, minutes: s.arrive }} /></View></View><View style={{ width: 84 }}><PlacePhoto place={s.p} height={84} radius={24} credit={false} /></View></Row>
                       </Press>
                       {problem[i].map((x) => <View key={x} style={{ backgroundColor: t.c.fine, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6, alignSelf: 'flex-start' }}><T v="small" bold color={t.c.onFine}>{x}</T></View>)}
                       <Row gap={6} wrap><IconButton icon={ArrowUp} size={44} label={`Move ${s.p.name} earlier`} disabled={!i} onPress={() => move(i, -1)} /><IconButton icon={ArrowDown} size={44} label={`Move ${s.p.name} later`} disabled={!next} onPress={() => move(i, 1)} />
@@ -186,7 +186,7 @@ function Day({ trip, draft }: { trip: Trip; /** Not saved yet. */ draft: boolean
       {wide && <View style={{ flex: 1, padding: 24, maxWidth: 760 }}>{map(height - 90 - inset.top)}</View>}
       <Sheet open={swap !== null} onClose={() => setSwap(null)} title={swap === null ? '' : `Instead of ${stops[swap]?.p.name}`}>
         {!options.length && <T>Nothing else fits that slot without breaking the rest of the day.</T>}
-        {options.map((a) => <Press key={a.place.id} label={`Swap in ${a.place.name}`} onPress={() => { setNote(`Swapped in ${a.place.name}.${a.plan.travelTotal !== plan.travelTotal ? ` Travel is now ${near(a.plan.travelTotal)}.` : ''}`); put(a.plan); setSwap(null); }}><Row gap={12} style={{ paddingVertical: 8 }}><KindDot category={a.place.category} kind={a.place.kind} /><View style={{ flex: 1 }}><T v="item">{a.place.name}</T><Muted>{reasonFor(score, a.place)}. {near(a.plan.travelTotal)} total travel</Muted></View></Row></Press>)}
+        {options.map((a) => <Press key={a.place.id} label={`Swap in ${a.place.name}`} onPress={() => { setNote(`Swapped in ${a.place.name}.${a.plan.travelTotal !== plan.travelTotal ? ` Travel is now ${near(a.plan.travelTotal)}.` : ''}`); put(a.plan); setSwap(null); }}><Row gap={12} style={{ paddingVertical: 8 }}><KindDot category={a.place.category} kind={a.place.kind} /><View style={{ flex: 1 }}><T v="item">{o.games?.[a.place.id] ? o.games[a.place.id].name + ' · ' + a.place.name : a.place.name}</T><Muted>{reasonFor(score, a.place)}. {near(a.plan.travelTotal)} total travel</Muted></View></Row></Press>)}
       </Sheet>
       <Sheet open={editing} onClose={() => setEditing(false)} title="Change the day">{editing && <Edit trip={trip} onSave={(x, rebuild) => {
         setEditing(false);

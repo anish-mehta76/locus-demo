@@ -1,9 +1,10 @@
+import { cuisinesOf, cuisineKey } from './cuisine';
 import { LEARN } from '@/config/rules';
 import { CATEGORIES, type Category, type Place, type Preference, type Swipe, type Taste } from '@/types';
 import { rankedAs, type Ranking } from './ranking';
 
 /** One thing someone did that says what they like. `pull` is how strongly, below zero for a no. Undated ones never fade. */
-export type Signal = { category?: Category; kind?: string; pull: number; at?: number };
+export type Signal = { category?: Category; kind?: string; cuisines?: string[]; pull: number; at?: number };
 export type Overrides = Partial<Record<Category, number>>;
 /** The saved data that taste is worked out from. Nothing is stored twice, so undoing any of it undoes what we learned. */
 export type History = {
@@ -15,7 +16,7 @@ const fade = (at: number | undefined, now: number) => (at === undefined ? 1 : 0.
 
 export function signalsFrom(d: History, place: (id: string) => Place | undefined): Signal[] {
   const out: Signal[] = [], P = LEARN.pull;
-  const add = (id: string, pull: number, at = d.when[id]) => { const p = place(id); if (p && pull) out.push({ category: p.category, kind: p.kind, pull, at }); };
+  const add = (id: string, pull: number, at = d.when[id]) => { const p = place(id); if (p && pull) out.push({ category: p.category, kind: p.kind, cuisines: cuisinesOf(p), pull, at }); };
   d.favorites.forEach((id) => add(id, P.favorite));
   d.least.forEach((id) => add(id, -P.favorite));
   const { great, fine, no } = d.ranking, ranked = new Set([...great, ...fine, ...no]);
@@ -31,8 +32,8 @@ export function signalsFrom(d: History, place: (id: string) => Place | undefined
     if (!a || !b) continue;
     // Choosing one ramen shop over another says nothing about ramen.
     const category = a.category !== b.category, kind = a.kind !== b.kind;
-    out.push({ category: category ? a.category : undefined, kind: kind ? a.kind : undefined, pull: P.win, at });
-    out.push({ category: category ? b.category : undefined, kind: kind ? b.kind : undefined, pull: -P.lose, at });
+    out.push({ category: category ? a.category : undefined, kind: kind ? a.kind : undefined, cuisines: cuisinesOf(a).filter(c => !cuisinesOf(b).includes(c)), pull: P.win, at });
+    out.push({ category: category ? b.category : undefined, kind: kind ? b.kind : undefined, cuisines: cuisinesOf(b).filter(c => !cuisinesOf(a).includes(c)), pull: -P.lose, at });
   }
   return out;
 }
@@ -60,9 +61,12 @@ export function learnTaste(signals: Signal[], overrides: Overrides = {}, overrid
 export function learnKinds(signals: Signal[], now = Date.now()): Record<string, number> {
   const by = new Map<string, [number, number]>();
   for (const s of signals) {
-    if (!s.kind) continue;
-    const [sum, n] = by.get(s.kind) ?? [0, 0], w = s.pull * fade(s.at, now);
-    by.set(s.kind, [sum + w, n + Math.abs(w)]);
+    const keys = (s.cuisines ?? []).map(cuisineKey);
+    if (s.kind) keys.push(s.kind);
+    for (const key of keys) {
+      const [sum, n] = by.get(key) ?? [0, 0], w = s.pull * fade(s.at, now);
+      by.set(key, [sum + w, n + Math.abs(w)]);
+    }
   }
   return Object.fromEntries([...by].map(([k, [sum, n]]) => [k, sum / (n + 1)]));
 }

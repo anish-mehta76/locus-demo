@@ -1,3 +1,4 @@
+import { cuisinesOf, cuisineWeight } from './cuisine';
 import { COMPANY, companyLift } from '@/config/company';
 import { FAME, LEARN, PARTY_MEAN, RATINGS, TRUST, WEIGHTS } from '@/config/rules';
 import { CATEGORY_LABEL, type Company, type Mode, type Place, type Swipe, type Taste, type TrustMap } from '@/types';
@@ -8,7 +9,7 @@ export type ScoreInput = {
   /** Set when the user picks "Plan using this view". */
   view?: ViewChoice;
   /** How much someone leans toward each kind of place ("ramen", "books"), from -1 to 1. */ kinds?: Record<string, number>;
-  company?: Company;
+  company?: Company; cuisines?: string[];
   /** Friends coming along. Their tastes are balanced with yours. */ party?: { name: string; taste: Taste }[];
 };
 /** 5.0 maps to 0 and 9.5 to 100, so ratings spread out as much as taste does. */
@@ -30,7 +31,8 @@ export function trustedRatings(i: Pick<ScoreInput, 'world' | 'trust'>, p: Place)
 }
 /** Your own taste, sharpened by the kinds you lean toward. With friends along, a blend that no one person can be miserable in. */
 function tastePart(i: ScoreInput, p: Place) {
-  const mine = Math.max(0, Math.min(100, i.taste[p.category] + (i.kinds?.[p.kind] ?? 0) * LEARN.kindPoints));
+  const family = cuisinesOf(p).length ? 0 : (i.kinds?.[p.kind] ?? 0);
+  const mine = Math.max(0, Math.min(100, i.taste[p.category] + family * LEARN.kindPoints));
   if (!i.party?.length) return mine;
   const all = [mine, ...i.party.map((x) => x.taste[p.category])];
   return (all.reduce((a, b) => a + b, 0) / all.length) * PARTY_MEAN + Math.min(...all) * (1 - PARTY_MEAN);
@@ -49,7 +51,9 @@ export function placeScore(i: ScoreInput, p: Place) {
   ];
   // Anything missing hands its weight to the rest.
   const live = parts.filter(([v]) => v !== null) as [number, number][];
-  return Math.max(0, Math.min(100, live.reduce((s, [v, k]) => s + v * k, 0) / live.reduce((s, [, k]) => s + k, 0) + FAME[i.mode][p.fame] + companyLift(p, i.company)));
+  const preference = i.mode === 'local' ? { cuisines: i.cuisines } : i;
+  const boost = cuisineWeight(p, preference) * (i.party?.length ? 12 : 22);
+  return Math.max(0, Math.min(100, boost + live.reduce((s, [v, k]) => s + v * k, 0) / live.reduce((s, [, k]) => s + k, 0) + FAME[i.mode][p.fame] + companyLift(p, i.company)));
 }
 /** "Bob and Mei both like museums too", when that's why a place made the cut. */
 function partyReason(i: ScoreInput, p: Place) {
@@ -65,9 +69,12 @@ export function reasonFor(i: ScoreInput, p: Place) {
     if (best && best.score >= 7.5) return `${best.name} gave this a ${best.score.toFixed(1)}`;
   }
   if (i.swipes[p.id] === 'like') return 'You swiped right on this one';
+  const match = cuisinesOf(p).find(c => i.cuisines?.includes(c));
+  if (match) return 'You picked ' + match + ' for this day';
+  if (i.mode !== 'local' && cuisineWeight(p, i) >= .4) return 'Fits your taste for ' + cuisinesOf(p).join(' and ') + ' food';
   const shared = partyReason(i, p);
   if (shared) return shared;
-  if (i.mode !== 'local' && (i.kinds?.[p.kind] ?? 0) >= 0.45) return 'A lot like other places you’ve picked';
+  if (!cuisinesOf(p).length && i.mode !== 'local' && (i.kinds?.[p.kind] ?? 0) >= 0.45) return 'A lot like other places you’ve picked';
   if (i.mode !== 'local' && i.taste[p.category] >= (i.mode === 'taste' ? 60 : 78)) return `Matches your taste for ${CATEGORY_LABEL[p.category].toLowerCase()}`;
   if (p.path) return p.blurb;
   if (i.mode !== 'local' && p.fame === 3) return 'One of the ones everybody comes for';

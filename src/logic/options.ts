@@ -20,12 +20,17 @@ export type ChoiceInput = { places: Place[]; hoods: Hood[]; scoreOf: (p: Place) 
 /** A stadium is only a stop with a ticket in hand, so days don't suggest one. Anyone can still add it. */
 const needsTicket = (p: Place) => p.kind === 'stadium';
 export function choiceMakers(i: ChoiceInput, seed = 0): ((earlier: Choice[]) => Choice | null)[] {
-  const { options: o } = i, city = o.scope === 'city', base = (p: Place) => i.scoreOf(p) + (city ? CITY_FAME[p.fame] : 0);
+  const { options: o } = i, city = o.scope === 'city', scores = new Map<Place, number>();
+  // Community and preference scores are identical across a day's themes.
+  const base = (p: Place) => {
+    if (!scores.has(p)) scores.set(p, i.scoreOf(p) + (city ? CITY_FAME[p.fame] : 0));
+    return scores.get(p)!;
+  };
   const make = (th: Theme, hoods: Hood[], title: string) => (earlier: Choice[]): Choice | null => {
     const used = new Map<string, number>();
     earlier.forEach((c) => c.plan.stops.forEach((s) => used.set(s.placeId, (used.get(s.placeId) ?? 0) + 1)));
     const ids = new Set(hoods.map((h) => h.id));
-    const plan = planDay({ hoods, places: i.places.filter((p) => ids.has(p.hoodId) && (!needsTicket(p) || i.must?.includes(p.id))), options: th.surprise ? { ...o, surprise: true } : o, mustInclude: i.must, scoreOf: (p) => base(p) + (th.lift?.[tagOf(p)] ?? 0) + (th.fame ?? 0) * p.fame - (i.must?.includes(p.id) ? 0 : (used.get(p.id) ?? 0) * 30) });
+    const plan = planDay({ hoods, places: i.places.filter((p) => ids.has(p.hoodId) && (!needsTicket(p) || i.must?.includes(p.id) || !!o.games?.[p.id])), options: th.surprise ? { ...o, surprise: true } : o, mustInclude: i.must, scoreOf: (p) => base(p) + (th.lift?.[tagOf(p)] ?? 0) + (th.fame ?? 0) * p.fame - (i.must?.includes(p.id) ? 0 : (used.get(p.id) ?? 0) * 30) });
     if (plan && i.must?.some((m) => !plan.stops.some((s) => s.placeId === m))) return null;
     if (plan && th.surprise && plan.stops.filter((s) => isUnexpected(i.places.find((p) => p.id === s.placeId)!)).length < ARC.minSurprises) return null;
     // A near copy of a day already on the list is not a choice.

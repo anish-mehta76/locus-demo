@@ -114,9 +114,10 @@ describe('trust', () => {
 });
 
 describe('the plan', () => {
-  it.each([NY, CHI, 'bozeman-mt', 'shanghai'])('is legal in %s on every weekday, travel mode and window', (c) => {
+  const days = [NY, CHI, 'bozeman-mt', 'shanghai'].flatMap(c => Array.from({ length: 7 }, (_, weekday) => ({ c, weekday })));
+  it.each(days)('is legal in $c on weekday $weekday for every travel mode', ({ c, weekday }) => {
     const small = c === 'shanghai' || c === 'bozeman-mt';
-    for (let weekday = 0; weekday < 7; weekday++) for (const travel of ['walk', 'transit', 'car'] as const) {
+    for (const travel of ['walk', 'transit', 'car'] as const) {
       const o = { ...day, weekday, travel, start: weekday % 2 ? 540 : 660, startPoint: cityData(c)!.starts[0] };
       const { plan: p } = plan(c, {}, o);
       expect(p, `${c} ${weekday} ${travel}`).not.toBeNull();
