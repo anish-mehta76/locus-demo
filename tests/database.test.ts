@@ -102,8 +102,11 @@ describe('saving an account', () => {
   it('keeps people out of each other’s accounts', async () => {
     expect((await load(B))!.data.checkins).toEqual([]);
     for (const t of ['home_picks', 'swipes', 'checkins', 'wants', 'ratings', 'taste_profiles', 'itinerary_private', 'history']) expect(await as(B, `select * from ${t}`), t).toEqual([]);
-    const seen = await as<{ options: object }>(B, 'select options from itineraries');
-    expect(seen).toHaveLength(1); // it's a public guide
+    expect(await as(B, 'select options from itineraries')).toEqual([]); // not even a public guide, which arrives through person_page
+    await db.exec(`update users set privacy = 'everyone' where id = '${A}'`);
+    const [{ p: page }] = await as<{ p: { guides: object[] } }>(B, 'select person_page($1) p', [A]), seen = page.guides;
+    await db.exec(`update users set privacy = 'friends' where id = '${A}'`);
+    expect(seen).toHaveLength(1);
     expect(JSON.stringify(seen)).not.toMatch(/startPoint|hotel|swipes|u-bob|stays/);
     for (const t of ['users', 'ratings', 'checkins', 'wants', 'itinerary_private', 'history']) await expect(as(null, `select * from ${t}`), t).rejects.toMatchObject({ code: '42501' });
     await expect(as(null, 'select load_my_data()')).rejects.toMatchObject({ code: '42501' });

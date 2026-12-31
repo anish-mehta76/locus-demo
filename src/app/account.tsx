@@ -1,13 +1,14 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { ACCOUNTS } from '@/data/account';
 import { useArrival } from '@/data/arrivals';
+import { useConfirm } from '@/data/confirm';
 import { useInvite } from '@/data/invite';
 import { useRecovery } from '@/data/recovery';
 import { BAD_USERNAME, newPasswordProblem, passwordProblem, signUpProblem, TOO_YOUNG, typeBirthday, USERNAME } from '@/logic/age';
 import { useStore } from '@/store';
-import { changePassword, claimUsername, emailReset, finishReset, signIn, signOut, signUp, useSync } from '@/store/sync';
+import { changePassword, claimUsername, emailReset, finishConfirm, finishReset, resendConfirm, signIn, signOut, signUp, useSync } from '@/store/sync';
 import { Check } from '@/ui/icons';
 import { Button, Col, Input, Muted, Page, Press, Row, Segments, T } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
@@ -18,6 +19,7 @@ const SAY: Record<string, string> = {
   weak_password: 'Pick a stronger password, with at least 8 characters.',
   email_address_invalid: 'That email address didn’t work. Check the spelling.',
   confirm_email: 'Almost there. Open the link we emailed you, then sign in here.',
+  email_not_confirmed: 'Confirm your email first. Open the link we emailed you, then sign in here.',
   over_email_send_rate_limit: 'Too many emails went out this hour. Try again later.',
   over_request_rate_limit: 'Too many tries. Wait a minute and try again.',
   gone: 'That account was deleted, so we signed you out. Sign in or make a new one here.',
@@ -94,14 +96,36 @@ function Reset({ email: typed, onDone }: { email: string; onDone: () => void }) 
   );
 }
 
+/** After signing up, or signing in too early: the email has to be confirmed first. Only seen when Supabase is set to ask for that. */
+function Confirm({ email, expired, onDone }: { email: string; expired: boolean; onDone: () => void }) {
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState('');
+  const again = () => { setBusy(true); setMsg(''); resendConfirm(email).then(() => setMsg('If that email still needs confirming, a new link is on its way.'), (e) => setMsg(say(e))).finally(() => setBusy(false)); };
+  return (
+    <Page back>
+      <Col gap={6}><T v="title">{expired ? 'That link didn’t work' : 'Confirm your email'}</T>
+        <T>{expired ? `It has expired or was already used. If you’ve confirmed ${email}, sign in. If not, get a new link.` : `Open the link we emailed to ${email} to finish making your account. Check your spam folder too.`}</T>
+        {!expired && <Muted>Already have an account with that email? Sign in instead.</Muted>}</Col>
+      {!!msg && <T>{msg}</T>}<Button title={busy ? 'One moment…' : 'Email me a new link'} disabled={busy} onPress={again} /><Button kind="plain" title="Back to sign in" disabled={busy} onPress={onDone} />
+    </Page>
+  );
+}
+
 export default function Account() {
   const sync = useSync(), { make } = useLocalSearchParams<{ make?: string }>(), [mode, setMode] = useState<'in' | 'new'>(make ? 'new' : 'in'), [email, setEmail] = useState(''), [password, setPassword] = useState(''), [name, setName] = useState('');
   const t = useTheme(), [birthday, setBirthday] = useState(''), [agreed, setAgreed] = useState(false), [first, setFirst] = useState(''), [seen, setSeen] = useState(false);
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [forgot, setForgot] = useState(false), link = useRecovery((s) => s.link);
-  const run = (job: () => Promise<unknown>) => { setBusy(true); setMsg(''); job().catch((e) => setMsg(say(e))).finally(() => setBusy(false)); };
+  const [waiting, setWaiting] = useState(''), confirming = useConfirm((s) => s.link), pending = useConfirm((s) => s.pending);
+  const run = (job: () => Promise<unknown>) => { setBusy(true); setMsg(''); job().catch((e) => { if (['confirm_email', 'email_not_confirmed'].includes(e?.code)) setWaiting(email.trim()); else setMsg(say(e)); }).finally(() => setBusy(false)); };
   const next = () => { if (!useSync.getState().nameless) router.replace(useInvite.getState().from ? '/invite' : useArrival.getState().at ? '/together' : useStore.getState().onboarded ? '/feed' : '/onboarding'); };
+  useEffect(() => {
+    if (!confirming || !ACCOUNTS) return;
+    const { email: theirs } = useConfirm.getState().pending ?? {};
+    run(async () => { if (await finishConfirm()) return next(); setMode('in'); if (theirs) setEmail(theirs); setMsg('Your email is confirmed. Sign in to carry on.'); });
+  }, [confirming]); // eslint-disable-line react-hooks/exhaustive-deps
   const note = !!msg && <T>{msg}</T>;
   if (!ACCOUNTS) return <Page back><T v="title">Accounts</T><T>Accounts aren’t switched on in this version. Everything saves on this device.</T></Page>;
+  const lapsed = link === 'expired' && !!pending && !forgot; // an expired link doesn't say what it was for, but there's a sign-up waiting here
+  if (waiting || lapsed) return <Confirm email={waiting || pending!.email} expired={!waiting} onDone={() => { setEmail(waiting || pending!.email); useRecovery.setState({ link: null }); setWaiting(''); setMode('in'); setMsg(''); }} />;
   if (link || forgot) return <Reset email={email} onDone={() => { setForgot(false); setMsg(''); }} />;
   if (sync.username) return (
     <Page back>

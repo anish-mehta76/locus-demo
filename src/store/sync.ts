@@ -1,6 +1,9 @@
 import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { call, Stale, supabase, type Remote } from '@/data/account';
+import { authCalls } from '@/data/auth-calls';
+import { letGo, openLinks, pageWith } from '@/data/carry';
+import { dropPending, enterWith, keepLinks, keepPending, openFor, pendingSignUp, useConfirm } from '@/data/confirm';
 import { settlePhotos } from '@/data/my-photos';
 import { sitePage } from '@/data/opened';
 import { useRecovery } from '@/data/recovery';
@@ -100,16 +103,48 @@ export function startSync() {
   useStore.subscribe(() => { if (useSync.getState().username) { clearTimeout(timer); timer = setTimeout(() => quietly(false), 800); } });
   AppState.addEventListener('change', (s) => { if (s === 'active') { supabase!.auth.startAutoRefresh(); quietly(true); } else supabase!.auth.stopAutoRefresh(); });
 }
+const ask = (links: string[] = []) => authCalls(supabase!.auth, () => pageWith(sitePage(), links));
 export async function signIn(email: string, password: string) {
-  const { error } = await supabase!.auth.signInWithPassword({ email, password });
+  const { error } = await ask().signIn(email, password);
   if (error) throw error;
   await sync(true);
+  await finishSignUp();
+}
+/** The name and username chosen before confirming an email. Does nothing unless this browser has a sign-up waiting for this very account. */
+async function finishSignUp() {
+  const p = await pendingSignUp(), who = p && (await supabase!.auth.getSession()).data.session?.user;
+  if (!p || !who || !openFor(p, who)) return;
+  let taken: unknown;
+  if (p.id === who.id && p.username && useSync.getState().nameless) { // otherwise they've already finished on another device
+    await call('claim_username', { wanted: p.username }).catch((e) => { taken = e; });
+    await sync(true);
+    useStore.getState().set({ name: p.name });
+  }
+  await dropPending();
+  if (taken) throw taken; // they're asked for another one next
+}
+/** The other end of a confirmation link. Answers whether they're signed in, or still have to do that themselves. */
+export async function finishConfirm(): Promise<boolean> {
+  const { link, links } = useConfirm.getState();
+  useConfirm.setState({ link: null, links: [] });
+  if (!link) return false;
+  if (!(await enterWith(link, await pendingSignUp(), supabase!.auth))) { await keepLinks(link, links, supabase!.auth).catch(() => undefined); return false; } // the invite is a bonus
+  await sync(true);
+  await finishSignUp();
+  return true;
+}
+export async function resendConfirm(email: string) {
+  const p = await pendingSignUp(), { error } = await ask(p?.email === email.trim() ? p.links : openLinks()).resend(email.trim());
+  if (error) throw error;
 }
 /** If the username is taken, the account still exists and they're asked for another one next. */
 export async function signUp(f: { name: string; username: string; email: string; password: string }) {
-  const { data, error } = await supabase!.auth.signUp({ email: f.email.trim(), password: f.password });
+  const links = openLinks(), { data, error } = await ask(links).signUp(f.email.trim(), f.password);
   if (error) throw error;
-  if (!data.session) throw Object.assign(new Error('confirm'), { code: 'confirm_email' });
+  if (!data.session) {
+    if (data.user) await keepPending({ id: data.user.id, email: f.email.trim(), name: f.name.trim(), username: f.username, ...(links.length && { links }) });
+    throw Object.assign(new Error('confirm'), { code: 'confirm_email' });
+  }
   let taken: unknown;
   await call('claim_username', { wanted: f.username }).catch((e) => { taken = e; });
   await sync(true);
@@ -123,10 +158,11 @@ export async function claimUsername(name: string) {
     throw Object.assign(new Error('gone'), { code: 'gone' });
   }
   await sync(true);
+  await finishSignUp(); // the connection may have dropped before this could happen the first time
 }
 /** Emails a link that opens the website on a page for choosing a new password. */
 export async function emailReset(email: string) {
-  const { error } = await supabase!.auth.resetPasswordForEmail(email.trim(), { redirectTo: sitePage() });
+  const { error } = await ask().reset(email.trim());
   if (error) throw error;
 }
 /** The other end of that link. Signs in with it, changes the password, then signs out every other device. */
@@ -142,14 +178,14 @@ export async function finishReset(next: string) {
 }
 /** Asks for the current password again, so a phone left unlocked isn't enough to take the account. Then signs out every other device. */
 export async function changePassword(current: string, next: string) {
-  const auth = supabase!.auth, checked = await auth.signInWithPassword({ email: useSync.getState().email ?? '', password: current });
+  const auth = supabase!.auth, checked = await ask().signIn(useSync.getState().email ?? '', current);
   if (checked.error) throw checked.error.code === 'invalid_credentials' ? Object.assign(new Error('wrong'), { code: 'wrong_password' }) : checked.error;
   const { error } = await auth.updateUser({ password: next });
   if (error) throw error;
   const others = await auth.signOut({ scope: 'others' });
   return { othersOut: !others.error };
 }
-const forget = (keep: Partial<Data> = {}) => { clearTimeout(timer); clearPeople(); useStore.getState().set({ ...blank, ...keep }); useSync.setState({ email: undefined, username: undefined, nameless: false, line: '' }); };
+const forget = (keep: Partial<Data> = {}) => { clearTimeout(timer); void dropPending(); letGo(); clearPeople(); useStore.getState().set({ ...blank, ...keep }); useSync.setState({ email: undefined, username: undefined, nameless: false, line: '' }); };
 let warned = false;
 /**
  * Saves first. If that fails, you stay signed in, because signing out clears this device.

@@ -51,7 +51,24 @@ If Expo Go says the project is incompatible, its App Store version is on a diffe
    ```
 5. Run `npm run web`, or `npm start` for a phone. Restart it if it was already running.
 
-The places take about 40 MB of the free plan's 500 MB. After a map update, run `npm run seed` and the last command again.
+The places take about 40 MB of the free plan's 500 MB. After a map update, and before publishing it, run `npm run seed` and then `npm run seed:push`. The last command above only loads places the first time.
+   An account can't save a place the database doesn't have. `npm run seed:push -- --check` only compares them.
+
+### Keep fake accounts out
+
+The app is ready for the first and last of these. Each stays off until you switch it on in Supabase.
+
+**Passwords.** In Supabase, open **Authentication > Sign In / Providers > Email** and set the minimum password length to 8. The app asks for 8, but only Supabase can insist.
+
+**A robot check** waits until the iPhone app can have one too. Supabase would ask for it there as well, and nobody could sign in.
+
+**Confirming email addresses** (needs a mail service, and a domain of your own to send from):
+
+1. Set up the mail service and add it in Supabase under **Authentication > Emails > SMTP Settings**. Test it with "Forgot your password?".
+2. Under **Authentication > URL Configuration**, check that the website's address is the site URL and in the redirect list.
+3. Turn on **Confirm email**, then make a test account. Leave the confirmation email's link as `{{ .ConfirmationURL }}`.
+
+The link signs people in only in the browser where they made the account. Anywhere else it confirms the address and asks them to sign in, so a confirmation link sent by someone else can't put you in their account.
 
 ## Turn on live Google details (free)
 
@@ -89,6 +106,7 @@ How it stays free and within Google's rules:
 | `npm run demo` | Run with accounts, using a practice database on this computer |
 | `npm run demo:reset` | The same, after erasing that database |
 | `npm run seed` | Write every place to `supabase/seed.sql`, ready to import |
+| `npm run seed:push` | Load them into your Supabase project and check they all arrived |
 
 ## Where things are
 

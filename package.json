@@ -58,6 +58,7 @@
     "export:web": "expo export --platform web",
     "preview": "expo export --platform web && node scripts/make-preview.mjs",
     "seed": "node scripts/make-seed.mjs",
+    "seed:push": "node scripts/push-places.mjs",
     "demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-supabase.mjs --app",
     "demo:reset": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-supabase.mjs --app --reset"
   },

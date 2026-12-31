@@ -18,4 +18,5 @@ const keep = (a: Arrival | null) => { try { if (a) tab()?.setItem(KEY, `#${a.to}
 const opened = openedWith(readArrival);
 if (opened) keep(opened);
 export const useArrival = create<{ at: Arrival | null }>()(() => ({ at: opened ?? kept() }));
+export const takeArrival = (at: Arrival) => { keep(at); useArrival.setState({ at }); };
 export const dropArrival = () => { keep(null); useArrival.setState({ at: null }); };

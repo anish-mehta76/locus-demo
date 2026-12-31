@@ -5,6 +5,7 @@ import { BRAND } from '@/config/brand';
 import { CITIES } from '@/data';
 import { ACCOUNTS } from '@/data/account';
 import { useArrival } from '@/data/arrivals';
+import { useConfirm } from '@/data/confirm';
 import { useInvite } from '@/data/invite';
 import { useRecovery } from '@/data/recovery';
 import { FRIENDS } from '@/data/people';
@@ -18,10 +19,10 @@ import { USMap } from '@/ui/us-map';
 const COUNT = CITIES.length, HOODS = CITIES.reduce((n, c) => n + c.hoodCount, 0);
 export default function Landing() {
   const t = useTheme(), { tablet, width } = useLayout(), onboarded = useStore((s) => s.onboarded), loadDemo = useStore((s) => s.loadDemoAccount), signedIn = useSync((s) => !!s.email), who = useSync((s) => (s.username ? `@${s.username}` : s.email));
-  const resetting = useRecovery((s) => !!s.link), invited = useInvite((s) => !!s.from), arrived = useArrival((s) => !!s.at), [busy, setBusy] = useState(false), [failed, setFailed] = useState(false), [leaving, setLeaving] = useState(false), [stuck, setStuck] = useState(false), [state, setState] = useState('NY');
+  const resetting = useRecovery((s) => !!s.link), confirming = useConfirm((s) => !!s.link), invited = useInvite((s) => !!s.from), arrived = useArrival((s) => !!s.at), [busy, setBusy] = useState(false), [failed, setFailed] = useState(false), [leaving, setLeaving] = useState(false), [stuck, setStuck] = useState(false), [state, setState] = useState('NY');
   // Opening the app signed in without having finished setup carries on with setup. Coming Back from there stays here.
   const { stay } = useLocalSearchParams<{ stay?: string }>(), [unfinished] = useState(() => !stay && !onboarded && !!useStore.getState().account), named = useSync((s) => !!s.username);
-  if (resetting) return <Redirect href="/account" />;
+  if (resetting || confirming) return <Redirect href="/account" />;
   if (invited && ACCOUNTS && !busy) return <Redirect href="/invite" />;
   if (arrived && ACCOUNTS && !busy) return <Redirect href="/together" />;
   if (onboarded && !busy) return <Redirect href="/feed" />;

@@ -22,4 +22,5 @@ const keep = (from: string | null) => { try { if (from) tab()?.setItem(KEY, from
 const opened = openedWith(readInvite);
 if (opened) keep(opened);
 export const useInvite = create<{ from: string | null }>()(() => ({ from: opened ?? kept() }));
+export const takeInvite = (from: string) => { keep(from); useInvite.setState({ from }); };
 export const dropInvite = () => { keep(null); useInvite.setState({ from: null }); };

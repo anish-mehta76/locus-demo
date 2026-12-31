@@ -53,7 +53,7 @@ export function UploadLine({ ids }: { ids?: string[] }) {
   const { waiting, full, stuck } = usePhotoState(), account = useStore((s) => !!s.account), n = ids ? ids.filter((id) => waiting.includes(id)).length : waiting.length;
   if (!n || !account) return null;
   const which = `${n} ${n === 1 ? 'photo' : 'photos'}`;
-  if (full) return <Muted>{which} not uploaded. Your account holds 300, so {n === 1 ? 'it stays' : 'they stay'} on this device until you remove some.</Muted>;
+  if (full) return <Muted>{which} not uploaded. There’s no room for more in your account right now, so {n === 1 ? 'it stays' : 'they stay'} on this device.</Muted>;
   return <Row wrap gap={12}><Muted>{which} not uploaded yet.{stuck ? ' We’ll keep trying.' : ''}</Muted>{stuck && <Button kind="plain" title="Try now" onPress={() => void settlePhotos().catch(() => undefined)} />}</Row>;
 }
 function Viewer({ ids, owner, at, onClose }: { ids: string[]; owner?: string; at: number; onClose: () => void }) {

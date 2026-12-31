@@ -25,6 +25,7 @@ import '@/data/invite';
 import '@/data/arrivals';
 import '@/data/my-photos'; // sends photos that are still waiting
 import '@/data/recovery';
+import '@/data/confirm';
 
 const TABS = [
   { href: '/feed', title: 'Feed', Icon: Newspaper }, { href: '/explore', title: 'Explore', Icon: Compass }, { href: '/plan', title: 'Plan', Icon: Route },
