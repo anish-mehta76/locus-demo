@@ -15,7 +15,7 @@ import shapely as geo
 from ids import pid, slug
 from labels import verdict, NOT_A_STOP
 from kinds import K, tidy
-from chains import chain, prune
+from chains import chain, paperwork, prune
 
 out, source = map(Path, sys.argv[1:3])
 index = json.loads((out / 'index.json').read_text())
@@ -57,7 +57,7 @@ def read_rows(path):
             stadium = kind.endswith('_stadium') or kind in ('stadium_arena', 'sports_arena')
             address = ' '.join(address.split())
             if NOT_A_STOP.search(name) or re.search('upholstery|funeral home|aquarium service', name, re.I): continue
-            if not stadium and chain(name): continue
+            if not stadium and chain(name, city.rsplit('-', 1)[1].upper()): continue
             if stadium and (not address or 'novacare' in address.lower()): continue
             if not name or re.search(r'\b(permanently closed|parking lot|ticket office|concession stand)\b', name, re.I): continue
             if stadium and (scores[j] < .85 or re.search(r'(?i)game at|high school|original home|suite|parking|concession|youth|practice|bleachers| vs | vip |experience center|security gate|station|novacare', name)): continue
@@ -74,6 +74,7 @@ def read_rows(path):
                     if label in ('South Indian','North Indian'): label = 'Indian'
                     if label == 'Texmex': label = 'Tex-Mex'
                     if label in ('Theme','Pop Up','Live and Raw Food','Wok'): label = ''
+            if not stadium and paperwork(name, label): continue
             corrected = verdict(name, *category)
             if corrected is False: continue
             if corrected and (category[0], corrected) in kinds: category = (category[0], corrected)

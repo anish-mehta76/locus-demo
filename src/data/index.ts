@@ -4,9 +4,10 @@ import { suggestWalks } from '@/logic/suggest-walks';
 import { details } from '@/config/kinds';
 import type { Category, City, Hood, Place, StartPoint } from '@/types';
 import indexJson from '../../public/data/index.json';
-import type { AboutFile, CityFile, IndexFile, StateFile } from './format';
+import type { AboutFile, CityFile, IndexFile, MovedFile, StateFile } from './format';
 import { hash01, slug } from './hash';
-import { loadAbout, loadMoved, loadOutlines, loadState } from './load';
+import { loadAbout, loadMoved as readMoved, loadOutlines, loadState } from './load';
+import retiredJson from './retired.json';
 import { SHANGHAI } from './shanghai.seed';
 import { STATE_NAMES } from './state-names';
 
@@ -20,7 +21,7 @@ export type CityData = { city: City; hoods: Hood[]; places: Place[]; shapes?: nu
 const ABROAD: City = { id: 'shanghai', name: 'Shanghai', state: 'China', lat: 31.227, lng: 121.47, population: 24870000, hoodCount: SHANGHAI.length, placeCount: SHANGHAI.reduce((n, h) => n + h.places.length, 1) };
 export const CITIES: City[] = [...index.cities.map(([id, name, state, lat, lng, population, hoodCount, placeCount]) => ({ id, name, state, lat, lng, population, hoodCount, placeCount })), ABROAD];
 const cityById = new Map(CITIES.map((c) => [c.id, c]));
-const hoods = new Map<string, Hood>(), places = new Map<string, Place>(), inHood = new Map<string, Place[]>(), ready = new Map<string, CityData>(), states = new Map<string, Promise<StateFile>>();
+const hoods = new Map<string, Hood>(), places = new Map<string, Place>(), inHood = new Map<string, Place[]>(), core = new Map<string, number>(), ready = new Map<string, CityData>(), states = new Map<string, Promise<StateFile>>();
 
 export const isUS = (c: City) => c.id !== 'shanghai';
 export const stateName = (code: string) => STATE_NAMES[code] ?? code;
@@ -31,6 +32,10 @@ export const hoodWord = (id: string, n: number) => (isArea(id) ? (n === 1 ? 'tow
 export const inCity = (c: City) => `${c.id === 'long-island-ny' ? 'on' : 'in'} ${c.name}`;
 export const city = (id: string): City => cityById.get(id) ?? cityById.get(moved[id]) ?? cityById.get('new-york-ny')!;
 export const place = (id: string) => places.get(id);
+/** Places a map update took off the list, like chains. Not offered anywhere, but still known by id, so what people saved about them stays. Written by scripts/places/chains.py. */
+const retired = retiredJson as unknown as { places: Record<string, CityFile['p']>; moved: Record<string, string> };
+/** How many places count toward knowing a neighborhood. The extra restaurants don't, or nobody could be an expert where there are a thousand of them. */
+export const coreCount = (hoodId: string) => core.get(hoodId) ?? 0;
 /** What a place is ranked against: only others with the same answer. */
 export const categoryOf = (id: string) => { const p = places.get(id); return p && rankedAs(p); };
 /** Always returns something readable, even before that city has loaded. */
@@ -57,12 +62,13 @@ function build(c: City, f: CityFile, demo = false, about?: AboutFile | null): Ci
     taken.add(key);
     return { id: `${c.id}:${key}`, cityId: c.id, name, lat, lng, borough: borough || undefined, count };
   });
-  const ps = f.p.map(([name, kind, lat, lng, h, address, fame = 0, hours]): Place => {
+  const read = ([name, kind, lat, lng, h, address, fame = 0, hours]: CityFile['p'][number]): Place => {
     const [category, sourceKind] = index.kinds[kind];
     // Older catalog files use one code for both kinds of animal attraction.
     const k = sourceKind === 'zoo' && /aquarium|oceanarium/i.test(name) ? 'aquarium' : sourceKind;
     return { id: placeId(c.id, name, lat, lng), name, category: category as Category, kind: k, lat, lng, hoodId: hs[h].id, cityId: c.id, address, demo, fame: fame as Place['fame'], ...details(k), ...(hours && { open: hours[0], close: hours[1], closedDays: hours[2], hoursKnown: true }) };
-  });
+  };
+  const ps = f.p.map(read);
   f.w?.forEach(([name, kind, h, minutes, length, line, flat, fame]) => {
     const path = Array.from({ length: flat.length / 2 }, (_, i) => ({ lat: flat[i * 2] / 1e5, lng: flat[i * 2 + 1] / 1e5 })), { lat, lng } = path[0], [category, k] = index.kinds[kind];
     ps.push({ ...details(k), id: placeId(c.id, name, lat, lng), name, category: category as Category, kind: k, lat, lng, hoodId: hs[h].id, cityId: c.id, address: '', demo, fame: fame as Place['fame'], minutes, blurb: line, path, end: path[path.length - 1], km: length });
@@ -81,6 +87,8 @@ function build(c: City, f: CityFile, demo = false, about?: AboutFile | null): Ci
     const p = ps[Number(i)];
     if (!p.more?.cuisine?.length) p.more = { ...p.more, cuisine: [cuisine] };
   }
+  hs.forEach((h) => core.set(h.id, 0));
+  ps.forEach((p) => core.set(p.hoodId, core.get(p.hoodId)! + 1));
   for (const [name, kind, lat, lng, h, address, cuisine] of f.r ?? []) {
     const [category, k] = index.kinds[kind];
     hs[h].count++;
@@ -89,6 +97,7 @@ function build(c: City, f: CityFile, demo = false, about?: AboutFile | null): Ci
   }
   hs.forEach((h) => hoods.set(h.id, h));
   hs.forEach((h) => inHood.set(h.id, []));
+  retired.places[c.id]?.forEach((row) => { const p = read(row); places.set(p.id, p); });
   ps.forEach((p) => { places.set(p.id, p); inHood.get(p.hoodId)!.push(p); });
   const data = { city: c, hoods: hs, places: ps, shapes: f.b, parks: f.g, starts: f.s.map(([name, lat, lng], i) => ({ id: `s${i}`, name, lat, lng })) };
   ready.set(c.id, data);
@@ -113,7 +122,15 @@ function buildShanghai(): CityData {
   lines.forEach((line, i) => { d.places[i].blurb = line; });
   return d;
 }
-export { loadMoved, loadOutlines };
+export { loadOutlines };
+export const loadMoved = async (): Promise<MovedFile> => { const m = await readMoved(); return { ...m, places: { ...retired.moved, ...m.places } }; };
+/** Starts fetching a city without reading it in yet, which is the part that can hold up an animation. */
+export function warmCity(id: string) {
+  const c = cityById.get(id);
+  if (!c || ready.has(id) || !isUS(c)) return;
+  if (!states.has(c.state)) states.set(c.state, loadState(c.state).catch((e) => { states.delete(c.state); throw e; }));
+  states.get(c.state)!.catch(() => {}); // whoever opens the city hears about it
+}
 export async function loadCity(asked: string): Promise<CityData> {
   const id = moved[asked] ?? asked;
   const have = ready.get(id);

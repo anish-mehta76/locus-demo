@@ -20,17 +20,33 @@ const SAME: Record<string, string> = {
   cafe: 'coffee', cafes: 'coffee', espresso: 'coffee', bookshop: 'bookstore', bookshops: 'bookstore', books: 'bookstore', book: 'bookstore', vinyl: 'record', film: 'movie', films: 'movie', cinema: 'movie', cinemas: 'movie', hike: 'trail', hikes: 'trail', hiking: 'trail', pub: 'bar', pubs: 'bar', cocktails: 'bar', cocktail: 'bar', beer: 'brewery', wine: 'wine', swim: 'beach', swimming: 'beach', art: 'art', jazz: 'music', concert: 'music', concerts: 'music', gig: 'music',
   bbq: 'barbecue', ramen: 'noodle', pasta: 'italian', taco: 'taqueria', tacos: 'taqueria', burgers: 'burger', kids: 'kids', children: 'kids', family: 'family', romantic: 'date', cheap: '$', thrift: 'vintage', icecream: 'dessert', donuts: 'bakery', bagels: 'bagel', play: 'theater', musical: 'theater', broadway: 'broadway', dance: 'nightclub', clubs: 'nightclub', club: 'club', bike: 'bike', biking: 'bike', cycling: 'bike', aquarium: 'aquarium', gardens: 'garden', beaches: 'beach', museums: 'museum', parks: 'park', restaurants: 'restaurant', bars: 'bar', shops: 'shopping', stores: 'shopping', food: 'restaurant', dinner: 'restaurant',
 };
+/** Thousands of restaurants share the same description, so each is cleaned up once. */
+const whats = new Map<string, string>();
+const plainOnce = (s: string) => { let x = whats.get(s); if (x === undefined) whats.set(s, (x = plain(s))); return x; };
 const texts = new WeakMap<Place, { name: string; what: string; rest: string }>();
-function textOf(p: Place, c: FindContext) {
+function textOf(p: Place, c: Pick<FindContext, 'hoodName'>) {
   let t = texts.get(p);
   if (!t) {
     texts.set(p, (t = {
-      name: plain(p.name), what: plain([whatItIs(p), p.kind, tourUrl(p) ? 'stadium tours ballpark tour' : '', p.kind === 'stadium' ? 'sports arena' : '', TAG[tagOf(p)].many, TAG[tagOf(p)].one, ...(p.more?.cuisine ?? []), ...moodsOf(p).map((m) => MOOD_LABEL[m]), p.price === 1 ? '$' : ''].join(' ')),
-      rest: plain([c.hoodName(p.hoodId), p.address, p.more?.about ?? '', ...(p.more?.highlights ?? [])].join(' ')),
+      name: plain(p.name), what: plainOnce([whatItIs(p), p.kind, tourUrl(p) ? 'stadium tours ballpark tour' : '', p.kind === 'stadium' ? 'sports arena' : '', TAG[tagOf(p)].many, TAG[tagOf(p)].one, ...(p.more?.cuisine ?? []), ...moodsOf(p).map((m) => MOOD_LABEL[m]), p.price === 1 ? '$' : ''].join(' ')),
+      rest: `${plainOnce(c.hoodName(p.hoodId))} ${plain([p.address, p.more?.about ?? '', ...(p.more?.highlights ?? [])].join(' '))}`.trim(),
     }));
   }
   return t;
 }
+/** Works through a long list a few milliseconds at a time, so the page never freezes. Returns a way to stop. */
+export function inSlices<X>(list: X[], each: (x: X) => void, done?: () => void, slice = 8) {
+  let i = 0, on = true;
+  const step = () => {
+    if (!on) return;
+    for (const end = performance.now() + slice; i < list.length && performance.now() < end;) for (const stop = Math.min(i + 20, list.length); i < stop; i++) each(list[i]);
+    if (i < list.length) setTimeout(step, 4); else done?.();
+  };
+  setTimeout(step, 4);
+  return () => { on = false; };
+}
+/** Prepares the text of places before anyone types. */
+export const readyToSearch = (places: Place[], hoodName: FindContext['hoodName'], done?: () => void) => inSlices(places, (p) => { textOf(p, { hoodName }); }, done);
 const starts = (text: string, w: string) => text.startsWith(w) || text.includes(` ${w}`);
 const SMALL = new Set(['in', 'the', 'a', 'an', 'at', 'on', 'of', 'near', 'for', 'and', 'with', 'to', 'best', 'good', 'place', 'places', 'spots', 'spot']);
 /** One letter off, dropped or doubled. Enough to forgive a typo without inviting nonsense. */
@@ -73,7 +89,9 @@ export function findPlaces(places: Place[], f: Filters, sort: Sort, c: FindConte
   const counts: Partial<Record<Tag, number>> = {};
   hits.forEach(({ p }) => { const t = tagOf(p); counts[t] = (counts[t] ?? 0) + 1; });
   const shown = f.tags.length ? hits.filter(({ p }) => f.tags.includes(tagOf(p))) : hits, score = new Map(shown.map(({ p }) => [p, c.scoreOf(p)])), name = (a: Place, b: Place) => a.name.localeCompare(b.name);
-  const best = (x: { p: Place; m: number }) => score.get(x.p)! + x.p.fame * 0.5 + (x.p.more?.about ? 0.4 : 0) + (plain(f.q) ? x.m / 3 : 0), dist = (p: Place) => (c.from ? km(c.from, p) : 0);
+  const worth = new Map<Place, number>(), asked = !!plain(f.q);
+  const best = (x: { p: Place; m: number }) => { let v = worth.get(x.p); if (v === undefined) worth.set(x.p, (v = value(x))); return v; };
+  const value = (x: { p: Place; m: number }) => score.get(x.p)! + x.p.fame * 0.5 + (x.p.more?.about ? 0.4 : 0) + (asked ? x.m / 3 : 0), dist = (p: Place) => (c.from ? km(c.from, p) : 0);
   const order: Record<Sort, (a: { p: Place; m: number }, b: { p: Place; m: number }) => number> = {
     best: (a, b) => best(b) - best(a), rated: (a, b) => score.get(b.p)! - score.get(a.p)!, known: (a, b) => b.p.fame - a.p.fame || Number(!!b.p.more?.about) - Number(!!a.p.more?.about) || best(b) - best(a),
     cheap: (a, b) => a.p.price - b.p.price || best(b) - best(a), splurge: (a, b) => b.p.price - a.p.price || best(b) - best(a), near: (a, b) => dist(a.p) - dist(b.p), az: () => 0,

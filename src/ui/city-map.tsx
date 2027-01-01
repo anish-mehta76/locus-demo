@@ -1,5 +1,5 @@
 import { memo, useRef, useCallback, useEffect, useMemo, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, G, Path } from 'react-native-svg';
@@ -14,7 +14,7 @@ import { StreetCredit, StreetLayer } from './street-layer';
 import { svgPress } from './svg-press';
 import { useTheme } from './theme';
 
-export type Pin = LatLng & { id: string; label: string; name: string; tone?: 'hot' | 'soft' | 'ink' };
+export type Pin = LatLng & { id: string; label: string; name: string; tone?: 'hot' | 'soft' | 'ink'; /** For a soft pin, in place of plain. */ colors?: { bg: string; fg: string } };
 /**
  * The one map component every screen uses. It draws each neighborhood's real shape, coastline and all, and real
  * streets under them where `streets` asks for it. Without a connection the shapes still show.
@@ -30,6 +30,8 @@ type Props = {
   /** Optional finds near the route: small outlined pins that give way to the numbered stops. */ extras?: Pin[]; onExtra?: (id: string) => void;
   /** Open close in and pull back while the neighborhoods appear. For landing in a city. */ arrive?: boolean;
   /** What to call the starting view and the pins when they are too close together to draw apart. */ names?: { back?: string; pile?: string };
+  /** Tapping anywhere that isn't a pin or a button gives the spot itself. It takes the place of `onHood`. Moving the map never counts as a tap. */ onPoint?: (at: LatLng) => void;
+  /** Fill a screen with the map instead of sitting in a page: no rounded corners, one finger moves it, and no button to open it full size. The numbers are how much of the top and bottom is covered by other things. */ cover?: Inset;
 };
 type Point = { x: number; y: number };
 const lineD = (points: Point[]) => 'M' + points.map(p => p.x + ' ' + p.y).join('L');
@@ -109,22 +111,28 @@ const WAVES = 9;
 
 /** Drag it, pinch it, or open it full size with the button in the corner. */
 export function CityMap(props: Props) {
+  const top = props.cover?.top, bottom = props.cover?.bottom;
+  // Kept by its numbers, so a page can write it inline without the map working everything out again.
+  const cover = useMemo((): Inset | undefined => (top === undefined || bottom === undefined ? undefined : { top, bottom }), [top, bottom]);
+  return cover ? <MapView {...props} full inset={cover} /> : <PageMap {...props} />;
+}
+function PageMap(props: Props) {
   const on = props.pins?.find((p) => p.id === props.active);
   return (
     <Expandable title={on?.name} full={(size, close) => {
       // Tapping something either picks it here or leads to another page, and then this has to get out of the way.
       const leave = (f?: (id: string) => void) => f && ((id: string) => { if (props.active === undefined || props.leaves) close(() => f(id)); else f(id); });
-      return <MapView {...props} {...size} full onPin={leave(props.onPin)} onHood={leave(props.onHood)} onExtra={props.onExtra && ((id) => close(() => props.onExtra!(id)))} arrive={false} streets />;
+      return <MapView {...props} {...size} full onPin={leave(props.onPin)} onHood={leave(props.onHood)} onExtra={props.onExtra && ((id) => close(() => props.onExtra!(id)))} onPoint={props.onPoint && ((at) => close(() => props.onPoint!(at)))} arrive={false} streets />;
     }}>{(open) => <MapView {...props} onFull={open} />}</Expandable>
   );
 }
-function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, active, onPin, onHood, fill, height, names, streets, travel, extras = NO_PINS, onExtra, arrive, full = false, inset = NO_INSET, onFull }: Props & { full?: boolean; inset?: Inset; onFull?: () => void }) {
+function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, active, onPin, onHood, fill, height, names, streets, travel, extras = NO_PINS, onExtra, onPoint, cover, arrive, full = false, inset = NO_INSET, onFull }: Props & { full?: boolean; inset?: Inset; onFull?: () => void }) {
   const t = useTheme(), still = useReducedMotion(), { data } = useCity(cityId), borders = data && bordersOf(data);
   const [w, setW] = useState(0);
   // Close-up views leave room for the buttons along the bottom, and for the name at the top when full size.
   // The made-up city's borders don't line up with real streets.
   const wantStreets = !!streets && cityId !== 'shanghai', [streetsOn, setStreetsOn] = useState(false), credit = wantStreets && streetsOn ? 14 : 0;
-  const top = 20 + inset.top + (full ? 52 : 0), bottom = 76 + inset.bottom;
+  const covered = !!cover, top = 20 + inset.top + (full ? 52 : 0), bottom = 76 + inset.bottom;
   const frame = useCallback((b: Box, pad: number, up = 20, down = 20): Look => {
     const s = Math.min((w - 36) / (b[2] - b[0] + pad * 2), (height - up - down) / (b[3] - b[1] + pad * 2));
     return { s, x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2 + (down - up) / 2 / s };
@@ -132,10 +140,11 @@ function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, act
   const focusKey = focus?.join();
   const { home, whole } = useMemo(() => {
     if (!borders || !w) return { home: null, whole: null };
-    const all = frame(borders.box, 0), near = focusKey ? borders.shapes.filter((s) => focusKey.split(',').includes(s.h.id)) : [];
+    // Behind a sheet, the whole city has to fit in what's left showing.
+    const all = covered ? frame(borders.box, 0, 20 + inset.top, 20 + inset.bottom) : frame(borders.box, 0), near = focusKey ? borders.shapes.filter((s) => focusKey.split(',').includes(s.h.id)) : [];
     const pts = fit?.map(borders.flat);
     return { whole: all, home: pts?.length ? frame(around(pts.map((p): Box => [p.x, p.y, p.x, p.y])), 220, top, bottom) : near.length ? frame(around(near.map((s) => s.box)), 60, top, bottom) : all };
-  }, [borders, w, fit, focusKey, frame, top, bottom]);
+  }, [borders, w, fit, focusKey, frame, top, bottom, covered, inset]);
   // Streets are worth getting close to: about a block across the screen.
   const most = home && whole ? (wantStreets ? Math.max(home.s, Math.min(whole.s * 160, 2.4)) : Math.min(home.s * 6, whole.s * 60)) : 1;
   const [landing] = useState(!!arrive && !still), first = useMemo(() => (landing && borders ? { x: borders.flat(data!.city).x, y: borders.flat(data!.city).y, s: 5 } : undefined), [landing, borders, data]);
@@ -157,6 +166,18 @@ function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, act
 
   const to = useMemo(() => (p: LatLng) => { const q = borders!.flat(p); return { x: (q.x - v!.x) * v!.s + w / 2, y: (q.y - v!.y) * v!.s + height / 2 }; }, [borders, v, w, height]);
   const ready = !!borders && !!v;
+  /** Where on earth a tap landed. A keyboard has no finger, so there it's the middle of the map. */
+  const pointAt = (e: GestureResponderEvent) => {
+    if (!onPoint || !borders || !v || !tapped()) return;
+    let x = w / 2, y = height / 2;
+    const n = e.nativeEvent as unknown as { locationX?: number; locationY?: number; clientX?: number; clientY?: number; detail?: number };
+    if (Platform.OS === 'web') {
+      // A click made by the Enter key arrives with no position.
+      const r = (box.current as unknown as HTMLElement).getBoundingClientRect();
+      if (n.detail !== 0 && typeof n.clientX === 'number' && typeof n.clientY === 'number') { x = n.clientX - r.left; y = n.clientY - r.top; }
+    } else if (typeof n.locationX === 'number' && typeof n.locationY === 'number') { x = n.locationX; y = n.locationY; }
+    onPoint({ lat: -((y - height / 2) / v.s + v.y) / 1e5, lng: ((x - w / 2) / v.s + v.x) / (borders.k * 1e5) });
+  };
   const landed = useRef(!landing);
   useEffect(() => {
     if (landed.current || !ready || !home) return;
@@ -239,7 +260,7 @@ function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, act
   const legs = useMemo(() => {
     if (!route || !ready) return [];
     return route.flatMap((p, i): (Line & { i: number })[] => {
-      const own = p.path?.slice(1).map((q) => to(q)) ?? [], next = spots[i + 1], street = walks.legs[i], start = [spots[i], ...own];
+      const own = p.path?.slice(1).map((q) => to(q)) ?? [], /* pins past the route aren't on it */ next = i + 1 < route.length ? spots[i + 1] : undefined, street = walks.legs[i], start = [spots[i], ...own];
       if (!next) return own.length ? [{ pts: start, dashed: false, i }] : [];
       if (street) return [{ pts: [...start, ...street.path.map((q) => to(q)), next], dashed: false, i }];
       // A preview without streets only shows the order, so one kind of line will do.
@@ -341,6 +362,8 @@ function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, act
             {drawing && <DrawIn key={routeKey} lines={legs} color={t.c.route} outline={t.c.card} onDone={() => setDrawn(routeKey)} />}
             {!still && tracing !== null && lineOf(tracing).length > 1 && <Tracer key={tracing} points={lineOf(tracing)} color={t.c.route} outline={t.c.card} />}
           </Svg></View>
+          {/* Over the shapes and streets, under every pin and button, so those still get their own taps. */}
+          {onPoint && <Pressable accessibilityRole="button" accessibilityLabel="Choose this spot on the map" accessibilityHint="Picks the middle of the map" onPress={pointAt} style={StyleSheet.absoluteFill} />}
           {marks.map((m) => <View key={m.id} style={{ position: 'absolute', left: m.x - m.half - 6, top: m.y - 4, width: m.half * 2 + 12, alignItems: 'center', pointerEvents: 'none' }}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.c.muted, borderWidth: 1.5, borderColor: t.c.card }} /><T v="small" bold center lines={1} color={t.c.muted} style={{ fontSize: 11, lineHeight: 15, textShadowColor: t.c.land, textShadowRadius: 4, textShadowOffset: { width: 0, height: 0 } }}>{m.name}</T></View>)}
           {finds.map((f) => <Find key={f.pin.id} pin={f.pin} x={f.x} y={f.y} on={f.pin.id === active} onPress={onExtra ? () => { if (tapped()) { trace(null); onExtra(f.pin.id); } } : undefined} />)}
           {labels.map(({ id, name, h, x, y, half, big }) => { const onDark = !!h && !!fill && fill(h) === t.c.levels[4]; return <View key={id} style={{ position: 'absolute', left: x - half - 10, top: y - 9, width: half * 2 + 20, pointerEvents: 'none' }}><T v="small" bold center lines={1} color={onDark ? t.c.onLevels[4] : t.c.ink} style={{ fontSize: big ? 14 : 12, lineHeight: 18, ...(!onDark && { textShadowColor: t.c.land, textShadowRadius: 4, textShadowOffset: { width: 0, height: 0 } }) }}>{name}</T></View>; })}
@@ -413,12 +436,12 @@ function PinDot({ pin, x, y, i, on, onPress }: { pin: Pin; x: number; y: number;
   const t = useTheme(), still = useReducedMotion();
   const k = useSharedValue(still ? 1 : 0);
   useEffect(() => { k.value = still ? 1 : withDelay(Math.min(i, 12) * 60, withTiming(1, { duration: MOTION.base, easing: MOTION.out })); }, [i, k, still]);
-  const s = useAnimatedStyle(() => ({ opacity: k.value, transform: [{ scale: 0.6 + 0.4 * k.value }] }));
-  const [bg, fg] = pin.tone === 'hot' ? [t.c.accent, t.c.onAccent] : pin.tone === 'ink' ? [t.c.ink, t.c.bg] : [t.c.card, t.c.ink];
+  const s = useAnimatedStyle(() => ({ opacity: k.value, transform: [{ scale: 0.6 + 0.4 * k.value }] })), wide = pin.label.length > 3 ? 72 : 44;
+  const [bg, fg] = pin.tone === 'hot' ? [t.c.accent, t.c.onAccent] : pin.tone === 'ink' ? [t.c.ink, t.c.bg] : pin.colors ? [pin.colors.bg, pin.colors.fg] : [t.c.card, t.c.ink];
   return (
-    <Animated.View style={[{ position: 'absolute', left: x - 22, top: y - 22, zIndex: on ? 5 : pin.tone === 'hot' ? 2 : 1 }, s]}>
-      <Press label={pin.name} onPress={onPress} disabled={false} style={{ width: 44, height: 44, alignItems: 'center' }}>
-        <View style={{ minWidth: 30, height: 28, paddingHorizontal: 5, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: bg, borderWidth: 2, borderColor: t.c.card, ...t.shadow }}>
+    <Animated.View style={[{ position: 'absolute', left: x - wide / 2, top: y - 22, zIndex: on ? 5 : pin.tone === 'hot' ? 2 : 1 }, s]}>
+      <Press label={pin.name} onPress={onPress} disabled={false} style={{ width: wide, height: 44, alignItems: 'center' }}>
+        <View style={{ minWidth: 30, height: 28, paddingHorizontal: wide > 44 ? 9 : 5, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: bg, borderWidth: 2, borderColor: t.c.card, ...t.shadow }}>
           <T v="small" bold color={fg} style={{ lineHeight: 18 }}>{pin.label}</T>
         </View>
       </Press>

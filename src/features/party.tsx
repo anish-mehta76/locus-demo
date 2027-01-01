@@ -16,14 +16,14 @@ export function useParty(ids?: string[]): Member[] | undefined {
 }
 const names = (w: World, ids: string[]) => ids.map((id) => w.user(id)!.name).join(' and ');
 /** Which friends are coming. The plan then weighs their tastes along with yours. */
-export function PartyPicker({ cityId, value, onChange }: { cityId: string; value: string[]; onChange: (ids: string[]) => void }) {
+export function PartyPicker({ cityId, value, onChange, bare }: { /** The page has already asked who's coming. */ bare?: boolean; cityId: string; value: string[]; onChange: (ids: string[]) => void }) {
   const w = useWorld(), friends = [...w.friendIds].filter((id) => w.user(id)).sort((a, b) => Number(w.user(b)!.cityId === cityId) - Number(w.user(a)!.cityId === cityId));
   const open = friends.filter((id) => canSee(w, id)), hidden = friends.filter((id) => !canSee(w, id));
-  if (!friends.length) return <Col gap={8} style={{ alignItems: 'flex-start' }}><T v="item">Who’s coming?</T><Muted>Follow a friend and a plan can weigh their taste along with yours.</Muted><Button kind="plain" title="Find friends" onPress={() => router.replace('/friends')} /></Col>;
+  if (!friends.length) return <Col gap={8} style={{ alignItems: 'flex-start' }}>{!bare && <T v="item">Who’s coming?</T>}<Muted>Follow a friend and a plan can weigh their taste along with yours.</Muted><Button kind="plain" title="Find friends" onPress={() => router.replace('/friends')} /></Col>;
   return (
     <Col gap={8}>
-      <T v="item">Who’s coming?</T>
-      <Row wrap><Chip title="Just me" on={!value.length} onPress={() => onChange([])} />{open.map((id) => <Chip key={id} role="checkbox" title={`${w.user(id)!.name}${w.user(id)!.cityId === cityId ? ', lives here' : ''}`} on={value.includes(id)} onPress={() => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id])} />)}</Row>
+      {!bare && <T v="item">Who’s coming?</T>}
+      <Row wrap>{!bare && <Chip title="Just me" on={!value.length} onPress={() => onChange([])} />}{open.map((id) => <Chip key={id} role="checkbox" title={`${w.user(id)!.name}${w.user(id)!.cityId === cityId ? ', lives here' : ''}`} on={value.includes(id)} onPress={() => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id])} />)}</Row>
       <Muted>{value.length ? 'We’ll balance everyone’s taste. Nobody sees the plan until you share it.' : 'Pick friends to balance their tastes with yours.'}{hidden.length ? ` ${names(w, hidden)} ${hidden.length === 1 ? 'keeps' : 'keep'} their taste private, so we can’t plan for them. Add their picks as must-sees instead.` : ''}</Muted>
     </Col>
   );

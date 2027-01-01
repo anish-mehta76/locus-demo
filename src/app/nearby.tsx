@@ -1,9 +1,10 @@
-import { router } from 'expo-router';
-import { View } from 'react-native';
-import { Nearby } from '@/features/nearby';
-import { Button, Page } from '@/ui/kit';
+import { useState } from 'react';
+import { Explore } from '@/features/explore';
+import { homeCity } from '@/features/shared';
+import { useStore } from '@/store';
 
-/** What's close by, on its own page. */
+/** What's close by: Explore, opened on "Near you". */
 export default function NearMe() {
-  return <Page back><Nearby /><View style={{ alignItems: 'flex-start' }}><Button kind="quiet" title="Look around by city" onPress={() => router.replace('/explore')} /></View></Page>;
+  const home = useStore((s) => s.homeHood), [cityId] = useState(() => homeCity(home).id);
+  return <Explore start={{ at: 'places', near: true, cityId, want: [] }} pushed />;
 }

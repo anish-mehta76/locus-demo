@@ -5,6 +5,7 @@ import { play } from './sound';
 /** The only durations and curves in the app. */
 export const MOTION = {
   quick: 160, base: 240, slow: 340,
+  /** From the map of the country to a blank page. */ glide: 700, /** From one step of a plan to the next. */ shift: 460,
   out: Easing.bezier(0.2, 0.8, 0.2, 1), inOut: Easing.bezier(0.6, 0, 0.3, 1),
   spring: { damping: 18, stiffness: 190, mass: 0.8 },
   stamp: { damping: 11, stiffness: 240, mass: 0.7 },

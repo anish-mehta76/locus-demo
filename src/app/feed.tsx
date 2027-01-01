@@ -12,8 +12,8 @@ import { Shelf } from '@/features/shelf';
 import { TryNext } from '@/features/try-next';
 import { FILTERS, type Filter } from '@/logic/feed';
 import { useStore, useWorld } from '@/store';
-import { Plus } from '@/ui/icons';
-import { Chip, Col, Muted, Page, Press } from '@/ui/kit';
+import { Check, Plus, SlidersHorizontal } from '@/ui/icons';
+import { Col, IconButton, Muted, Page, Press, Row, Sheet, T } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
 
 const BETWEEN = [<RecapShelf key="recap" />, <FeaturedShelf key="lists" />, <ChallengeShelf key="challenges" />];
@@ -27,13 +27,26 @@ export default function Feed() {
       {q.trim() ? <FeedSearch q={q} /> : <>
         <InviteCard />
         <Col gap={16}>
-          {!!friends && <Shelf label="Filters" gap={6}>{FILTERS.map((f) => <Chip key={f.id} title={f.title} on={filter === f.id} onPress={() => setFilter(f.id)} />)}</Shelf>}
+          {!!friends && <Showing filter={filter} onPick={setFilter} />}
           <FeedList filter={filter} between={BETWEEN} />
         </Col>
         {!friends && <TryNext />}
         <ShareCard compact />
       </>}
     </Page>
+  );
+}
+/** What the feed is showing, and one small button to narrow it. */
+function Showing({ filter, onPick }: { filter: Filter; onPick: (f: Filter) => void }) {
+  const t = useTheme(), [open, setOpen] = useState(false), title = FILTERS.find((f) => f.id === filter)!.title, on = filter !== 'all';
+  return (
+    <Row style={{ justifyContent: 'space-between' }}>
+      <T v="heading">{on ? title : 'Latest'}</T>
+      <IconButton icon={SlidersHorizontal} size={44} label={`Filter the feed. Showing ${title.toLowerCase()}`} fill={on ? t.c.accent : 'transparent'} color={on ? t.c.onAccent : t.c.muted} onPress={() => setOpen(true)} />
+      <Sheet open={open} onClose={() => setOpen(false)} title="Show">
+        <View accessibilityRole="radiogroup">{FILTERS.map((f) => <Press key={f.id} role="radio" selected={filter === f.id} label={f.title} onPress={() => { onPick(f.id); setOpen(false); }} style={{ minHeight: 56 }}><Row><T v="item" style={{ flex: 1 }}>{f.title}</T>{filter === f.id && <Check size={20} color={t.c.ink} strokeWidth={2.6} />}</Row></Press>)}</View>
+      </Sheet>
+    </Row>
   );
 }
 /** Everyone you follow, a tap from their own page. */

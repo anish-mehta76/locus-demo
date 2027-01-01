@@ -217,7 +217,7 @@ describe('convenience', () => {
     const kept = (l: Place[]) => l.filter((p) => run(p.id).stops.some((s) => s.placeId === p.id)).length;
     expect(kept(open.slice(-6))).toBe(0);
     expect(kept(open.slice(0, 6))).toBeGreaterThan(0);
-  });
+  }, 120000); // thirteen whole-city days
 });
 
 describe('walking experiences', () => {

@@ -67,13 +67,13 @@ export function TagPill({ place, tag = tagOf(place!) }: { place?: Place; tag?: T
   return <View style={{ backgroundColor: bg, borderRadius: t.pill, paddingHorizontal: 9, paddingVertical: 2, alignSelf: 'flex-start' }}><T v="small" bold lines={1} color={fg} style={{ fontSize: 12, lineHeight: 17 }}>{TAG[tag].one}</T></View>;
 }
 export const openPlace = (id: string) => router.push({ pathname: '/place/[id]', params: { id } });
-export function PlaceRow({ place, score, n, onPress, right, note, full, withCity }: { place: Place; score?: ViewScore; n?: number; onPress?: () => void; right?: ReactNode; note?: string; /** Say what it's like, not only what it is. */ full?: boolean; withCity?: boolean }) {
+export function PlaceRow({ place, score, n, onPress, right, note, full, withCity, slim }: { place: Place; score?: ViewScore; n?: number; onPress?: () => void; right?: ReactNode; note?: string; /** Say what it's like, not only what it is. */ full?: boolean; withCity?: boolean; /** Leaves out the colored tag, where the line above it says enough. */ slim?: boolean }) {
   const t = useTheme(), been = useStore((s) => s.checkins.includes(place.id));
   return (
     <Press label={`${place.name}, ${factLine(place)}`} onPress={onPress ?? (() => openPlace(place.id))}>
       <Row gap={12} style={{ paddingVertical: 8, alignItems: full ? 'flex-start' : 'center' }}>
         <KindDot category={place.category} kind={place.kind} />
-        <View style={{ flex: 1 }}><T v="item" lines={2}>{n ? <T v="item" color={t.c.muted}>{n}  </T> : null}{place.name}</T><Muted lines={2}>{note ?? `${factLine(place, withCity)}${been ? '. Been here' : ''}`}</Muted>{full && <T v="small" lines={2} style={{ marginTop: 2 }}>{summary(place, hood(place.hoodId))}</T>}<View style={{ marginTop: 5 }}><TagPill place={place} /></View></View>
+        <View style={{ flex: 1 }}><T v="item" lines={2}>{n ? <T v="item" color={t.c.muted}>{n}  </T> : null}{place.name}</T><Muted lines={2}>{note ?? `${factLine(place, withCity)}${been ? '. Been here' : ''}`}</Muted>{full && <T v="small" lines={2} style={{ marginTop: 2 }}>{summary(place, hood(place.hoodId))}</T>}{!slim && <View style={{ marginTop: 5 }}><TagPill place={place} /></View>}</View>
         {right ?? (score && <Score score={score.score} count={score.count} />)}
       </Row>
     </Press>

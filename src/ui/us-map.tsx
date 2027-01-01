@@ -2,6 +2,7 @@ import { geoAlbersUsa, geoPath, type GeoPermissibleObjects } from 'd3-geo';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import Svg, { G, Path } from 'react-native-svg';
 import neighborsJson from '@/data/neighbors.json';
 import statesJson from '@/data/states.json';
@@ -9,8 +10,8 @@ import { CITIES, cityData, isUS, loadCity, loadOutlines } from '@/data';
 import type { Box } from '@/data/borders';
 import type { OutlinesFile } from '@/data/format';
 import { STATE_NAMES } from '@/data/state-names';
-import type { City } from '@/types';
-import { T } from './kit';
+import type { City, LatLng } from '@/types';
+import { Press, T } from './kit';
 import { Expandable, NO_INSET, OpenFull, Pill, useCamera, ZoomButtons, type Inset, type Look } from './map-camera';
 import { svgPress } from './svg-press';
 import { useTheme } from './theme';
@@ -78,10 +79,16 @@ type Props = {
   state?: string; onState: (code: string) => void; been?: string[];
   /** Zoomed in on a city, a button leads here. `cityLabel` says what it does. */ onCity?: (id: string) => void; cityLabel?: (name: string) => string;
   onHood?: (id: string) => void;
+  /** Fill a screen with the map, as the city map does: how much of its top and bottom is covered by other things. */ cover?: Inset; height?: number;
+  /** No state names, just the shapes. They can still be tapped. */ blank?: boolean;
+  /** One place marked on it, such as home. */ mark?: LatLng & { label: string; say: string; onPress: () => void };
+  /** Zooms toward a place as this goes from 0 to 1. The whole picture is scaled, so nothing is drawn again on the way. */ glide?: { to?: LatLng; by: SharedValue<number> };
 };
 /** The whole country, then a state's cities, then a city's neighborhoods, each drawn as you get close enough to see it. */
 export const USMap = memo(function USMap(props: Props) {
-  const [from, setFrom] = useState<Look>();
+  const [from, setFrom] = useState<Look>(), top = props.cover?.top, bottom = props.cover?.bottom;
+  const inset = useMemo((): Inset | undefined => (top === undefined || bottom === undefined ? undefined : { top, bottom }), [top, bottom]);
+  if (inset) return <States {...props} full covered inset={inset} />;
   return (
     <Expandable full={(size, close) => <States {...props} {...size} full from={from} onCity={props.onCity && ((id) => close(() => props.onCity!(id)))} onHood={props.onHood && ((id) => close(() => props.onHood!(id)))} />}>
       {(open) => <States {...props} onFull={(look) => { setFrom(look); open(); }} />}
@@ -92,17 +99,19 @@ const NONE: string[] = [];
 const touches = (a: Box, b: Box) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 /** Pixels to one unit of the sheet from which cities, and then neighborhoods, are worth drawing. A degree is about 21 units. */
 const CITY_AT = 2.4, HOOD_AT = 14;
-function States({ state, onState, been = NONE, onCity, cityLabel = (n) => `Open ${n}`, onHood, full = false, height: tall = 0, inset = NO_INSET, from, onFull }: Props & { full?: boolean; height?: number; inset?: Inset; from?: Look; onFull?: (look?: Look) => void }) {
+function States({ state, onState, been = NONE, onCity, cityLabel = (n) => `Open ${n}`, onHood, full = false, height: tall = 0, inset = NO_INSET, from, onFull, covered = false, blank = false, mark, glide }: Props & { full?: boolean; covered?: boolean; inset?: Inset; from?: Look; onFull?: (look?: Look) => void }) {
   const t = useTheme(), [w, setW] = useState(0), height = full ? tall : (w * H) / W;
-  const whole = useMemo((): Look | null => (w ? { x: W / 2, y: H / 2, s: Math.min((w - (full ? 24 : 0)) / W, height / H) } : null), [w, height, full]);
+  // Behind a panel, everything is centered in what's left showing.
+  const drop = covered ? (inset.bottom - inset.top) / 2 : 0, room = covered ? inset.top + inset.bottom + 24 : 0;
+  const whole = useMemo((): Look | null => { if (!w) return null; const s = Math.min((w - (full ? 24 : 0)) / W, Math.max(80, height - room) / H); return { x: W / 2, y: H / 2 + drop / s, s }; }, [w, height, full, drop, room]);
   const { v, look, moving, go, by, tapped, gesture, box } = useCamera({ w, height, home: whole, whole, bounds: SHEET, most: 260, full, first: from });
-  const s = v?.s ?? 1, zoom = v && whole ? s / whole.s : 1, px = 1 / s, least = zoom <= 1.001, near = zoom > 1.5;
+  const s = v?.s ?? 1, zoom = v && whole ? s / whole.s : 1, px = 1 / s, least = zoom <= 1.001, near = zoom > 1.5, sea = near || covered;
 
-  const aim = useCallback((b: Box) => { if (w) go(...((l: Look): [Look, Look] => [l, l])({ x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, s: Math.min(260, (w - 40) / (b[2] - b[0]), (height - (full ? 180 : 36)) / (b[3] - b[1])) })); }, [w, height, full, go]);
+  const aim = useCallback((b: Box) => { if (!w) return; const s = Math.min(260, (w - 40) / (b[2] - b[0]), Math.max(80, height - (covered ? room + 24 : full ? 180 : 36)) / (b[3] - b[1])), l = { x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2 + drop / s, s }; go(l, l); }, [w, height, full, covered, drop, room, go]);
   // Picking a state goes there, whether on the map or in the list beside it.
   const was = useRef(state);
   useEffect(() => { if (was.current === state) return; was.current = state; const to = state && stateOf.get(state); if (to) aim(to.box); }, [state, aim]);
-  const tapState = useCallback((code: string) => { if (!tapped()) return; was.current = code; onState(code); aim(stateOf.get(code)!.box); }, [tapped, onState, aim]);
+  const tapState = useCallback((code: string) => { if (!tapped()) return; onState(code); if (covered) return; /* what covers it may change with the state, so it's aimed after that */ was.current = code; aim(stateOf.get(code)!.box); }, [tapped, onState, aim, covered]);
   const tapCity = useCallback((c: Shape) => { if (tapped()) aim(c.box); }, [tapped, aim]);
   const tapHood = useCallback((id: string) => { if (tapped()) onHood?.(id); }, [tapped, onHood]);
 
@@ -121,10 +130,10 @@ function States({ state, onState, been = NONE, onCity, cityLabel = (n) => `Open 
   }, [splitKey, moving]);
 
   const edge = t.dark ? '#46565F' : '#C3D0CF', coast = t.dark ? '#5D717B' : '#93A8AB', thin = moving ? 1 / Math.max(s, HOOD_AT) : px;
-  const plain = splitKey ? (t.dark ? '#19242B' : '#E3ECEC') : t.c.surface;
+  const plain = splitKey ? (t.dark ? '#19242B' : '#E3ECEC') : covered ? t.c.land : t.c.surface;
   const land = useMemo(() => {
     const close = new Set(closeKey.split(','));
-    return STATES.map((x) => <Path key={x.id} d={close.has(x.id) ? fineState(x.id) : x.d} fillRule="evenodd" {...svgPress(() => tapState(x.id))} fill={near ? (x.id === state && !splitKey ? t.c.accentSoft : plain) : x.id === state ? t.c.accent : been.includes(x.id) ? t.c.levels[1] : t.c.surface} />);
+    return STATES.map((x) => <Path key={x.id} d={close.has(x.id) ? fineState(x.id) : x.d} fillRule="evenodd" {...svgPress(() => tapState(x.id))} fill={near ? (x.id === state && !splitKey ? t.c.accentSoft : plain) : x.id === state ? t.c.accent : been.includes(x.id) ? t.c.levels[1] : plain} />);
   }, [closeKey, near, splitKey, plain, state, been, tapState, t]);
   const townLayer = useMemo(() => { const ids = new Set(cityKey.split(',')); for (const id of splitKey.split(',')) if (cityData(id)) ids.delete(id); return allCities.filter((c) => ids.has(c.id)).reverse().map((c) => <Path key={c.id} d={c.d} fillRule="evenodd" fill={t.c.card} {...svgPress(() => tapCity(c))} />); },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `loaded` says more cities have their neighborhoods
@@ -154,30 +163,39 @@ function States({ state, onState, been = NONE, onCity, cityLabel = (n) => `Open 
       }
     };
     addCities(true);
-    if (!splits.size) for (const x of STATES) { const room = (x.box[2] - x.box[0]) * v.s; if (room > 30 && !(shown.size > 1 && x.id === state)) add('state', x, room > x.name.length * 7 + 14 ? x.name : x.id, x.id); }
+    if (!splits.size && !blank) for (const x of STATES) { const room = (x.box[2] - x.box[0]) * v.s; if (room > 30 && !(shown.size > 1 && x.id === state)) add('state', x, room > x.name.length * 7 + 14 ? x.name : x.id, x.id); }
     addCities(false);
     for (const id of splits) for (const h of hoodsIn(id)?.hoods ?? []) { if (out.length > (w > 500 ? 26 : 12)) break; if ((h.box[2] - h.box[0]) * v.s > h.name.length * 7 + 4) add('hood', h, h.name); }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
-  }, [v, moving, full, near, w, height, inset, cityKey, splitKey, loaded, state, !!here, onCity]);
+  }, [v, moving, full, near, w, height, inset, cityKey, splitKey, loaded, state, !!here, onCity, blank]);
 
-  const button = !near ? t.c.surface : t.dark ? '#3A4750' : t.c.card; // has to stand out from the land behind it
+  const spot = (p?: LatLng) => { const q = p && proj([p.lng, p.lat]); return q && v ? { x: (q[0] - v.x) * v.s + w / 2, y: (q[1] - v.y) * v.s + height / 2 } : null; };
+  // Somewhere off this map, like Shanghai, is a drift out to sea.
+  const aimed = spot(glide?.to), rest0 = useSharedValue(0), along = glide?.by ?? rest0, gx = aimed?.x ?? 0, gy = aimed?.y ?? height / 2, gz = aimed ? Math.max(1.2, 5 / zoom) : 1.5;
+  const zooming = useAnimatedStyle(() => { const p = along.value, k = gz ** p; return { transform: [{ translateX: gx + (w / 2 - gx) * p - gx * k }, { translateY: gy + (height * 0.17 - gy) * p - gy * k }, { scale: k }] }; });
+  const fading = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - along.value * 9) })), marked = spot(mark);
+  const button = !sea ? t.c.surface : t.dark ? '#3A4750' : t.c.card; // has to stand out from the land behind it
   const away = !!look && !moving && !least, reset = <Pill title="See the whole country" fill={full ? button : t.c.surface} onPress={() => go(whole!, null)} />;
-  const stateLine = splitKey ? edge : near ? (t.dark ? '#5D717B' : '#AEBDBD') : t.dark ? t.c.bg : '#C6D1D1';
+  const stateLine = splitKey ? edge : sea ? (t.dark ? '#5D717B' : '#AEBDBD') : t.dark ? t.c.bg : '#C6D1D1';
   const openCity = here && onCity && <Pill title={cityLabel(here.name)} dark onPress={() => onCity(here.id)} />;
   return (
     <View style={{ gap: 8 }}>
       <GestureDetector gesture={gesture}>
-        <View ref={box} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityLabel="Map of the United States. Pick a state in the list below to use a keyboard." style={[{ width: '100%', overflow: 'hidden', borderRadius: full || least ? 0 : t.radius, backgroundColor: near ? t.c.water : t.c.bg }, full ? { height } : { aspectRatio: W / H }, Platform.OS === 'web' && ({ userSelect: 'none', cursor: 'grab' } as object)]}>
-          {v && <Svg width={w} height={height} style={{ position: 'absolute' }}>
+        <View ref={box} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityLabel={blank ? 'Map of the United States. Pick a city below to use a keyboard.' : 'Map of the United States. Pick a state in the list below to use a keyboard.'} style={[{ width: '100%', overflow: 'hidden', borderRadius: full || least ? 0 : t.radius, backgroundColor: sea ? t.c.water : t.c.bg }, full ? { height } : { aspectRatio: W / H }, Platform.OS === 'web' && ({ userSelect: 'none', cursor: 'grab' } as object)]}>
+          {v && <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', width: w, height, transformOrigin: 'left top' }, zooming]}><Svg width={w} height={height} style={{ position: 'absolute' }}>
             <G transform={`translate(${w / 2 - v.x * s} ${height / 2 - v.y * s}) scale(${s})`} strokeLinejoin="round">
               {near && <Path d={NEXT_DOOR} fill={t.dark ? '#161D23' : '#E9EEEE'} pointerEvents="none" />}
               <G stroke={stateLine} strokeWidth={Math.max(1, near ? 1.6 : 1.6 * whole!.s) * px}>{land}</G>
-              {on && <Path d={closeKey.split(',').includes(on.id) ? fineState(on.id) : on.d} fill="none" stroke={t.c.ink} strokeOpacity={splitKey ? 0.35 : 1} strokeWidth={(near ? 2 : Math.max(1.6, 3 * whole!.s)) * px} pointerEvents="none" />}
+              {on && <Path d={closeKey.split(',').includes(on.id) ? fineState(on.id) : on.d} fill="none" stroke={t.c.ink} strokeOpacity={splitKey ? 0.35 : 1} strokeWidth={(near || covered ? 2 : Math.max(1.6, 3 * whole!.s)) * px} pointerEvents="none" />}
               <G stroke={coast} strokeWidth={Math.min(1.3, 0.3 + 0.14 * s) * px}>{townLayer}</G>
               <G stroke={edge} strokeWidth={1.1 * px}>{hoodLayer}</G>
             </G>
-          </Svg>}
+          </Svg></Animated.View>}
+          <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }, glide && fading]}>
+          {mark && marked && !moving && <Press label={mark.say} onPress={() => { if (tapped()) mark.onPress(); }} style={{ position: 'absolute', left: marked.x - 40, top: marked.y - 15, width: 80, alignItems: 'center', justifyContent: 'flex-start', paddingTop: 7 }}>
+            <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: t.c.accent, borderWidth: 3, borderColor: t.c.ink }} /><T v="small" bold style={{ fontSize: 13, lineHeight: 18 }}>{mark.label}</T>
+          </Press>}
           {labels.map((l) => {
             const press = l.kind === 'city' ? () => tapCity(l.shape)
               : l.kind === 'state' ? () => tapState(l.key)
@@ -192,8 +210,9 @@ function States({ state, onState, been = NONE, onCity, cityLabel = (n) => `Open 
           })}
           {full ? <>
             <View style={{ position: 'absolute', right: 12, bottom: 12 + inset.bottom }}><ZoomButtons by={by} least={least} fill={button} /></View>
-            <View style={{ position: 'absolute', left: 12, bottom: 12 + inset.bottom, gap: 8, alignItems: 'flex-start', pointerEvents: 'box-none' }}>{openCity}{away && reset}</View>
+            <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, bottom: 12 + inset.bottom, gap: 8, alignItems: 'flex-start' }}>{openCity}{away && reset}</View>
           </> : openCity && <View style={{ position: 'absolute', left: 10, bottom: 10 }}>{openCity}</View>}
+          </Animated.View>
         </View>
       </GestureDetector>
       {/* Under the map, not on it: at this size the buttons would cover Florida and Maine. */}

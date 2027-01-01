@@ -6,7 +6,7 @@ import { FRIENDS } from '@/data/people';
 import { USERNAME } from '@/logic/age';
 import { useStore, useWorld } from '@/store';
 import { askFriend } from '@/store/friends';
-import type { User } from '@/types';
+import type { Place, User } from '@/types';
 import { ChevronRight, UserPlus } from '@/ui/icons';
 import { Button, Col, Muted, Press, Row, Section, T } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
@@ -14,21 +14,21 @@ import { FinderResults, useFinder } from './finder';
 import { askedSays } from './invite';
 import { Avatar, CityResults } from './shared';
 
-const AROUND = ['new-york-ny', 'westchester-ny', 'long-island-ny'];
+const NONE: Place[] = [], AROUND = ['new-york-ny', 'westchester-ny', 'long-island-ny'];
 /** Only found in the middle of a word, as “ramen” is in Sacramento. Not worth putting above the places they meant. */
 const buried = (q: string) => { const k = q.trim().toLowerCase(); return searchCities(q).every((c) => { const n = c.name.toLowerCase(); return n.includes(k) && !n.startsWith(k) && !n.includes(` ${k}`); }); };
 /** What the search box on the feed finds: people, cities, and places in every city that's open. */
 export function FeedSearch({ q }: { q: string }) {
   const home = useStore((s) => s.homeHood.split(':')[0]), [, bump] = useState(0), [failed, setFailed] = useState(false);
   useEffect(() => { let on = true; Promise.all((AROUND.includes(home) ? AROUND : [home]).map(loadCity)).then(() => { if (on) bump((n) => n + 1); }, () => { if (on) setFailed(true); }); return () => { on = false; }; }, [home]);
-  const key = loadedCities().map((c) => c.city.id).join(), pool = useMemo(() => key.split(',').flatMap((id) => cityData(id)?.places ?? []), [key]), finder = useFinder(pool, q), found = finder.found.list.length;
+  const key = loadedCities().map((c) => c.city.id).join(), pool = useMemo(() => key.split(',').flatMap((id) => cityData(id)?.places ?? []), [key]), asked = q.trim().length > 1 /* one letter matches nearly everything, and scoring it all would freeze a phone */, finder = useFinder(asked ? pool : NONE, q), found = finder.found.list.length;
   return (
     <Col gap={24}>
       <People q={q} />
       {!(found && buried(q)) && <CityResults q={q} quiet onPick={(c) => router.push({ pathname: '/city/[id]', params: { id: c.id } })} />}
-      <Section title="Places" action={<Button kind="plain" title="Open Explore" onPress={() => router.push('/explore')} />}>
+      {asked && <Section title="Places" action={<Button kind="plain" title="Open Explore" onPress={() => router.push('/explore')} />}>
         {found ? <FinderResults finder={finder} withCity group={false} /> : <T>{failed ? 'We couldn’t load places. Check your connection.' : `No places here match “${q.trim()}”. Try a kind of place, like ramen or jazz.`}</T>}
-      </Section>
+      </Section>}
     </Col>
   );
 }

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { bookedTour, gameSlots, likedGame, priorityGames, fits, matchGames, schedule, todayInCity, tourUrl } from '@/logic/games';
+import { bookedTour, byVenue, gameId, gameSlots, likedGames, priorityGames, venueSwipe, fits, matchGames, schedule, todayInCity, tourUrl } from '@/logic/games';
 import { bestOrder, planDay, type DayOptions } from '@/logic/itinerary';
 import { mixMeals } from '@/logic/cuisine';
 import { loadCity } from '@/data';
@@ -16,9 +16,11 @@ it('uses stadium local time across UTC midnight and schedules the exact first pi
   expect(game.start).toBe(1207);
   expect(fits(game, day)).toBe(true);
   expect(bestOrder([park], { ...day, games: { park: game } })?.stops[0]).toMatchObject({ arrive: 1207, leave: 1402 });
-  for (const change of [{ start: 1208 }, { end: 1401 }, { date: '2099-06-19' }, { weekday: (day.weekday+1)%7 }]) {
+  for (const change of [{ start: 1208 }, { end: 1200 }, { date: '2099-06-19' }, { weekday: (day.weekday+1)%7 }]) {
     expect(bestOrder([park], { ...day, ...change, games: { park: game } })).toBeNull();
   }
+  // It may run past the finish, but it has to begin before it.
+  expect(bestOrder([park], { ...day, end: 1320, games: { park: game } })?.stops[0].leave).toBe(1402);
   expect(tourUrl(park)).toContain('/phillies/ballpark/tours');
 });
 it('drops absent, unknown, past, postponed and wrong-day games', async () => {
@@ -29,7 +31,7 @@ it('drops absent, unknown, past, postponed and wrong-day games', async () => {
   expect(matches({ ...competition, venue: { ...competition.venue, fullName: 'Other Park' } })).toEqual([]);
   expect(planDay({ places: [park], hoods: [{ id: 'hood' } as any], scoreOf: () => 100, options: day })).toBeNull();
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
-  try { expect(await schedule([park], 'PA', date, new AbortController().signal)).toEqual([]); }
+  try { expect(await schedule([park], 'PA', date, new AbortController().signal)).toEqual({ games: [], failed: 8 }); }
   finally { vi.unstubAllGlobals(); }
 });
 it('keeps multiple cuisines searchable and adds relevant meals to a mixed deck', async () => {
@@ -58,7 +60,6 @@ it('builds a Philadelphia day around tipoff', async () => {
     date: '2027-01-05T00:00Z', venue: { ...competition.venue, fullName: arena.name } }] };
   const now = Date.parse('2026-12-31T20:00Z');
   const [game] = matchGames([event], 'basketball/nba', [arena], 'PA', options.date, now);
-  expect(fits(game, { ...options, end: 1290 })).toBe(false);
   const time = vi.spyOn(Date, 'now').mockReturnValue(now);
   try {
     const plan = planDay({ places, hoods, options: { ...options, games: { [arena.id]: game } },
@@ -75,24 +76,34 @@ it('defaults to the current weekday at the destination across midnight', () => {
 });
 
 it('only includes a game liked in this deck, even when another game uses the same venue', () => {
-  const [game] = matches();
-  const games = { park: game };
-  expect(likedGame(undefined, games, { park: 'like' })).toEqual({});
-  for (const swipe of ['dislike', 'unseen']) expect(likedGame(game, games, { park: swipe })).toEqual({});
-  expect(likedGame(game, games, {})).toEqual({});
-  expect(likedGame({ ...game, instant: game.instant + 86400000 }, games, { park: 'like' })).toEqual({});
-  expect(likedGame(game, games, { park: 'like' })).toEqual(games);
+  const [game] = matches(), other = { ...game, instant: game.instant + 86400000 };
+  const answers = (swipe: 'like' | 'dislike' | 'unseen') => ({ [gameId(game)]: { game, swipe } });
+  expect(likedGames({}, [game])).toEqual([]);
+  for (const swipe of ['dislike', 'unseen'] as const) expect(likedGames(answers(swipe), [game])).toEqual([]);
+  expect(likedGames(answers('like'), [other])).toEqual([]);
+  expect(byVenue(likedGames(answers('like'), [other, game]))).toEqual({ park: game });
+});
+
+it('remembers a venue as liked if either of its games was, and forgets an undone answer', () => {
+  const [game] = matches(), other = { ...game, instant: game.instant + 1 };
+  const answers = { [gameId(game)]: { game, swipe: 'like' as const }, [gameId(other)]: { game: other, swipe: 'dislike' as const } };
+  expect(venueSwipe(answers, 'park')).toBe('like');
+  const { [gameId(game)]: _, ...undone } = answers;
+  expect(venueSwipe(undone, 'park')).toBe('dislike');
+  expect(venueSwipe({}, 'park')).toBeUndefined();
 });
 
 it('prioritizes games unless the person dislikes sports or rejected that venue', () => {
   const [park] = matches();
-  const arena = { ...park, venue: 'arena', start: park.start - 60 };
-  const games = { park, arena };
+  const arena = { ...park, venue: 'arena', start: park.start - 60 }, campus = { ...park, venue: 'campus', start: 600, league: 'football/college-football' };
+  const games = [park, arena];
   expect(priorityGames(games, [], {})).toEqual([arena, park]);
   expect(priorityGames(games, [], { park: 'like' })).toEqual([park, arena]);
   expect(priorityGames(games, [], {}, -.4)).toEqual([]);
   expect(priorityGames(games, [], { park: 'dislike' })).toEqual([arena]);
   expect(priorityGames(games, ['arena'], { park: 'dislike' })).toEqual([]);
+  // Three college games in the morning shouldn't crowd out the big leagues.
+  expect(priorityGames([campus, campus, campus, park], [], {})[0]).toEqual(park);
 });
 
 it('varies early game placement and spaces out additional games', () => {

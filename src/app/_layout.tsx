@@ -5,9 +5,10 @@ import { Outfit_600SemiBold } from '@expo-google-fonts/outfit/600SemiBold';
 import { useFonts } from 'expo-font';
 import { router, Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND } from '@/config/brand';
 import { leaveDraft, SaveAsk } from '@/features/draft';
@@ -19,6 +20,7 @@ import { startSync } from '@/store/sync';
 import { Compass, Newspaper, Route, User, Users } from '@/ui/icons';
 import { IN_APP, Press, Row, T } from '@/ui/kit';
 import { useFull } from '@/ui/full-screen';
+import { MOTION } from '@/ui/motion';
 import { useLayout, useTheme } from '@/ui/theme';
 // These read the link that opened the website, so they have to load before the router tidies the address bar.
 import '@/data/invite';
@@ -47,10 +49,23 @@ function Nav() {
   });
   if (wide) return <View accessibilityRole="tablist" style={{ width: 224, padding: 20, paddingTop: 30, gap: 6, backgroundColor: t.c.bg }}><T v="title" style={{ marginBottom: 20, marginLeft: 14, fontSize: 27 }}>{BRAND.name}</T>{items}</View>;
   return (
-    <View style={{ position: 'absolute', left: 0, right: 0, bottom: Math.max(12, inset.bottom), alignItems: 'center', pointerEvents: 'box-none' }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: Math.max(12, inset.bottom), alignItems: 'center' }}>
       <View accessibilityRole="tablist" style={[{ width: '92%', maxWidth: 440, backgroundColor: t.c.card, borderRadius: 34, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderColor: t.c.line }, t.shadow]}><Row gap={0}>{items}</Row></View>
     </View>
   );
+}
+/** The tab bar slides off when something fills the screen, and back again after. It's only gone once it's out of sight. On the web, `box-none` works as a prop and not as an inline style. */
+function Aside({ away, children }: { away: boolean; children: ReactNode }) {
+  const [here, setHere] = useState(!away), y = useSharedValue(away ? 1 : 0);
+  if (!away && !here) setHere(true);
+  useEffect(() => {
+    y.value = withTiming(away ? 1 : 0, { duration: MOTION.slow, easing: MOTION.inOut });
+    if (!away) return;
+    const id = setTimeout(() => setHere(false), MOTION.slow);
+    return () => clearTimeout(id);
+  }, [away, y]);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value * 130 }] }));
+  return here ? <View pointerEvents={away ? 'none' : 'box-none'} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 160, overflow: 'hidden' }}><Animated.View pointerEvents="box-none" style={[{ flex: 1 }, style]}>{children}</Animated.View></View> : null;
 }
 /** Reads saved data, then loads the cities it mentions, so every screen can count on them. */
 function useBoot() {
@@ -82,7 +97,7 @@ export default function Layout() {
             {TABS.map((x) => <Stack.Screen key={x.href} name={x.href.slice(1)} options={{ animation: 'none' }} />)}
           </Stack>
         </View>
-        {!wide && inApp && !full && <Nav />}
+        {!wide && inApp && <Aside away={full}><Nav /></Aside>}
       </View>
       <SaveAsk />
     </GestureHandlerRootView>

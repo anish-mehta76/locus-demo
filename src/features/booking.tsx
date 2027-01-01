@@ -6,8 +6,8 @@ import { clock, type DayOptions } from '@/logic/itinerary';
 import { bookedTour, tourUrl, type Game } from '@/logic/games';
 import type { Place } from '@/types';
 
-export function Booking({ venue, day, booking, change }: {
-  venue: Place; day: DayOptions; booking?: Game; change: (value?: Game) => void;
+export function Booking({ venue, day, booking, lost, change }: {
+  venue: Place; day: DayOptions; booking?: Game; /** They added a tour that these settings no longer allow. */ lost?: boolean; change: (value?: Game) => void;
 }) {
   const [start, setStart] = useState(Math.max(day.start, 600));
   const [minutes, setMinutes] = useState(60);
@@ -16,6 +16,7 @@ export function Booking({ venue, day, booking, change }: {
   if (!url && !booking) return null;
   return <Col gap={8}>
     <T v="item">{venue.name} · {day.date}</T>
+    {lost && <Muted>The tour you added doesn’t fit this date and these hours, so only the venue is in your day. Enter it again if your ticket is for another time.</Muted>}
     {booking ? <>
       <Muted>{booking.name} · {clock(booking.start)} to {clock(booking.start + booking.minutes)}</Muted>
       <Button kind="quiet" title="Keep just the venue" onPress={() => change()} />

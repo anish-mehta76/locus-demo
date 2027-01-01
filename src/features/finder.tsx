@@ -1,8 +1,8 @@
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { MOOD_LABEL, MOODS, TAG, tagOf, TAGS, type Tag } from '@/config/tags';
-import { hood } from '@/data';
-import { filterCount, findPlaces, newYorkNow, NO_FILTERS, SORT_LABEL, SORTS, type Filters, type Sort } from '@/logic/find';
+import { hood, loadedCities } from '@/data';
+import { filterCount, findPlaces, inSlices, newYorkNow, NO_FILTERS, readyToSearch, SORT_LABEL, SORTS, type Filters, type Sort } from '@/logic/find';
 import { steady, viewScore } from '@/logic/ratings';
 import { useStore, useWorld } from '@/store';
 import type { Place } from '@/types';
@@ -14,16 +14,23 @@ import { PlaceRow, SearchBox, TAG_ICON } from './shared';
 const DEEP = ['new-york-ny', 'westchester-ny', 'long-island-ny'], PRICES = ['Free', '$', '$$', '$$$', '$$$$'];
 const toggle = <X,>(list: X[], x: X) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
 
+const hoodName = (id: string) => { const h = hood(id); return `${h.name} ${h.borough ?? ''}`; };
 /** The state behind a searchable list, kept apart from how it looks so a map can show the same results. */
-export function useFinder(places: Place[], q?: string) {
+export function useFinder(places: Place[], q?: string, /** Kinds chosen somewhere else on the page. */ tags?: Tag[]) {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS), [sort, setSort] = useState<Sort>('best');
   const world = useWorld(), v = useStore((s) => s.view), checkins = useStore((s) => s.checkins), homeHood = useStore((s) => s.homeHood);
-  const f = useDeferredValue(useMemo(() => (q === undefined ? filters : { ...filters, q }), [filters, q])), home = hood(homeHood);
+  const f = useDeferredValue(useMemo(() => ({ ...filters, ...(q !== undefined && { q }), ...(tags && { tags }) }), [filters, q, tags])), home = hood(homeHood);
   const scores = useMemo(() => new Map<string, number>(), [world, v, places]); // eslint-disable-line react-hooks/exhaustive-deps -- scores change with the view
-  const found = useMemo(() => findPlaces(places, f, sort, {
-    scoreOf: (p) => { let s = scores.get(p.id); if (s === undefined) { const x = viewScore(world, p, v); scores.set(p.id, (s = x.score === null ? 6 : steady(x.score, x.count))); } return s; },
-    hoodName: (id) => { const h = hood(id); return `${h.name} ${h.borough ?? ''}`; }, been: new Set(checkins), from: home.lat ? home : undefined, now: newYorkNow(),
-  }), [places, f, sort, world, v, checkins, home, scores]);
+  // Scoring thousands of matches takes a second or more on a phone. Show them after a moment, score the rest in the background, then settle the order.
+  const [settled, settle] = useState(0), scoreNow = (p: Place) => { const x = viewScore(world, p, v), s = x.score === null ? 6 : steady(x.score, x.count); scores.set(p.id, s); return s; };
+  const { late, ...found } = useMemo(() => { const late: Place[] = []; let until = 0; return { late, ...findPlaces(places, f, sort, {
+    scoreOf: (p) => { const s = scores.get(p.id); if (s !== undefined) return s; until ||= performance.now() + 40; if (performance.now() < until) return scoreNow(p); late.push(p); return 6; },
+    hoodName, been: new Set(checkins), from: home.lat ? home : undefined, now: newYorkNow(),
+  }) }; }, [places, f, sort, world, v, checkins, home, scores, settled]); // eslint-disable-line react-hooks/exhaustive-deps -- scoreNow follows world and view
+  useEffect(() => (late.length ? inSlices(late, scoreNow, () => settle((n) => n + 1)) : undefined), [late]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A search box elsewhere on the page can reach every open city, so get those ready before the first word is typed.
+  const outside = q !== undefined, open = loadedCities().length;
+  useEffect(() => readyToSearch(outside ? loadedCities().flatMap((c) => c.places) : places, hoodName), [outside, open, places]);
   const canNear = !!home.lat && places.some((p) => p.cityId === home.cityId), canOpen = places.some((p) => DEEP.includes(p.cityId));
   const plain = !f.q.trim() && !f.tags.length && !filterCount(f) && sort === 'best';
   return { filters: f, typed: filters.q, setFilters, sort, setSort, found, canNear, canOpen, /** Nothing asked for yet. */ plain, homeName: home.name };
@@ -48,23 +55,33 @@ export function FinderBar({ finder: x, placeholder, search = true }: { finder: F
         </Row>
       </Row>
       <Sheet open={open === 'sort'} onClose={() => setOpen(null)} title="Sort by">
-        {SORTS.filter((k) => k !== 'near' || x.canNear).map((k) => <Press key={k} role="radio" selected={x.sort === k} label={SORT_LABEL[k]} onPress={() => { x.setSort(k); setOpen(null); }}><Row gap={14}><View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: x.sort === k ? 7 : 2, borderColor: x.sort === k ? t.c.ink : t.c.muted }} /><T v="item">{k === 'near' ? `Nearest to ${x.homeName}` : SORT_LABEL[k]}</T></Row></Press>)}
+        <SortChoices finder={x} onPick={() => setOpen(null)} />
       </Sheet>
       <Sheet open={open === 'filters'} onClose={() => setOpen(null)} title="Filters">
-        <Col gap={8}><T v="item">Good for</T><Row wrap>{MOODS.filter((m) => m !== 'free' && (m !== 'outside' || x.canOpen)).map((m) => <Chip key={m} role="checkbox" title={MOOD_LABEL[m]} on={x.filters.moods.includes(m)} onPress={() => set({ moods: toggle(x.filters.moods, m) })} />)}</Row></Col>
-        <Col gap={8}><T v="item">Price</T><Row wrap>{PRICES.map((p, i) => <Chip key={p} role="checkbox" title={p} on={x.filters.prices.includes(i)} onPress={() => set({ prices: toggle(x.filters.prices, i) })} />)}</Row></Col>
-        <Col gap={8}><T v="item">Only show</T><Row wrap>
-          {x.canOpen && <Chip role="checkbox" title="Open now" on={x.filters.openNow} onPress={() => set({ openNow: !x.filters.openNow })} />}
-          <Chip role="checkbox" title="Well known" on={x.filters.known} onPress={() => set({ known: !x.filters.known })} />
-          <Chip role="checkbox" title="Places I haven’t been" on={x.filters.fresh} onPress={() => set({ fresh: !x.filters.fresh })} />
-        </Row>{x.filters.openNow && <Muted>Open now only counts places whose hours we have confirmed, so some open ones will be missing.</Muted>}</Col>
+        <FilterChoices finder={x} />
         <Button title={`Show ${x.found.list.length.toLocaleString('en-US')} ${x.found.list.length === 1 ? 'place' : 'places'}`} onPress={() => setOpen(null)} />
         {n > 0 && <Button kind="quiet" title="Clear filters" onPress={() => x.setFilters((f) => ({ ...NO_FILTERS, q: f.q, tags: f.tags }))} />}
       </Sheet>
     </Col>
   );
 }
-function TagChip({ tag, n, on, onPress }: { tag: Tag; n: number; on: boolean; onPress: () => void }) {
+export function SortChoices({ finder: x, onPick }: { finder: Finder; onPick?: () => void }) {
+  const t = useTheme();
+  return <>{SORTS.filter((k) => k !== 'near' || x.canNear).map((k) => <Press key={k} role="radio" selected={x.sort === k} label={SORT_LABEL[k]} onPress={() => { x.setSort(k); onPick?.(); }}><Row gap={14}><View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: x.sort === k ? 7 : 2, borderColor: x.sort === k ? t.c.ink : t.c.muted }} /><T v="item">{k === 'near' ? `Nearest to ${x.homeName}` : SORT_LABEL[k]}</T></Row></Press>)}</>;
+}
+export function FilterChoices({ finder: x }: { finder: Finder }) {
+  const set = (p: Partial<Filters>) => x.setFilters((f) => ({ ...f, ...p }));
+  return <>
+    <Col gap={8}><T v="item">Good for</T><Row wrap>{MOODS.filter((m) => m !== 'free' && (m !== 'outside' || x.canOpen)).map((m) => <Chip key={m} role="checkbox" title={MOOD_LABEL[m]} on={x.filters.moods.includes(m)} onPress={() => set({ moods: toggle(x.filters.moods, m) })} />)}</Row></Col>
+    <Col gap={8}><T v="item">Price</T><Row wrap>{PRICES.map((p, i) => <Chip key={p} role="checkbox" title={p} on={x.filters.prices.includes(i)} onPress={() => set({ prices: toggle(x.filters.prices, i) })} />)}</Row></Col>
+    <Col gap={8}><T v="item">Only show</T><Row wrap>
+      {x.canOpen && <Chip role="checkbox" title="Open now" on={x.filters.openNow} onPress={() => set({ openNow: !x.filters.openNow })} />}
+      <Chip role="checkbox" title="Well known" on={x.filters.known} onPress={() => set({ known: !x.filters.known })} />
+      <Chip role="checkbox" title="Places I haven’t been" on={x.filters.fresh} onPress={() => set({ fresh: !x.filters.fresh })} />
+    </Row>{x.filters.openNow && <Muted>Open now only counts places whose hours we have confirmed, so some open ones will be missing.</Muted>}</Col>
+  </>;
+}
+export function TagChip({ tag, n, on, onPress }: { tag: Tag; n: number; on: boolean; onPress: () => void }) {
   const t = useTheme(), Icon = TAG_ICON[tag], [bg, fg] = TAG[tag][t.dark ? 'dark' : 'light'];
   return <Press role="checkbox" selected={on} label={`${TAG[tag].many}, ${n}`} onPress={onPress} style={{ paddingHorizontal: 14, borderRadius: t.pill, backgroundColor: on ? fg : bg }}><Row gap={7}><Icon size={15} color={on ? bg : fg} strokeWidth={2.4} /><T v="small" bold color={on ? bg : fg}>{TAG[tag].many} {n.toLocaleString('en-US')}</T></Row></Press>;
 }

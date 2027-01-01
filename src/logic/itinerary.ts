@@ -1,4 +1,4 @@
-import { fits, type Game } from './games';
+import { fits, runsLate, type Game } from './games';
 import { ARC, COMFORTABLE, MEMORABLE, PACE, UNEXPECTED } from '@/config/arc';
 import { BUDGETS, MEALS, PRICE_USD, ROUTE, SCOPES, SEARCH } from '@/config/rules';
 import type { Company, Hood, LatLng, Place, TravelMode } from '@/types';
@@ -48,14 +48,18 @@ type State = { t: number; at?: LatLng; stops: Stop[]; places: Place[]; areas: st
 const budgetOf = (o: DayOptions) => BUDGETS[o.budget];
 const travelCap = (o: DayOptions) => (o.end - o.start) * rulesFor(o).maxTravelShare;
 
+const isGame = (p: Place, o: DayOptions) => !!o.games?.[p.id] && !o.games[p.id].tour;
+const gameTonight = (s: State, o: DayOptions) => Object.values(o.games ?? {}).some(g => !g.tour && g.start >= MEALS.dinner.from + 45 && s.t <= g.start && !s.stops.some(x => x.placeId === g.venue));
 /** Adds a stop if every rule allows it; otherwise returns null. The single source of truth for "is this plan possible". */
 function visit(s: State, p: Place, o: DayOptions, tt: TravelTime): State | null {
   const previous = s.places[s.places.length - 1];
-  const pause = passingStop(previous, p);
+  // Nobody breaks off a walk for a three-hour game and then picks it up again.
+  const pause = isGame(p, o) ? null : passingStop(previous, p);
   return (pause && schedule(s, p, o, tt, pause)) || schedule(s, p, o, tt);
 }
 function schedule(s: State, p: Place, o: DayOptions, tt: TravelTime, resume?: Pause): State | null {
-  if (s.places.includes(p) || p.closedDays.includes(o.weekday)) return null;
+  const game = o.games?.[p.id];
+  if (s.places.includes(p) || (!game && p.closedDays.includes(o.weekday))) return null;
   // The waypoints form one experience. Do not schedule them again as separate visits.
   if (s.places.some(x => x.waypoints?.includes(p.id) || p.waypoints?.includes(x.id))) return null;
   const area = s.areas[s.areas.length - 1];
@@ -64,19 +68,20 @@ function schedule(s: State, p: Place, o: DayOptions, tt: TravelTime, resume?: Pa
   const depart = s.t - (resume?.remaining ?? 0), linger = previous && !resume ? lingerOf(o) : 0;
   const go = resume ? resume.back : s.at ? tt(s.at, p, o.travel) : 0;
   if (s.stops.length && go > rulesFor(o).maxLegMinutes) return null;
-  const game = o.games?.[p.id];
   if (game && (game.venue !== p.id || !fits(game, o) || depart + linger + go > game.start || game.instant <= Date.now())) return null;
   let at = game ? game.start : up5(Math.max(depart + linger + go, p.open));
   let meal: Stop['meal'];
+  // With a game that night, a slow afternoon and then dinner beats running out of things to do and skipping dinner.
+  const patience = gameTonight(s, o) ? ROUTE.maxWait * 4 : ROUTE.maxWait;
   if (isMeal(p)) {
     const had = s.stops.map((x) => x.meal);
-    const slot = (['lunch', 'dinner'] as const).find((m) => !had.includes(m) && at <= MEALS[m].to && at >= MEALS[m].from - ROUTE.maxWait);
+    const slot = (['lunch', 'dinner'] as const).find((m) => !had.includes(m) && at <= MEALS[m].to && at >= MEALS[m].from - (m === 'dinner' ? patience : ROUTE.maxWait));
     if (!slot) return null;
     at = Math.max(at, MEALS[slot].from);
     meal = slot;
   }
   const wait = at - depart - linger - go;
-  if (!game && wait > ROUTE.maxWait) return null;
+  if (!game && wait > (meal === 'dinner' ? patience : ROUTE.maxWait)) return null;
   const leave = at + (game?.minutes ?? p.minutes);
   const exit = resume ? leavesAt(previous) : leavesAt(p);
   const finishAt = leave + (resume ? resume.remaining + resume.back : 0);
@@ -84,7 +89,7 @@ function schedule(s: State, p: Place, o: DayOptions, tt: TravelTime, resume?: Pa
   const home = o.endPoint ? tt(exit, o.endPoint, o.travel) : 0;
   const travel = s.travel + go + (resume?.back ?? 0);
   const spend = s.spend + PRICE_USD[p.price];
-  if ((!game && leave > p.close) || finishAt + home > o.end || travel + home > travelCap(o) || spend > budgetOf(o)) return null;
+  if ((!game && leave > p.close) || (finishAt + home > o.end && !isGame(p, o)) || travel + home > travelCap(o) || spend > budgetOf(o)) return null;
   const prior = resume ? [...s.stops.slice(0, -1), { ...s.stops[s.stops.length - 1], leave: depart }] : s.stops;
   return {
     t: finishAt, at: exit, travel, spend, wait: s.wait + wait, places: [...s.places, p],
@@ -161,11 +166,23 @@ function within(hoods: Hood[], o: DayOptions, tt: TravelTime) {
 }
 export const stopTarget = (o: DayOptions) => Math.max(2, Math.min(ROUTE.maxStops, Math.round((o.end - o.start) / (o.company ? PACE[o.company].minutesPerStop : ROUTE.minutesPerStop))));
 
+/** Games in the day's options that could be part of it. Being there means someone said yes to them. */
+export const gamesIn = (places: Place[], o: DayOptions) => Object.values(o.games ?? {}).filter(g => fits(g, o) && places.some(p => p.id === g.venue)).sort((a, b) => a.start - b.start);
+/** Builds the day around the games someone said yes to: as many as can be done together, and none if no day has room for one. */
+export function planDay(input: PlanInput): Plan | null {
+  const { places, options: o, mustInclude = [] } = input, games = gamesIn(places, o).filter(g => !mustInclude.includes(g.venue));
+  const sets = games.reduce<Game[][]>((all, g) => [...all, ...all.filter(set => set.every(x => x.start + x.minutes <= g.start)).map(set => [...set, g])], [[]]);
+  for (const set of sets.filter(x => x.length).sort((a, b) => b.length - a.length)) {
+    const plan = dayWith({ ...input, mustInclude: [...mustInclude, ...set.map(g => g.venue)] });
+    if (plan) return plan;
+  }
+  return dayWith(input);
+}
 /**
  * Picks areas first, then fills each one before moving on. For each area sequence it keeps the
  * best partial days at every step (a beam search), so it weighs whole days, not single places.
  */
-export function planDay({ places, hoods, scoreOf, options: o, mustInclude = [], travelTime: tt = estimateTravel }: PlanInput): Plan | null {
+function dayWith({ places, hoods, scoreOf, options: o, mustInclude = [], travelTime: tt = estimateTravel }: PlanInput): Plan | null {
   places = places.filter(p => p.kind !== 'stadium' || mustInclude.includes(p.id) || o.games?.[p.id]);
   const score = new Map(places.map((p) => [p.id, scoreOf(p) + (o.surprise ? (isUnexpected(p) ? ARC.surprise : 0) - ARC.known * p.fame : 0)]));
   const required = places.filter(p => mustInclude.includes(p.id));
@@ -213,7 +230,8 @@ export function planDay({ places, hoods, scoreOf, options: o, mustInclude = [], 
       const next = new Map<string, { s: State; v: number }>();
       for (const { s } of beam) {
         const owed = mealsNeeded(o).filter((m) => !s.stops.some((x) => x.meal === m)).length;
-        const mealsOnly = target - s.places.length <= owed; // keep room for meals still to come
+        const ahead = required.filter(p => isGame(p, o) && !s.places.includes(p)).length;
+        const mealsOnly = target - s.places.length <= owed + ahead; // keep room for meals and games still to come
         const i = s.areas.length ? order.indexOf(s.areas[s.areas.length - 1]) : -1;
         const open = [...(i >= 0 ? pool.get(order[i])! : []), ...(order[i + 1] ? pool.get(order[i + 1])! : [])];
         const last = s.places[s.places.length - 1];
@@ -290,7 +308,7 @@ export function layOut(stops: Place[], o: DayOptions, stays: Record<string, numb
   const out: Stop[] = [];
   for (const p of stops) {
     const previous = stops[out.length - 1];
-    const resume = passingStop(previous, p, previous && stays[previous.id]) ?? undefined;
+    const resume = (isGame(p, o) ? null : passingStop(previous, p, previous && stays[previous.id])) ?? undefined;
     if (resume) { t -= resume.remaining; out[out.length - 1].leave = t; }
     const go = resume ? resume.back : at ? tt(at, p, o.travel) : 0;
     let arrive = up5(t + go + (previous && !resume ? lingerOf(o) : 0));
@@ -311,8 +329,8 @@ export function layOut(stops: Place[], o: DayOptions, stays: Record<string, numb
 export function problems(s: Stop, p: Place, o: DayOptions): string[] {
   const sure = p.hoursKnown ? '' : 'probably ';
   return [
-    s.game ? (!fits(s.game, o) || s.arrive !== s.game.start ? 'Event no longer fits this day.' : '') : p.closedDays.includes(o.weekday) ? `${p.hoursKnown ? 'Closed' : 'Probably closed'} that day` : s.arrive < p.open ? `It ${sure}opens at ${clock(p.open)}` : s.leave > p.close ? `It ${sure}closes at ${clock(p.close)}` : '',
-    s.leave > o.end ? 'Runs past the end of your day' : '',
+    s.game ? (!fits(s.game, o) ? 'Event no longer fits this day.' : s.arrive !== s.game.start ? `It starts at ${clock(s.game.start)}, before you’d get there` : '') : p.closedDays.includes(o.weekday) ? `${p.hoursKnown ? 'Closed' : 'Probably closed'} that day` : s.arrive < p.open ? `It ${sure}opens at ${clock(p.open)}` : s.leave > p.close ? `It ${sure}closes at ${clock(p.close)}` : '',
+    s.leave > o.end ? (s.game && runsLate(s.game, o) ? `Ends around ${clock(s.leave)}, after your ${clock(o.end)} finish` : 'Runs past the end of your day') : '',
     s.travelFromPrev > 45 ? `A long way from the stop before: ${s.travelFromPrev} min` : '',
   ].filter(Boolean);
 }

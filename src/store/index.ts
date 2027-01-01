@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { categoryOf, cityOfPlace, hood, loadCity, place, placesIn } from '@/data';
+import { categoryOf, cityOfPlace, coreCount, hood, loadCity, place, placesIn } from '@/data';
 import { FRIENDS, sampleRatings, sampleUser } from '@/data/people';
 import { firstWants } from '@/logic/visits';
 import type { DayOptions, Plan } from '@/logic/itinerary';
@@ -141,8 +141,8 @@ export function stampUndated() {
 export const citiesInUse = (d: Data) => [...new Set([...(d.onboarded ? [d.homeHood.split(':')[0]] : []), ...savedPlaces(d).map(cityOfPlace), ...d.trips.map((t) => t.cityId), ...(d.draft ? [d.draft.cityId] : [])])];
 
 export function visitedIn(checkins: string[], hoodId: string) {
-  const all = new Set(placesIn([hoodId]).map((p) => p.id));
-  return statusFor(checkins.filter((c) => all.has(c)).length, all.size || hood(hoodId).count);
+  const been = checkins.filter((c) => place(c)?.hoodId === hoodId).length, total = coreCount(hoodId) || hood(hoodId).count;
+  return statusFor(Math.min(been, total), total);
 }
 /** A plan by id, saved or still a draft. */
 export const useTrip = (id: string) => useStore((s) => (s.draft?.id === id ? s.draft : s.trips.find((t) => t.id === id)));
