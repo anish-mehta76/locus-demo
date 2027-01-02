@@ -26,6 +26,7 @@ export function dayWord(date: string, today: string) {
 }
 /** "the Bruins at 7 pm". The home side is the one whose city this is, so its city can go unsaid. */
 export function gameWord(g: Game, cityName: string) {
+  if (g.show) return `${g.name} at ${shortClock(g.start)}`;
   const home = g.name.split(' at ').pop()!, short = home.startsWith(`${cityName} `) && !g.league?.includes('college') && !g.league?.startsWith('soccer') ? home.slice(cityName.length + 1) : home;
   return `${g.league?.startsWith('soccer') || g.tour ? '' : 'the '}${short} at ${shortClock(g.start)}`;
 }

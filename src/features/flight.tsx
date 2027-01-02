@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import { useStill } from '@/ui/look';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cityData, loadCity, loadOutlines } from '@/data';
 import type { OutlinesFile } from '@/data/format';
@@ -15,7 +16,7 @@ import { FlightScene } from './flight-scene';
 
 /** The trip across the map, or a look around town when you're already there. The destination's places load underneath while this plays. */
 export function Flight({ from, spot, to, short, load, onDone, onCancel }: { from: City; /** The home neighborhood, where a short trip starts. */ spot: Hood; to: City; short?: boolean; load: () => Promise<unknown>; onDone: () => void; onCancel: () => void }) {
-  const t = useTheme(), reduced = useReducedMotion(), { width: W, height: H } = useWindowDimensions(), inset = useSafeAreaInsets();
+  const t = useTheme(), reduced = useStill(), { width: W, height: H } = useWindowDimensions(), inset = useSafeAreaInsets();
   const distance = km(from, to), still = reduced, same = from.id === to.id, local = distance < LOCAL_KM;
   const by = same ? 'home' : distance > 400 ? 'plane' : distance > 30 ? 'train' : distance > 3 ? 'bus' : 'walk';
   const [landed, setLanded] = useState(false), [over, setOver] = useState(''), [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');

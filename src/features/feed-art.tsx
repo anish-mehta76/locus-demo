@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { Easing, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import { useStill } from '@/ui/look';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 import type { Tag } from '@/config/tags';
 import { tap } from '@/ui/motion';
@@ -15,7 +16,7 @@ const ACircle = Animated.createAnimatedComponent(Circle);
 
 /** A card that springs in and plays its picture once, then again when it's touched. */
 export function PlayCard({ label, onPress, i = 0, style, children }: { label: string; onPress: () => void; i?: number; style?: StyleProp<ViewStyle>; children: (k: K) => ReactNode }) {
-  const t = useTheme(), still = useReducedMotion(), k = useSharedValue(still ? 1 : 0), come = useSharedValue(still ? 1 : 0), down = useSharedValue(0), [focus, setFocus] = useState(false);
+  const t = useTheme(), still = useStill(), k = useSharedValue(still ? 1 : 0), come = useSharedValue(still ? 1 : 0), down = useSharedValue(0), [focus, setFocus] = useState(false);
   const play = () => { if (still) return; k.value = 0; k.value = withTiming(1, { duration: 900, easing: Easing.out(Easing.cubic) }); };
   useEffect(() => {
     if (still) { k.value = 1; come.value = 1; return; }

@@ -24,6 +24,9 @@ do $$ begin create role authenticated; exception when duplicate_object then null
 \i supabase/migrations/0016_limits.sql
 \i supabase/migrations/0017_reports.sql
 \i supabase/migrations/0018_photo_room.sql
+\i supabase/migrations/0019_expert.sql
+\i supabase/migrations/0020_votes.sql
+\i supabase/migrations/0021_events.sql
 grant usage on schema public, auth to authenticated, anon;
 create function u(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-00000000000' || n)::uuid $$;
 insert into auth.users select u(n) from generate_series(1, 7) n;

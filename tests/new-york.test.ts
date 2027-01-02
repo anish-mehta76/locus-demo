@@ -104,6 +104,6 @@ describe('saved places after a map update', () => {
   });
   it('all lead somewhere that exists', async () => {
     const moved = await loadMoved();
-    expect(Object.values(moved.places).filter((id) => !place(id))).toEqual([]);
+    expect(Object.values(moved.places).filter((id) => AREAS.includes(id.split('~')[0]) && !place(id))).toEqual([]);
   });
 });

@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { city, cityData, CITIES, hoodWord, loadCity, loadedCities, searchCities, stateName, type CityData } from '@/data';
+import { city, CITIES, hoodWord, loadCity, stateName, type CityData } from '@/data';
 import { citiesNear } from '@/data/location';
 import { STATE_NAMES } from '@/data/state-names';
+import { POPULAR } from '@/logic/find-city';
 import { useStore } from '@/store';
 import type { City, Place } from '@/types';
 import { CityBanner } from '@/ui/city-banner';
@@ -11,41 +12,25 @@ import { ChevronRight, MapPin, Search } from '@/ui/icons';
 import { Button, Chip, Col, Input, Muted, Press, Row, Section, T } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
 import { USMap } from '@/ui/us-map';
-import { FinderBar, FinderResults, useFinder } from './finder';
 import { FriendGuides } from './friend-guides';
 import { FriendsSaved } from './overlap';
 import { Fold } from './places-panel';
-import { cityLine, CityResults, CityRow, HoodPicker, SampleNote } from './shared';
+import { SearchFound } from './search-found';
+import { CityResults, CityRow, HoodPicker, SampleNote } from './shared';
 
-const NONE: Place[] = [], NYC = 'new-york-ny';
 /** The next cities over, closest first. */
 const closeTo = (id: string, limit: number) => citiesNear(city(id), 60, limit + 1).filter((c) => c.id !== id).slice(0, limit);
-const BIGGEST = CITIES.filter((c) => c.id !== 'shanghai').sort((a, b) => b.population - a.population).slice(0, 9);
-const BOROUGHS = ['Manhattan', 'Brooklyn', 'Queens', 'The Bronx', 'Staten Island'];
+const BIGGEST = POPULAR.slice(0, 9).map(city);
 type Go = { onCity: (id: string, borough?: string) => void; onHood: (id: string) => void };
 
 /** Cities by name anywhere; neighborhoods and places in this city, the next ones over and any already opened. */
 export function ExploreSearch({ cityId, onCity, onHood, onPlace }: Go & { cityId: string; onPlace: (p: Place) => void }) {
-  const [q, setQ] = useState(''), k = q.trim().toLowerCase(), [, opened] = useState(0), [where, setWhere] = useState<string | null>(null);
-  useEffect(() => { let on = true; Promise.allSettled([cityId, ...closeTo(cityId, 2).map((c) => c.id)].map(loadCity)).then(() => { if (on) opened((n) => n + 1); }); return () => { on = false; }; }, [cityId]);
-  const ready = [...loadedCities()].sort((a, b) => Number(b.city.id === cityId) - Number(a.city.id === cityId)), openKey = ready.map((c) => c.city.id).join(), asked = where && cityData(where) ? where : null;
-  const pool = useMemo(() => openKey.split(',').filter((id) => !asked || id === asked).flatMap((id) => cityData(id)?.places ?? []), [openKey, asked]);
-  // One letter matches nearly everything, and scoring tens of thousands of places for it would freeze a phone.
-  const finder = useFinder(k.length > 1 ? pool : NONE, q);
-  const hoods = useMemo(() => (k.length > 1 ? openKey.split(',').flatMap((id) => cityData(id)?.hoods ?? []).filter((h) => h.name.toLowerCase().includes(k)).slice(0, 6) : []), [k, openKey]);
-  const boroughs = k.length > 2 && cityData(NYC) ? BOROUGHS.filter((b) => b.toLowerCase().includes(k)) : [];
+  const [q, setQ] = useState(''), [load, opened] = useState(0), [failed, setFailed] = useState(false);
+  useEffect(() => { let on = true; Promise.allSettled([cityId, ...closeTo(cityId, 2).map((c) => c.id)].map(loadCity)).then(([mine]) => { if (on) { opened((n) => n + 1); setFailed(mine.status === 'rejected'); } }); return () => { on = false; }; }, [cityId]);
   return (
     <Col gap={22}>
       <Input label="Search a city, neighborhood or place" placeholder="A city, a neighborhood, or “ramen”" value={q} onChangeText={setQ} autoCorrect={false} autoFocus returnKeyType="search" />
-      {!!k && <>
-        {boroughs.map((b) => <CityRow key={b} c={{ ...city('new-york-ny'), name: b }} note="New York City" onPress={() => onCity('new-york-ny', b)} />)}
-        {(!boroughs.length || searchCities(q).length > 0) && <CityResults q={q} quiet={finder.found.list.length > 0} onPick={(c) => onCity(c.id)} />}
-        {!!hoods.length && <Section title="Neighborhoods"><View>{hoods.map((h) => <Press key={h.id} label={h.name} onPress={() => onHood(h.id)} style={{ minHeight: 56 }}><T v="item">{h.name}</T><Muted>{h.borough ? `${h.borough}, ` : ''}{city(h.cityId).name}</Muted></Press>)}</View></Section>}
-        {k.length > 1 && <Section title="Places">
-          {ready.length > 1 && <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}><Chip title="Everywhere" on={!asked} onPress={() => setWhere(null)} />{ready.map((c) => <Chip key={c.city.id} title={c.city.name} on={asked === c.city.id} onPress={() => setWhere(c.city.id)} />)}</ScrollView>}
-          <FinderBar finder={finder} search={false} /><FinderResults finder={finder} withCity group={false} onPick={onPlace} />
-        </Section>}
-      </>}
+      {q.trim() ? <SearchFound q={q} from={cityId} load={load} bar failed={failed} onCity={onCity} onHood={onHood} onPlace={onPlace} /> : <CityResults q="" onPick={(c) => onCity(c.id)} />}
     </Col>
   );
 }
@@ -82,7 +67,7 @@ export function ExploreWhere({ here, onSearch, cityId, borough, data, waiting, o
 export function ExploreCountry({ from, onSearch, onCity, onHood }: Go & { from: City; onSearch: () => void }) {
   const checkins = useStore((s) => s.checkins), [state, setState] = useState(from.id === 'shanghai' ? 'NY' : from.state), [all, setAll] = useState(false);
   const been = useMemo(() => [...new Set(checkins.map((c) => CITIES.find((x) => x.id === c.split('~')[0])?.state ?? ''))], [checkins]);
-  const here = CITIES.filter((c) => c.state === state), pick = (code: string) => { setState(code); setAll(false); }, abroad = CITIES[CITIES.length - 1];
+  const here = CITIES.filter((c) => c.state === state), pick = (code: string) => { setState(code); setAll(false); };
   return (
     <Col gap={18}>
       <Button kind="quiet" title="Search all of them" onPress={onSearch} />
@@ -92,7 +77,6 @@ export function ExploreCountry({ from, onSearch, onCity, onHood }: Go & { from: 
         <View>{(all ? here : here.slice(0, 5)).map((c) => <CityRow key={c.id} c={c} onPress={() => onCity(c.id)} />)}</View>
         {!all && here.length > 5 && <Button kind="quiet" title={`Show all ${here.length}`} onPress={() => setAll(true)} />}
       </Section>
-      <Section title="Further out"><CityRow c={abroad} note={`${cityLine(abroad)} (demo)`} onPress={() => onCity(abroad.id)} /></Section>
     </Col>
   );
 }

@@ -11,7 +11,7 @@ import { factLine, KindDot } from './shared';
 /** Someone on a list. They may be nobody's friend here, so this goes by the name the list came with. */
 export function Face({ who, size = 40, ring }: { who: Person; size?: number; ring?: boolean }) {
   const t = useTheme(), fills = [t.art.hot, t.art.mid, t.art.sun, t.art.near, t.art.far], n = [...who.id].reduce((s, c) => s + c.charCodeAt(0), 0) % 5;
-  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: fills[n], alignItems: 'center', justifyContent: 'center', borderWidth: ring ? 2 : 0, borderColor: t.c.bg }}><T color={n === 2 || n === 4 ? t.art.dark : t.art.light} style={{ fontFamily: t.font.head, fontSize: size * 0.42, lineHeight: size * 0.56 }}>{([...who.name][0] ?? '?').toUpperCase()}</T></View>;
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: fills[n], alignItems: 'center', justifyContent: 'center', borderWidth: ring ? 2 : 0, borderColor: t.c.bg }}><T color={n === 3 ? t.art.light : t.art.dark} style={{ fontFamily: t.font.head, fontSize: size * 0.42, lineHeight: size * 0.56 }}>{([...who.name][0] ?? '?').toUpperCase()}</T></View>;
 }
 export function Faces({ people, size = 36, most = 6 }: { people: Person[]; size?: number; most?: number }) {
   const t = useTheme(), more = people.length - most;

@@ -7,6 +7,8 @@ export const supabase = url && key ? createClient(url, key, { auth: { storage, p
 export const ACCOUNTS = !!supabase;
 /** The public website is built with this off. Whoever builds the app, the server still answers only the people it lists. */
 export const GOOGLE = ACCOUNTS && process.env.EXPO_PUBLIC_GOOGLE !== 'off';
+/** Concerts and shows in plans. Off unless it's switched on, since the server needs a Ticketmaster key first. */
+export const EVENTS = ACCOUNTS && process.env.EXPO_PUBLIC_EVENTS === 'on';
 
 export type Remote<D> = { rev: number; /** How often this account has started over. */ resets?: number; username: string; onboarded: boolean; data: D };
 /** Another device saved since this one last looked. */

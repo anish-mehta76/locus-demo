@@ -7,7 +7,7 @@ import { firstWants } from '@/logic/visits';
 import type { DayOptions, Plan } from '@/logic/itinerary';
 import { evidenceFrom, learnKinds, learnTaste, signalsFrom, tasteTrend, type Evidence, type History } from '@/logic/learn';
 import type { Synced } from '@/logic/merge';
-import { bucketOf, emptyRanking, ordered, scoreOf, type Ranking } from '@/logic/ranking';
+import { bucketOf, emptyRanking, ordered, remove, scoreOf, type Ranking } from '@/logic/ranking';
 import type { ViewChoice, World } from '@/logic/ratings';
 import type { ScoreInput } from '@/logic/score';
 import { isExpert, statusFor } from '@/logic/status';
@@ -23,6 +23,8 @@ export type Trip = {
   /** The friend whose guide this started from. */ from?: string;
   /** Friends coming along, whose tastes count too. */ party?: string[];
   /** The name on the link this was copied from. */ sharedBy?: string;
+  /** What they said about each stop once the day was over, by place, and whether they've had enough of being asked. */ after?: Record<string, 'went' | 'missed'>; reviewed?: boolean;
+  /** They asked to be reminded about this one. */ remind?: boolean;
 };
 export type Data = {
   onboarded: boolean; name: string; homeHood: string; favorites: string[]; least: string[]; swipes: Record<string, Swipe>;
@@ -46,6 +48,7 @@ type Actions = {
   set(p: Partial<Data>): void;
   swipe(id: string, s?: Swipe): void;
   checkIn(id: string): void;
+  /** Takes back having been somewhere, with its visits and rank. Journal entries and tips are things they wrote, so those stay. */ uncheck(id: string): void;
   /** Went back to somewhere they'd been. */ revisit(id: string): void;
   /** Answered "which would you go back to?" */ prefer(win: string, lose: string): void;
   toggleWant(id: string): void;
@@ -86,6 +89,10 @@ export const useStore = create<Data & Actions>()(persist((set) => ({
   set: (p) => set((d) => ({ ...p, ...stamp(d, p) })),
   swipe: (id, s) => set((d) => { const swipes = { ...d.swipes }; if (s) swipes[id] = s; else delete swipes[id]; return { swipes, ...stamp(d, { swipes }) }; }),
   checkIn: (id) => set((d) => (d.checkins.includes(id) ? d : { checkins: [...d.checkins, id], wants: d.wants.filter((x) => x !== id), when: { ...d.when, [id]: Date.now() }, visits: { ...d.visits, [id]: [Date.now()] } })),
+  uncheck: (id) => set((d) => {
+    const { [id]: _, ...visits } = d.visits, { [id]: __, ...when } = d.when;
+    return { checkins: d.checkins.filter((x) => x !== id), visits, when, ranking: remove(d.ranking, id), duels: d.duels.filter((x) => x.win !== id && x.lose !== id) };
+  }),
   // Someone may have first been before visits were kept, so that one still counts as the first.
   revisit: (id) => set((d) => ({ visits: { ...d.visits, [id]: [...(d.visits[id] ?? [d.when[id] ?? Date.now()]), Date.now()] } })),
   prefer: (win, lose) => set((d) => {

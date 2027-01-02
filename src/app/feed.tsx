@@ -9,6 +9,7 @@ import { FeedSearch } from '@/features/feed-search';
 import { FeedTop } from '@/features/feed-top';
 import { Avatar } from '@/features/shared';
 import { Shelf } from '@/features/shelf';
+import { TodayCard } from '@/features/day-now';
 import { TryNext } from '@/features/try-next';
 import { FILTERS, type Filter } from '@/logic/feed';
 import { useStore, useWorld } from '@/store';
@@ -25,6 +26,7 @@ export default function Feed() {
     <Page max={680}>
       <Col gap={14}><FeedTop q={q} onSearch={setQ} />{!q.trim() && !!friends && <Faces />}</Col>
       {q.trim() ? <FeedSearch q={q} /> : <>
+        <TodayCard />
         <InviteCard />
         <Col gap={16}>
           {!!friends && <Showing filter={filter} onPick={setFilter} />}

@@ -99,9 +99,9 @@ describe('without an account', () => {
   });
   it('keeps a list on the device, and lets go of it when someone signs in', async () => {
     const id = (await startList({ title: ' Weekend ', cityId: 'chicago-il', starts: null, days: 2, friends: friends.map((f) => ({ id: f.id, name: f.name })) }))!, now = () => useSamples.getState().lists[0];
-    expect(now()).toMatchObject({ id, title: 'Weekend', owner: 'me' }); expect(now().items).toHaveLength(4);
+    expect(now()).toMatchObject({ id, title: 'Weekend', owner: 'me' }); expect(now().items).toHaveLength(6);
     const p = cityData('chicago-il')!.places.find((x) => !now().items.some((i) => i.placeId === x.id))!;
-    expect(await change(id, { do: 'add', place: p.id })).toBe(''); expect(now().items).toHaveLength(5);
+    expect(await change(id, { do: 'add', place: p.id })).toBe(''); expect(now().items).toHaveLength(7);
     expect(await joinSharedList('abcdefghijklmnop')).toBeNull(); expect(db.call).not.toHaveBeenCalled();
     useStore.getState().set({ account: { owner: 'u1', base: null, rev: 0 } }); expect(useSamples.getState().lists).toEqual([]);
   });

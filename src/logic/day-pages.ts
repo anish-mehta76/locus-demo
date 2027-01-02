@@ -1,6 +1,7 @@
 import { PRICE_USD } from '@/config/rules';
 import type { Place, TravelMode } from '@/types';
 import { runsLate } from './games';
+import { checkNote } from './hours';
 import { clock, problems, type DayOptions, type Plan, type Stop } from './itinerary';
 
 /** The page a sideways scroll is resting on, or closest to. */
@@ -44,6 +45,19 @@ export const lateNote = (s: Pick<Stop, 'game' | 'leave'>, o: Pick<DayOptions, 'e
 export const wrongWith = (s: Stop, p: Place, o: DayOptions) => problems(s, p, o).filter((x) => x !== lateNote(s, o));
 /** Time left over before the next stop, once the travel is taken out. */
 export const wander = (s: Stop, next?: Stop) => (next ? next.arrive - s.leave - next.travelFromPrev - (s.resume ? s.resume.remaining + s.resume.back : 0) : 0);
+
+/** For a day we built that stops well before the time asked for. Small towns shut early, and a small budget runs out. */
+export function earlyNote(plan: Plan, o: Pick<DayOptions, 'end' | 'budget'>): string | undefined {
+  const last = plan.stops[plan.stops.length - 1], done = last && last.leave + (last.resume ? last.resume.remaining + last.resume.back : 0) + plan.travelToEnd;
+  return last && o.end - done > 90 ? `Done by ${hour(done)}${o.budget === 'low' ? ', to stay in budget' : ', so your evening’s free'}.` : undefined;
+}
+/** With more than this to check, the day says it once instead of on every stop. */
+export const FEW_TO_CHECK = 2;
+/** One line for a whole day about the stops whose hours we only guess at. A game or a booked tour has its own fixed time. */
+export function checkLine(plan: Pick<Plan, 'stops'>, placeOf: (id: string) => Place | undefined): string | undefined {
+  const n = plan.stops.filter((s) => { const p = placeOf(s.placeId); return !s.game && p && checkNote(p); }).length;
+  return !n ? undefined : n > FEW_TO_CHECK ? 'Check hours before you go.' : `Check hours for ${count(n, 'stop')}.`;
+}
 
 type Spot = { x: number; y: number };
 /** Pushes numbered pins apart until none overlap, inside the picture and clear of the button in its corner and the credit along its foot. */

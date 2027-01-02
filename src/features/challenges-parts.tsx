@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Modal, View } from 'react-native';
-import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
+import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
+import { useStill } from '@/ui/look';
 import Svg, { Path } from 'react-native-svg';
 import { BRAND } from '@/config/brand';
 import type { Def } from '@/config/challenges';
@@ -62,7 +63,7 @@ export function Won({ m, onClose }: { m?: Mine; onClose: () => void }) {
   return <Modal visible={!!m} transparent animationType="fade" onRequestClose={onClose}>{m && <Inner key={m.c.id} m={m} onClose={onClose} />}</Modal>;
 }
 function Inner({ m, onClose }: { m: Mine; onClose: () => void }) {
-  const t = useTheme(), still = useReducedMotion(), k = useSharedValue(still ? 1 : 0), top = useWinner(m), { places } = m.pr;
+  const t = useTheme(), still = useStill(), k = useSharedValue(still ? 1 : 0), top = useWinner(m), { places } = m.pr;
   useEffect(() => { if (!still) k.value = withDelay(120, withSpring(1, MOTION.stamp)); }, [still, k]);
   const stamp = useAnimatedStyle(() => ({ opacity: Math.min(1, k.value * 3), transform: [{ scale: 2.1 - 1.1 * k.value }] }));
   return (

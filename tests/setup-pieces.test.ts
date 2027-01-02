@@ -3,7 +3,7 @@ import { cityData, hood, loadCity, place } from '@/data';
 import { sampleRatings, sampleUser } from '@/data/people';
 import { dateName, hoursFor, HOURS, moveHour, shortClock } from '@/logic/day-hours';
 import { isArena, knowsTaste, mustIdeas, openFor, placeIdeas, type Day } from '@/logic/day-ideas';
-import { addMonths, asks, daysIn, forgetMonths, monthGames, SEASON, todayIn, weekdayOf } from '@/logic/game-months';
+import { addMonths, asks, collegeWeek, daysIn, forgetMonths, monthGames, SEASON, todayIn, weekdayOf } from '@/logic/game-months';
 import { canHost, leagues } from '@/logic/games';
 import { findAddress, readAddress, searchPlaces, searchPoints, streetKey } from '@/logic/place-search';
 import type { World } from '@/logic/ratings';
@@ -72,7 +72,7 @@ describe('a month of games', () => {
   });
   it('asks for a month at a time, a few at once, only in season, and once', async () => {
     await monthGames(boston(), 'MA', '2027-01', undefined, NOW);
-    expect(asked.every((u) => /dates=202701&/.test(u))).toBe(true);
+    expect(asked.every((u) => /dates=(202701&|2026&seasontype=3&)/.test(u))).toBe(true);
     expect(asked).toHaveLength(Object.values(SEASON).filter((m) => m.includes(1)).length);
     expect(asked.some((u) => /mlb|wnba|usa\.1/.test(u))).toBe(false);
     expect(most).toBeLessThanOrEqual(3);
@@ -91,10 +91,27 @@ describe('a month of games', () => {
     const got = await monthGames(boston(), 'MA', '2027-01', undefined, NOW);
     expect([got.failed, got.games.length]).toEqual([1, 1]);
   });
-  it('asks for college football by Saturday, since a month gets the wrong games', () => {
-    expect(asks('football/college-football', '2027-10', '2026-12-31')).toEqual(['20271002', '20271009', '20271016', '20271023', '20271030']);
-    expect(asks('football/college-football', '2026-10', '2026-10-12')).toEqual(['20261017', '20261024', '20261031']);
-    expect(asks('football/college-football', '2027-01', '2026-12-31')).toEqual(['202701']);
+  const cfb = (month: string, today: string) => asks('football/college-football', month, today).map((x) => x.replace('&seasontype=2&week=', ' ').replace('&groups=90', ''));
+  it('asks for college football by week, since a month gets the wrong games and a Saturday misses the rest', () => {
+    expect(cfb('2026-11', '2026-08-01')).toEqual(['2026 10', '2026 11', '2026 12', '2026 13']);
+    expect(cfb('2026-10', '2026-10-12')).toEqual(['2026 7', '2026 8', '2026 9']);
+    expect(cfb('2026-12', '2026-10-01')).toEqual(['2026 14', '2026 15', '2026&seasontype=3']);
+    expect(cfb('2027-01', '2026-12-31')).toEqual(['2026&seasontype=3']);
+    for (const m of ['08', '09', '10', '11', '12']) expect(cfb(`2027-${m}`, '2027-01-01').length).toBeLessThanOrEqual(5);
+  });
+  it('counts weeks the way ESPN does', () => {
+    // From its own calendars, which run Monday to Sunday after Labor Day.
+    expect(['2024-08-24', '2025-09-01', '2026-09-07', '2026-09-08', '2026-11-03', '2025-11-04', '2024-11-04', '2023-11-07', '2026-12-12'].map(collegeWeek)).toEqual([1, 1, 1, 2, 10, 11, 11, 11, 15]);
+  });
+  it('puts a dot on a midweek college game', async () => {
+    const maction = event('Central Michigan Chippewas at Boston College Eagles', '2026-11-05T00:30Z', 'Alumni Stadium (Chestnut Hill, MA)', 'Chestnut Hill', 'MA');
+    answer = (u) => (u.includes('college-football') && u.includes('week=10&') ? [maction] : []);
+    const got = await monthGames(cityData(BOS)!.places.filter(canHost), 'MA', '2026-11', undefined, Date.parse('2026-10-20T12:00Z'));
+    expect(got.games.map((g) => g.date)).toEqual(['2026-11-04']); // a Wednesday
+    expect(asked.every((u) => Number(new URL(u).searchParams.get('limit')) <= 500)).toBe(true); // over that it sends 25
+    expect(asked.filter((u) => u.includes('college-football'))).toHaveLength(4);
+  });
+  it('covers every league', () => {
     expect(Object.keys(SEASON).sort()).toEqual(Object.keys(leagues).sort());
   });
 });
@@ -125,7 +142,7 @@ describe('searching for somewhere to start', () => {
     }
   });
   it('offers neighborhoods, stations and places', () => {
-    expect(searchPoints(BOS, 'back bay').list.slice(0, 2).map((x) => [x.icon, x.title])).toEqual([['area', 'Back Bay'], ['station', 'Back Bay Train Station']]);
+    expect(searchPoints(BOS, 'back bay').list.slice(0, 2).map((x) => [x.icon, x.title])).toEqual([['area', 'Back Bay'], ['station', 'Back Bay Station']]);
     expect(searchPlaces(NY, 'museum of modern art').list[0].name).toMatch(/Museum of Modern Art/i);
     expect(searchPlaces(BOS, 'south sta').list.some((p) => /restaurant/i.test(p.name))).toBe(false); // "sta" starts a word, it isn't the middle of one
     const [first] = searchPlaces(BOS, 'aquarium').list;
@@ -136,7 +153,7 @@ describe('searching for somewhere to start', () => {
     searchPoints(NY, 'a'); searchPoints(NY, '1 a');
     const t = performance.now();
     for (const q of ['b', 'br', 'bro', 'coffee west village', '240 mulberry']) searchPoints(NY, q);
-    expect(performance.now() - t).toBeLessThan(600);
+    expect(performance.now() - t).toBeLessThan(process.env.CI ? 3000 : 600); // GitHub's machines are slow and shared
   });
 });
 

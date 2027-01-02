@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { ACCOUNTS } from '@/data/account';
+import { Appearance } from '@/features/appearance';
 import { ShareCard } from '@/features/feed';
 import { useStore } from '@/store';
 import { unblockEveryone } from '@/store/friends';
@@ -12,12 +13,13 @@ import { Button, Muted, Page, Row, Section, Segments, Sheet, T } from '@/ui/kit'
 const WHO: Record<Privacy, string> = {
   everyone: 'Anyone with an account can follow you and see your photo, bio, places, scores and lists.', friends: 'People ask to follow you. Once you say yes, they see your photo, bio, places, scores and lists.', me: 'Nobody sees your photo, bio, places, scores or lists, not even people who follow you.',
 };
-/** Who sees what, and the account itself. */
+/** How the app looks, who sees what, and the account itself. */
 export default function Settings() {
   const s = useStore(), sync = useSync(), [gone, setGone] = useState(false), [over, setOver] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
   return (
     <Page back>
       <T v="title">Settings</T>
+      <Appearance />
       <Section title="Who sees your map and lists">
         <Segments label="Who sees your map and lists" value={s.privacy} onChange={(privacy) => s.set({ privacy })} options={[{ id: 'everyone', title: 'Everyone' }, { id: 'friends', title: 'Followers' }, { id: 'me', title: 'Only me' }]} />
         <T>{WHO[s.privacy]}</T>

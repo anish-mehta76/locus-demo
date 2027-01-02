@@ -74,3 +74,5 @@ export { default as Newspaper } from 'lucide-react-native/icons/newspaper';
 export { default as Settings } from 'lucide-react-native/icons/settings';
 export { default as UserPlus } from 'lucide-react-native/icons/user-plus';
 export { default as Gift } from 'lucide-react-native/icons/gift';
+export { default as Umbrella } from 'lucide-react-native/icons/umbrella';
+export { default as Bell } from 'lucide-react-native/icons/bell';

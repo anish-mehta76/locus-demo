@@ -15,7 +15,8 @@ import shapely as geo
 from ids import pid, slug
 from labels import verdict, NOT_A_STOP
 from kinds import K, tidy
-from chains import chain, paperwork, prune
+from catalog import Catalog
+from chains import chain, prune
 
 out, source = map(Path, sys.argv[1:3])
 index = json.loads((out / 'index.json').read_text())
@@ -74,7 +75,6 @@ def read_rows(path):
                     if label in ('South Indian','North Indian'): label = 'Indian'
                     if label == 'Texmex': label = 'Tex-Mex'
                     if label in ('Theme','Pop Up','Live and Raw Food','Wok'): label = ''
-            if not stadium and paperwork(name, label): continue
             corrected = verdict(name, *category)
             if corrected is False: continue
             if corrected and (category[0], corrected) in kinds: category = (category[0], corrected)
@@ -124,7 +124,7 @@ for row in index['cities']:
     if labels: d['cuisines'] = labels
     else: d.pop('cuisines', None)
     counts[city] = len(additions)
-prune(index, cities, out)
 for state, data in states.items(): save(out / (state+'.json'), data)
 save(out / 'index.json', index)
+catalog = Catalog(out); print(dict(prune(catalog)[0])); catalog.save()
 print('Added',sum(counts.values()),'in',sum(bool(n) for n in counts.values()),'cities. Top:',sorted(counts.items(),key=lambda x:-x[1])[:8])

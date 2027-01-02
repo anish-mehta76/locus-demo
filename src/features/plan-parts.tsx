@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
-import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { useStill, useTextSize } from '@/ui/look';
 import { cityData, hoodsOf, isArea } from '@/data';
 import { monthOf, useMonthGames } from '@/logic/game-months';
 import { gameId, type Game } from '@/logic/games';
@@ -22,7 +23,7 @@ const MOST = 1.2;
 
 /** The day as a sentence. Green was chosen, pale green is kept from last time, and underlined is our guess. */
 export function Sentence({ bits, onWord }: { bits: Bit[]; onWord: (k: WordKey) => void }) {
-  const t = useTheme(), still = useReducedMotion(), type = { fontFamily: t.font.head, fontSize: SAY.size, lineHeight: SAY.line, letterSpacing: t.headTracking };
+  const t = useTheme(), still = useStill(), by = Math.min(useTextSize(), MOST), type = { fontFamily: t.font.head, fontSize: SAY.size * by, lineHeight: SAY.line * by, letterSpacing: t.headTracking };
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 7 }}>
       {bits.map((b, i) => {
@@ -33,7 +34,7 @@ export function Sentence({ bits, onWord }: { bits: Bit[]; onWord: (k: WordKey) =
           <Animated.View key={`${key}${b.say}`} entering={still ? undefined : FadeInDown.duration(MOTION.slow)} style={{ flexDirection: 'row', alignItems: 'center', maxWidth: '100%' }}>
             <Press label={`${b.say}. Change.`} onPress={() => onWord(key)} style={{ flexShrink: 1, minWidth: 0, minHeight: 46 }}>
               <View style={{ borderRadius: 11, paddingHorizontal: filled ? 8 : 0, backgroundColor: b.tone === 'set' ? t.c.accent : b.tone === 'kept' ? t.c.accentSoft : 'transparent' }}>
-                <Text maxFontSizeMultiplier={MOST} style={[type, { lineHeight: 38, color: b.tone === 'set' ? t.c.onAccent : t.c.ink }, !filled && { textDecorationLine: 'underline', textDecorationColor: t.c.muted }]}>{b.say}</Text>
+                <Text maxFontSizeMultiplier={MOST} style={[type, { lineHeight: 38 * by, color: b.tone === 'set' ? t.c.onAccent : t.c.ink }, !filled && { textDecorationLine: 'underline', textDecorationColor: t.c.muted }]}>{b.say}</Text>
               </View>
             </Press>
             {!!tail && <Text maxFontSizeMultiplier={MOST} style={[type, { color: t.c.muted }]}>{tail}</Text>}

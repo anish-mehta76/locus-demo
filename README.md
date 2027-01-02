@@ -51,7 +51,7 @@ If Expo Go says the project is incompatible, its App Store version is on a diffe
    ```
 5. Run `npm run web`, or `npm start` for a phone. Restart it if it was already running.
 
-The places take about 40 MB of the free plan's 500 MB. After a map update, and before publishing it, run `npm run seed` and then `npm run seed:push`. The last command above only loads places the first time.
+The places take about 100 MB of the free plan's 500 MB. After a map update, and before publishing it, run `npm run seed` and then `npm run seed:push`. The last command above only loads places the first time.
    An account can't save a place the database doesn't have. `npm run seed:push -- --check` only compares them.
 
 ### Keep fake accounts out
@@ -94,6 +94,28 @@ How it stays free and within Google's rules:
 - Only the user ids in `GOOGLE_TESTERS` can use it, and nobody can while that's empty. Copy yours from **Authentication > Users** in Supabase, then send the secrets again.
 - The Demo Key is for testing, not for a public launch.
 
+## Turn on concerts and shows (free)
+
+Concerts and shows from Ticketmaster can go in a day the way games do. They're off until you switch them on. `npm run demo` shows made-up ones, and each name starts with "Sample".
+
+1. At [developer.ticketmaster.com](https://developer.ticketmaster.com), make a free account. Copy the **Consumer Key** of the app it makes for you.
+2. Copy `supabase/functions/.env.example` to `supabase/functions/.env`, if you haven't yet, and put the key after `TICKETMASTER_KEY=`. Never put it in `.env.local`, which ends up in the app.
+3. Restart `npm run demo` to try it on your computer with real events. For a real Supabase project, send up the table, the key and the function:
+
+   ```sh
+   npx supabase db push --remote
+   npx supabase secrets set --env-file supabase/functions/.env
+   npx supabase functions deploy events --use-api
+   ```
+4. Switch it on in the app: `EXPO_PUBLIC_EVENTS=on` in `.env.local`, and `EXPO_PUBLIC_EVENTS: 'on'` under `npm run preview` in `.github/workflows/website.yml` for the website. Publish again.
+
+How it stays free and within Ticketmaster's rules:
+
+- Only signed-in people get them, and the app sends just the city and the date. Ticketmaster sees the server, never the person.
+- Each city and date is one request, shared by everyone for three hours and then deleted. `EVENTS_DAILY_LIMIT` (1,000) stops the rest for the day. Ticketmaster allows 5,000 a day.
+- Its [terms](https://developer.ticketmaster.com/support/terms-of-use/) allow keeping events only for a reasonable time, and don't allow earning money from the API. A day someone saves keeps the event's name, time and link. If an owner asks for an event to come down, it has to be gone within 24 hours.
+- Only events with a set start time, tickets on sale and a venue on our map show up. Lengths are estimates: see `SHOW_MINUTES` in `src/config/rules.ts`.
+
 ## Commands
 
 | Command | What it does |
@@ -131,6 +153,13 @@ How it stays free and within Google's rules:
 | `src/data/photos.ts` | Free photos from Wikimedia Commons, with credit |
 | `src/logic/share.ts` | Plans packed into a link |
 | `src/logic/overlap.ts` | Where two people's tastes meet |
+| `src/logic/live-day.ts`, `src/features/day-now.tsx` | A saved day while it's on, when to leave, reminders, and "How was it?" after |
+| `src/logic/swaps.ts`, `src/logic/rain.ts` | Three places nearby to swap in, and a dry version of a wet day |
+| `src/data/weather.ts` | Forecasts from the National Weather Service (api.weather.gov): free, no key, US only, about six days ahead |
+| `src/data/reminders.ts` | Reminders set on the phone. The website offers a calendar file instead |
+| `src/ui/look.ts`, `src/ui/theme.ts`, `src/features/appearance.tsx` | How the app looks on this device: light or dark, high contrast, text size, bold text, reduced motion. Use `t.c`, `useStill` and `useFontScale`, and every option follows |
+| `src/features/friends-art.tsx`, `friends-together.tsx`, `friends-people.tsx` | The Friends page. `WAYS` names the three things to do together (pick one place, vote on a day, build a list), so they read the same everywhere |
+| `src/ui/logo.json`, `src/ui/splash.tsx` | The loading screen. `assets/images/splash.png` is the same picture for the iPhone's launch screen, so change them together |
 | `public/sw.js` | Offline use on the website |
 | `src/logic/friend-guides.ts` | Friends' guides: public ones from real friends, made-up ones from sample friends |
 | `src/store/people.ts`, `friends.ts` | Real friends, ratings and averages, held in memory, and what you can do with them |
@@ -208,25 +237,36 @@ python ../locus-demo/scripts/places/famous_pull.py ../locus-demo/public/data
 python ../locus-demo/scripts/places/famous.py ../locus-demo/public/data
 ```
 
-Last, fix labels that a place's own name contradicts (a piano tuner listed as a record store) and take out businesses nobody
-visits. It leaves well-known places and unclear names alone. Add `list` to see the changes without making them:
+Last, clean up, in this order. Each step can be run again safely:
 
 ```sh
-python scripts/places/labels.py public/data
+python scripts/places/chains.py public/data     # chains, companies listed instead of the restaurant they own, twins; tidies "Sal's Pizza LLC"
+python scripts/places/labels.py public/data     # kinds a place's own name contradicts, and places whose name says they closed
+python scripts/places/fixes.py public/data      # corrections made by hand, from fixes.json
+python scripts/places/stations.py public/data <raw>   # where a day can start
+python scripts/places/catalog.py <old public/data> public/data   # keeps anything people may have saved
 ```
+
+Add `list` to the first two to see the changes without making them. `labels.py` leaves well-known places and unclear names alone, so correct those in `fixes.json`:
+a wrong pin, a new name, another kind, a place that's gone, or one that's missing.
+
+Places taken out aren't deleted. They stay in the state file under `x`, where a saved place or an old plan can still find them by id. Search, maps, plans and counts leave them out.
+A place whose name or pin changed gets a new id, and `moved.json` leads the old one there.
+
+Stations come from OpenStreetMap, ranked by Wikidata, and airports from [OurAirports](https://ourairports.com/data/) (public domain). `stations.py <public/data> pull <raw>` downloads them. The biggest cities' lists are picked by hand at the top of the script.
 
 Small towns only come in if they are listed in `cities.py`: `COLLEGE` has the ones beside a top 100 university (`tests/colleges.test.ts` checks
 that every one of those schools has a town).
 
 To add cities that are missing without touching the others, put `us_place:usplace` from the Census in `borders/` as well and run
 `cities.py <public/data>`, `pull.py pl raw/boxes.json`, `build.py <public/data> add`, `borders.py borders <public/data> new`,
-`outlines.py borders <public/data> new`, then the two above.
+`outlines.py borders <public/data> new`, then the steps above from `famous_pull.py` on.
 
-Hand corrections live in `metro_fixes.json`: places to add, skip, rename or move to another kind. Walks and rides live
+Hand corrections for the three New York areas' build live in `metro_fixes.json`: places to add, skip, rename or move to another kind. Walks and rides live
 in `walks.json`, with their paths traced from OpenStreetMap.
 
 Credits: Map tiles by OpenFreeMap, © OpenMapTiles. Photos: Wikimedia Commons, credited on each one. © OpenStreetMap contributors and the Overture Maps Foundation (places CDLA-Permissive 2.0, city and
-neighborhood areas ODbL; walks and New York opening hours ODbL). Landmarks: Wikidata (CC0). State, town and neighborhood shapes: US Census Bureau (public domain) and NYC Open Data. World map: Natural Earth.
+neighborhood areas ODbL; walks and New York opening hours ODbL). Landmarks: Wikidata (CC0). Airports: OurAirports (public domain). State, town and neighborhood shapes: US Census Bureau (public domain) and NYC Open Data. World map: Natural Earth.
 
 ## Not built yet
 
@@ -244,6 +284,6 @@ neighborhood areas ODbL; walks and New York opening hours ODbL). Landmarks: Wiki
 
 After rebuilding the base places and walks, run `python3 scripts/places/expand.py public/data raw/pl.parquet` with the Overture Places extract from the same release, PyArrow, NumPy and Shapely 2. This regenerates the supplemental city rows and cuisine tags, preserving existing place IDs. Use `npm run seed` for the local SQL export. Cuisine choices apply to one day. Learned preferences come from the existing taste history.
 
-The US day planner queries public ESPN scoreboards for the selected date. It sends the date and league, with no user location or preferences. Games require a matching stadium and state, scheduled status, confirmed future local start and room for an estimated duration. City time zones are in `src/data/zones.json`. A missing feed or venue match means no game recommendation. Ticket availability, actual finish times and cancellations are not guaranteed. Tour links open the venue's calendar. Only enter a tour time after confirming it with the venue.
+The US day planner queries public ESPN scoreboards for the selected date. It sends the date and league, with no user location or preferences. The calendar asks by month, except college football, which ESPN only answers by week. "Not for me" on a game skips that game alone. Games require a matching stadium and state, scheduled status, confirmed future local start and room for an estimated duration. City time zones are in `src/data/zones.json`. A missing feed or venue match means no game recommendation. Ticket availability, actual finish times and cancellations are not guaranteed. Tour links open the venue's calendar. Only enter a tour time after confirming it with the venue.
 
-The expansion step excludes known dining chains. To clean an existing catalog, run `python3 scripts/places/chains.py public/data` before regenerating the seed. The normalized brand list uses [Name Suggestion Index](https://github.com/osmlab/name-suggestion-index) 9.0.20261121 US dining brands and additional aliases (see `scripts/places/chain-names.LICENSE.md`). Independent fast food remains eligible.
+The expansion step excludes known dining chains. Run the clean-up steps above after it, then regenerate the seed. The normalized brand list uses [Name Suggestion Index](https://github.com/osmlab/name-suggestion-index) 9.0.20261121 US dining brands and additional aliases (see `scripts/places/chain-names.LICENSE.md`). Independent fast food remains eligible.

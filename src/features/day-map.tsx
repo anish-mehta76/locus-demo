@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from 'react';
 import { Modal, View, type StyleProp, type ViewStyle } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { useReducedMotion } from 'react-native-reanimated';
+import { useStill } from '@/ui/look';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { place, useCity } from '@/data';
@@ -49,7 +49,7 @@ const Picture = memo(function Picture({ plan, w, h, streets }: { plan: Plan; w: 
     <View style={{ width: w, height: h, backgroundColor: water && !lit ? t.c.water : t.dark ? '#161D23' : '#E9EEEE' }}>
       <Svg width={w} height={h} style={{ position: 'absolute' }}>
         <G transform={move}>
-          {near.map((n) => <Path key={n.h.id} d={n.d} fillRule="evenodd" fill={plan.areas.includes(n.h.id) ? t.c.accentSoft : t.c.land} stroke={t.dark ? '#46565F' : '#C3D0CF'} strokeWidth={1.3 / s} strokeLinejoin="round" />)}
+          {near.map((n) => <Path key={n.h.id} d={n.d} fillRule="evenodd" fill={plan.areas.includes(n.h.id) ? t.c.accentSoft : t.c.land} stroke={t.map.edge} strokeWidth={1.3 / s} strokeLinejoin="round" />)}
           {parks.map((p, i) => <Path key={`${p.name}${i}`} d={p.d} fill={t.dark ? '#1F3A2C' : '#D3E9C6'} />)}
         </G>
       </Svg>
@@ -65,7 +65,7 @@ const Picture = memo(function Picture({ plan, w, h, streets }: { plan: Plan; w: 
 
 /** The whole map: drag it, zoom, trace the route, and tap the finds beside it. */
 export function FullMap({ open, onClose, title, plan, options, extras, onExtra, active, select }: { open: boolean; onClose: () => void; title: string; plan?: Plan; options: DayOptions; extras?: Pin[]; onExtra?: (id: string) => void; active?: string; select?: (id: string) => void }) {
-  const still = useReducedMotion();
+  const still = useStill();
   return <Modal visible={open && !!plan} animationType={still ? 'none' : 'slide'} onRequestClose={onClose}>{open && plan && <GestureHandlerRootView style={{ flex: 1 }}><Whole {...{ onClose, title, plan, options, extras, onExtra, active, select }} /></GestureHandlerRootView>}</Modal>;
 }
 function Whole({ onClose, title, plan, options, extras, onExtra, active, select }: { onClose: () => void; title: string; plan: Plan; options: DayOptions; extras?: Pin[]; onExtra?: (id: string) => void; active?: string; select?: (id: string) => void }) {

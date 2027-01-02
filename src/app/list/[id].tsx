@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import Animated, { LinearTransition, useReducedMotion } from 'react-native-reanimated';
+import Animated, { LinearTransition } from 'react-native-reanimated';
+import { useStill } from '@/ui/look';
 import { city, place } from '@/data';
 import { send, whole } from '@/data/send';
 import { editList, many, useAutoLists, usePlaces } from '@/features/collections-parts';
@@ -27,7 +28,7 @@ export default function ListPage() {
 const EMPTY: Record<Shown['kind'], string> = { own: 'Nothing on it yet. Add any kind of place.', been: 'Nowhere yet. Open a place you’ve been to and tap “Been here”.', want: 'Nothing saved yet. Open any place and tap “Want to go”.', top: 'Nothing ranked yet.' };
 
 function Details({ l, fill }: { l: Shown; fill: boolean }) {
-  const t = useTheme(), still = useReducedMotion(), mine = l.kind === 'own', { rows, failed, waiting, retry } = usePlaces(l.placeIds);
+  const t = useTheme(), still = useStill(), mine = l.kind === 'own', { rows, failed, waiting, retry } = usePlaces(l.placeIds);
   const [editing, setEditing] = useState(false), [sheet, setSheet] = useState<'add' | 'fits' | 'delete' | null>(fill ? 'fits' : null), [gone, setGone] = useState<(Dropped & { name: string }) | null>(null), [all, setAll] = useState(false), [picked, setPicked] = useState<string>(), [said, setSaid] = useState(''), [plain, setPlain] = useState('');
   const places = useMemo(() => rows.flatMap((r) => r.p ?? []), [rows]), cities = useMemo(() => citiesOf(places), [places]), cityId = picked && cities.includes(picked) ? picked : cities[0], first = places.find((p) => p.cityId === cityId);
   const shown = all ? rows : rows.slice(0, FIRST);

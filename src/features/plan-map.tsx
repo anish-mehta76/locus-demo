@@ -49,7 +49,7 @@ export function PlanMap(p: PlanMapProps) {
   const words = areas?.length ? `Staying around ${areas.map((x) => hood(x).name).join(', ')}. Tap again to clear.` : p.done && !plan ? 'Nothing fits those details. A longer day, a bigger budget or a wider area usually fixes it.' : !plan ? 'Finding a day that suits you…' : `Tap a ${isArea(cityId) ? 'town' : 'neighborhood'} to stay there, or leave it to us.`;
   const sheet = !p.ready ? { id: 'wait', title: p.failed ? 'The map didn’t load' : `Opening ${c.name}…`, body: p.failed ? <><T>We couldn’t load {c.name}. Check your connection.</T><Button title="Try again" onPress={p.retry} /></> : <><Muted>Finding the good places.</Muted>{[0, 1].map((i) => <View key={i} style={{ height: 44, borderRadius: 16, backgroundColor: t.c.surface }} />)}</> }
     : main ? { id: 'main', label: `The map of your day ${inCity(c)}`, body: <>
-      <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 22, backgroundColor: t.c.surface }}>{end('Start', from?.name ?? 'Wherever’s best', 'start')}<View style={{ width: 1.5, height: 34, backgroundColor: t.c.line }} />{end('End', to?.name ?? p.endsAt ?? 'Doesn’t matter', 'end')}</View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 22, backgroundColor: t.c.surface }}>{end('Start', from?.name ?? 'Wherever’s best', 'start')}<View style={{ width: 1.5, height: 34, backgroundColor: t.c.track }} />{end('End', to?.name ?? p.endsAt ?? 'Doesn’t matter', 'end')}</View>
       <Press label={p.must.length ? `${p.must.length} must-sees. Change.` : 'Add must-sees, with ideas for you'} onPress={() => ask('must')} style={{ marginVertical: -4 }}><T bold lines={2}>{p.must.length ? `With ${p.must.flatMap((x) => place(x)?.name ?? []).join(', ')}` : '+ Must-sees, with ideas for you'}</T></Press>
       <Muted>{words}</Muted>
     </> }
@@ -58,7 +58,7 @@ export function PlanMap(p: PlanMapProps) {
     : { id: 'must', title: 'Must-sees', body: p.mustBody };
   const room = Math.max(0, inset.bottom - 8), slim = <View pointerEvents="box-none" style={{ position: 'absolute', top: (wide ? 0 : inset.top) + 6, left: 12, right: 14, flexDirection: 'row', gap: 8 }}>
     <View style={[{ borderRadius: 24 }, t.shadow]}><IconButton icon={ChevronLeft} label="Back" fill={t.c.card} onPress={() => (main ? p.onBack() : ask('main'))} /></View>
-    <Press label={`${p.line} Go back to the sentence.`} onPress={p.onSentence} style={[{ flex: 1, maxWidth: 560, height: 48, borderRadius: 24, paddingHorizontal: 18, backgroundColor: t.c.card }, t.shadow]}><T lines={1} style={{ fontFamily: t.font.head, fontSize: 15 }}>{p.line}</T></Press>
+    <Press label={`${p.line} Go back to the sentence.`} onPress={p.onSentence} style={[{ flex: 1, maxWidth: 560, height: 48, borderRadius: 24, paddingHorizontal: 18, backgroundColor: t.c.card }, t.shadow, t.edge]}><T lines={1} style={{ fontFamily: t.font.head, fontSize: 15 }}>{p.line}</T></Press>
   </View>;
   const map = <View style={{ flex: 1, overflow: 'hidden', backgroundColor: t.dark ? '#161D23' : '#E9EEEE' }}>
     {p.ready && (wide || rest > 0) && <Backdrop key={cityId} arrive cityId={cityId} height={height} streets={cityId !== 'shanghai'} cover={{ top: (wide ? 0 : inset.top) + 54, bottom: covered }} fit={fit} pins={pins} route={line} paths={paths} travel={p.o.travel} fill={fill} picked={areas?.length === 1 ? areas[0] : undefined} onHood={p.onHood} onPoint={tap} names={{ back: route ? 'Back to your day' : `Back to ${c.name}` }} />}

@@ -27,11 +27,13 @@ import { CityMap } from '@/ui/city-map';
 import { Clock, ExternalLink, Globe, MapPin, Phone, Sparkles, Ticket, type LucideIcon } from '@/ui/icons';
 import { Back, Button, Col, Muted, Page, Press, Row, Score, Section, T } from '@/ui/kit';
 import { cheer } from '@/ui/motion';
+import { usePageTitle } from '@/ui/page-title';
 import { useLayout, useTheme } from '@/ui/theme';
 
 const NAMES = { back: 'Back to the route' }, NO_SWIPES = {};
 export default function PlacePage() {
   const { id } = useLocalSearchParams<{ id: string }>(), c = city(cityOfPlace(id)), { data, failed, retry } = useCity(c.id), p = place(id);
+  usePageTitle(p?.name);
   if (!data) return <Page back><Loading name={c.name} failed={failed} retry={retry} /></Page>;
   if (!p) return <Page back><T v="title">That place isn’t here</T><T>It may have closed. Try searching for it in Explore.</T></Page>;
   return <Details key={p.id} p={p} around={data.places} />;
@@ -60,8 +62,9 @@ function Details({ p, around }: { p: Place; around: Place[] }) {
   const beenHere = () => {
     if (been) return setRanking(true);
     const before = visitedIn(s.checkins, h.id);
+    const wanted = s.wants.includes(id);
     s.checkIn(id); cheer();
-    setWin({ place: p, hood: h, before, after: visitedIn(useStore.getState().checkins, h.id) });
+    setWin({ place: p, hood: h, before, after: visitedIn(useStore.getState().checkins, h.id), wanted });
   };
   const about = useMemo(() => describe(p, h, around), [p, h, around]), near = useMemo(() => pairings(p, around, tagOf), [p, around]), alike = useMemo(() => around.filter((x) => x !== p && x.kind === p.kind && x.hoodId === p.hoodId).sort((a, b) => b.fame - a.fame).slice(0, 3), [p, around]);
   const m = p.more, extras = [...moodsOf(p).filter((x) => x !== 'free').map((x) => MOOD_LABEL[x]), ...(m?.vegan ? ['Vegan options'] : m?.veggie ? ['Vegetarian options'] : []), ...(m?.reserve ? ['Book ahead'] : []), ...(m?.access ? ['Wheelchair accessible'] : [])];
@@ -82,15 +85,15 @@ function Details({ p, around }: { p: Place; around: Place[] }) {
         {p.waypoints && <Section title="Along the way">{p.waypoints.map((id, i) => <Button key={id} kind="plain" title={`${i + 1}. ${place(id)?.name}`} onPress={() => openPlace(id)} />)}</Section>}
         {pile && <Row gap={14} style={{ backgroundColor: t.c.surface, borderRadius: t.radius, padding: 16 }}><Score score={scoreOf(s.ranking, id, categoryOf)} /><View style={{ flex: 1 }}><T v="item">Number {mine.indexOf(id) + 1} of {mine.length} in {CATEGORY_LABEL[rankedAs(p)]}</T><Muted>{BUCKETS.find((b) => b.id === pile)!.label}</Muted></View></Row>}
         {!been && <Row gap={12} style={{ alignItems: 'flex-start' }}><ConfidenceTag c={sure} /><View style={{ flex: 1 }}><T bold>{reasonFor(input, p)}</T>{sure && <Muted>{sure.why}.</Muted>}</View></Row>}
-        <BeenAgain id={p.id} />
+        <BeenAgain id={p.id} name={p.name} />
         <VisitLog id={p.id} />
         <Row wrap gap={10}><WantButton id={p.id} /><AddToList id={p.id} /><Button kind="quiet" icon={Sparkles} title="Build a day around it" onPress={() => router.push({ pathname: '/plan', params: { to: p.cityId, around: p.id } })} /></Row>
-        <Section title={about.written ? 'About' : 'What to expect'}>
+        <Section title="About">
           <T style={{ fontSize: 17, lineHeight: 27 }}>{about.text}</T>
           {!!extras.length && <Chips list={extras} />}
         </Section>
         {!!m?.highlights?.length && <Section title="Don’t miss">{m.highlights.map((x) => <Row key={x} gap={12} style={{ alignItems: 'flex-start' }}><View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 8, backgroundColor: t.c.levels[3] }} /><T style={{ flex: 1 }}>{x}</T></Row>)}</Section>}
-        <View style={{ backgroundColor: t.c.accentSoft, borderRadius: t.radius, padding: 18, gap: 4 }}><T v="item">Good to know</T><T>{about.tip}</T></View>
+        {!!about.tip && <View style={{ backgroundColor: t.c.accentSoft, borderRadius: t.radius, padding: 18, gap: 4 }}><T v="item">Good to know</T><T>{about.tip}</T></View>}
         {!p.demo && <Section title="Before you go">
           <View>
             <HoursPanel place={p} />
@@ -122,7 +125,7 @@ function Details({ p, around }: { p: Place; around: Place[] }) {
         <View style={{ alignItems: 'flex-start' }}><Button kind="plain" title={`More in ${h.name}`} onPress={() => router.push({ pathname: '/hood/[id]', params: { id: h.id } })} /></View>
         <SampleNote />
       </Page>
-      <Celebrate win={win} onClose={() => { setWin(null); setRanking(true); }} />
+      <Celebrate win={win} onClose={(rank) => { setWin(null); if (rank) setRanking(true); }} />
       <RankSheet placeId={id} open={ranking} onClose={() => setRanking(false)} />
     </>
   );

@@ -1,9 +1,9 @@
-"""Remove chain dining from the base and supplemental catalogs after import.
-Run independently with python3 scripts/places/chains.py public/data.
-"""
+"""Takes out chains and companies' registered names ("Dc Auto Tags Llc"), and tidies the real restaurants listed under theirs.
+  python3 chains.py <public/data> [list]    (`list` prints the changes and writes nothing)"""
 import json, re, sys, unicodedata
 from pathlib import Path
 from collections import Counter
+from catalog import Catalog
 from ids import pid
 
 def key(name):
@@ -65,84 +65,81 @@ def chain(name, state=None):
     if state and n in only_in: return state in only_in[n]
     return n in brands or bool(prefix.match(n)) or (n.startswith('subway') and 'station' not in n)
 
-LEGAL = re.compile(r'(?i)[\s,](?:l\.?l\.?c|inc|corp|ltd)\.?$')
-FOOD = re.compile(r"(?i)restaur|caf[eé]|caff[eè]|gourmet|boba|\bpita|coffee|kitchen|grill|\bbar\b|pizz|deli\b|diner|bakery|bagel|bistro|food|burger|taco|taqueria|sushi|ramen|noodle|wing|chicken|bbq|b\.b\.q|barbe|steak|seafood|fish|crab|lobster|shrimp|oyster|sandwich|\bsubs?\b|donut|doughnut|\bteas?\b|juice|creamer|gelato|cuisine|eatery|cantina|trattoria|osteria|pho\b|wok\b|buffet|breakfast|brunch|lunch|dinner|dining|soup|salad|gyro|kabob|kebab|curry|dumpling|catering|tavern|\bpub\b|brew|espresso|smokehouse|cocina|comida|mariscos|panaderia|parrilla|pupus|churras|rotisserie|creole|cajun|vegan|empanada|burrito|tortilla|waffle|pancake|crepe|\beat|hibachi|teriyaki|thai|chinese|mexican|italian|indian|japanese|korean|greek|vietnam|halal|poke\b|soul|smoothie|sweets|dessert")
-def paperwork(name, cuisine=''):
-    """A company as it's registered, like "Dc Auto Tags Llc", with nothing to say it's somewhere to eat."""
-    return not cuisine and bool(LEGAL.search(name)) and not FOOD.search(name)
+# The ending a company has on paper: "Inc", "L.L.C.", "Corp".
+LEGAL = re.compile(r'(?i)[\s,.]+(?:l\.?\s?l\.?\s?c|inc|corp|corporation|incorporated|ltd|llp|l\.l\.p|limited liability company)\.?,?$')
+FOOD = re.compile(r"(?i)rest[aur]+[an]+t|caf[eé]|caff[eè]|gourmet|boba|\bpita|coffee|kitchen|grill|\bbar\b|pizz|deli\b|diner|baker|bagel|bistro|burger|taco|taqueria|sushi|ramen|noodle|wings?\b|chicken|bbq|b\.b\.q|barbe|steak|seafood|\bfish\b|crab|lobster|shrimp|oyster|crawfish|sandwich|\bsubs?\b|donut|doughnut|\bteas?\b|juice|creamer|gelat|cuisine|eatery|cantina|trattoria|osteria|ristorante|cucina|\bpho|wok\b|\btapas\b|pastries|butcher|buffet|breakfast|brunch|lunch|supper|soups?\b|salad|gyro|kabob|kebab|curry|dumpling|dim sum|tavern|taphouse|alehouse|\bpub\b|gastropub|brew|espresso|smokehouse|cocina|comida|mariscos|panaderia|parrilla|pupus|churras|rotisserie|creole|cajun|vegan|empanada|burrito|tortilla|waffle|pancake|crepe|hibachi|teriyaki|thai|chinese|mexican|italian|indian|japanese|korean|greek|vietnam|halal|poke\b|soul food|smoothie|sweets|dessert|ice cream|water ice|italian ices?|custard|yogurt|pastry|patisserie|cupcake|\bribs?\b|hot dogs?|\bpollo\b|tandoori|biryani|shawarma|falafel|ceviche|arepa|(?:chinese|mexican|soul|thai|indian|fast|asian|spanish|caribbean|filipino|ethiopian|korean|halal|vegan|comfort) food$")
+# A company that owns or supplies restaurants. Nobody can have dinner at "Lucas Restaurant Group".
+BEHIND = re.compile(r"(?i)\b(?:restaurants? (?:no|corp|co|company|companies|business|brands?|supply|equipment|services?|solutions|ventures?|partners(?:hip)?)|groups?|grp|holdings?|enterprises?|ventures?|investments?|investors|mana?gement|mgmt|properties|associates|consult\w*|services?|systems|operat\w+|hospitality|concepts|distribut\w+|trading|industries|international|development|capital|franchis\w*|foods|companies|equipment|supply|restaurants|caterers|catering|concessions?|wholesale|imports?|exports?|entertainment|worldwide|north america|usa|of america|acquisition|leasing|realty|vending|staffing|sons|brands|products?|beverages?|school|academy|design|make-?overs|wax|dining|interest|subways?|sdi)\b|^[\d\W]*(?:the )?(?:restaurant|pizza|pizzeria|deli|cafe|diner|bar|grill|food|foods|sushi|coffee|bakery)[\d\W]*$|\d{3,}|\b(?:f ?& ?b|qsr)\b|\bfood$")
+# Names that sound like a place to eat without saying so, such as "El Sur" or "Chen's Garden". Only believed when nobody else is at that address.
+PLACE = re.compile(r"(?i)^(?:el|los|casa|tres|dos|mi|don|do\u00f1a|cafe|chez|la(?!s? (?:jolla|vegas))|trattoria|taste of|little) \w|'?s (?:place|house|garden|corner|table|oven|joint|shack|hut|palace|hideaway)$|\b(?:dogs|garden|palace|spice|saffron|bread|tequila|vino|cheese|noodles|over easy|hearth|oven)$")
+BUSINESS = re.compile(r"(?i)wireless|mobile|dental|dds|insur|agency|\bauto|tire|clean|laundry|construct|build|school|academy|fitness|nutrition|salon|beauty|hair|nail|music|audio|medical|health|clinic|liquor|store|mart\b|marketing|farms?\b|\bgas\b|\blaw\b|tech|media|studio|production|games|storage|deliver|transport|freight|landscap|nursery|records|cloth|jewel|floor|paint|electric|plumb|solar|energy|security|travel|tours|photo|print|sport|golf|club|hotel|\binn\b|rent|home|property|estate|plaza|street|avenue|\bave\b|\bst\b|road|cultural|church|center|institute|league|global|digital|logistic|cargo|pet\b|vet|toy|gift|art\b|arts\b|dance|learn|child|daycare|corporation|company|llc|\binc\b")
+def tidy_name(name):
+    """What's over the door: "L&amp M Sub's, Llc" is "L&M Sub's", and "Cir Rancho Inc Dba Carino's" is "Carino's"."""
+    name = re.sub(r'&amp;?\s?|&#x26;?\s?', '& ', re.sub(r'\s?&#0?39;?\s?', "'", name))
+    name = re.sub(r"\b(\w) ?& ?(\w)\b(?!\w|')", lambda m: f'{m[1]}&{m[2]}'.upper(), name)
+    name = re.sub(r"(?<=\w)'S\b", "'s", name)
+    parts = re.split(r'(?i)[\s,]+d[./]?b[./]?a\b[.:]?\s*', name)
+    name = parts[-1].strip() if len(parts[-1].strip()) > 2 else name
+    while LEGAL.search(name): name = LEGAL.sub('', name).strip(' ,.-')
+    return re.sub(r'\s+', ' ', name).strip(' ,-')
+def registered(name): return bool(LEGAL.search(name))
+def paperwork(name, cuisine='', company=False, alone=False):
+    """A company as it's registered, like "Dc Auto Tags Llc", with nothing to say it's somewhere to eat. `company` means a restaurant
+    under another name is already listed at the same address, so this is most likely who owns it. `alone` means no other restaurant is there."""
+    if not registered(name): return False
+    trade = tidy_name(name)
+    if cuisine: return bool(re.search(r'(?i)\b(?:groups?|holdings?|investments?|management|enterprises?)\b', trade))
+    if company or BEHIND.search(trade): return True
+    return not FOOD.search(trade) and not (alone and PLACE.search(trade) and not BUSINESS.search(trade))
 
-def retire(root, rows, links):
-    """Keeps what the app needs to show a removed place to anyone who had saved it. See src/data/index.ts."""
-    file = root.parent.parent / 'src/data/retired.json'
-    data = json.loads(file.read_text()) if file.exists() else {'places': {}, 'moved': {}}
-    if rows is not None: data['places'] = rows
-    data['moved'].update(links)
-    row = lambda p: json.dumps(p, ensure_ascii=False, separators=(',',':'))
-    body = ',\n'.join(json.dumps(c) + ':[' + ',\n'.join(map(row, ps)) + ']' for c, ps in sorted(data['places'].items()) if ps)
-    file.write_text('{"places":{\n' + body + '\n},"moved":' + json.dumps(data['moved']) + '}\n')
-def retired(root):
-    file = root.parent.parent / 'src/data/retired.json'
-    return json.loads(file.read_text())['places'] if file.exists() else {}
+def street(address):
+    """A street address without its floor or suite, to tell when two rows are one front door."""
+    return re.sub(r'[^a-z0-9]', '', re.sub(r'(?i)[,#].*$|\b(?:ste|suite|unit|apt|fl|floor|rm|bldg)\b.*$', '', address).lower())
 
-def clean_links(root, deleted):
-    if not deleted: return
-    moved = root / 'moved.json'
-    for file in [moved, *root.glob('about-*.json')]:
-        if not file.exists(): continue
-        data = json.loads(file.read_text())
-        field = 'places' if file == moved else 'p'
-        links = data[field]
-        kept = {k:v for k,v in links.items() if (v if file == moved else k) not in deleted}
-        if len(links) != len(kept):
-            if file == moved: retire(root, None, {k:v for k,v in links.items() if k not in kept})
-            data[field] = kept
-            file.write_text(json.dumps(data, ensure_ascii=False, separators=(',',':')))
+COMMON = set("the and of at in on la el los las de a restaurant restaurants cafe coffee bar grill grille kitchen pizza pizzeria deli bakery diner food foods house shop company co sushi thai mexican chinese italian indian japanese korean bbq wings burger burgers chicken seafood bistro tavern pub street express fast american family fresh new city market cuisine eatery tacos taco taqueria juice tea bagel bagels ice cream donuts steakhouse steak subs sandwich sandwiches gourmet lounge great good best big little old san north south east west park main center green red golden blue king star sports".split())
+def words(name): return {w for w in re.findall(r'[a-z0-9]+', name.lower().replace("'", '').replace('’', '')) if len(w) > 2 and w not in COMMON}
 
-def prune(index, cities, root):
-    deleted = set()
-    removed = Counter()
-    gone = retired(root)
-    for row in index['cities']:
-        d = cities[row[0]]
-        # A rule that has since been corrected gives its places back.
-        back = [p for p in gone.get(row[0], []) if not chain(p[0], row[2])]
-        if back:
-            gone[row[0]] = [p for p in gone[row[0]] if p not in back]
-            d['p'] += back
-            row[7] += len(back)
-            for p in back: d['h'][p[4]][4] += 1
-            removed['given back'] += len(back)
-        labels = d.get('cuisines', {})
-        remapped = {}
-        for part in ('p','r'):
-            if part not in d: continue
-            kept = []
-            for j,p in enumerate(d[part]):
-                if index['kinds'][p[1]][0] in ('food','drinks') and (chain(p[0], row[2]) or (part == 'r' and paperwork(p[0], p[6]))):
-                    removed[part if chain(p[0], row[2]) else 'paperwork'] += 1
-                    row[7] -= 1
-                    if part == 'p':
-                        deleted.add(pid(row[0], p))
-                        gone.setdefault(row[0], []).append(p)
-                        d['h'][p[4]][4] -= 1
+def prune(catalog):
+    """Takes out chains and paperwork, and gives the rest of the registered names the name over the door."""
+    done = Counter(); log = []
+    for c in catalog.index['cities']:
+        city, state = c[0], c[2]; d = catalog.cities[city]
+        food = lambda p: catalog.kind(p)[0] in ('food', 'drinks')
+        doors, exact, names = {}, Counter(), {}
+        for part in 'pr':
+            for p in d.get(part, []):
+                if food(p) and not registered(p[0]) and not chain(p[0], state):
+                    doors.setdefault(street(p[5]), []).append(p); exact[key(p[5])] += 1; names.setdefault(key(p[0]), []).append(p)
+        doors.pop('', None); exact.pop('', None)
+        for part in 'pr':
+            out, instead = set(), {}
+            for j, p in enumerate(d.get(part, [])):
+                if not food(p):
+                    if registered(p[0]): catalog.change(city, p, name=tidy_name(p[0])); done['renamed'] += 1
                     continue
-                if part == 'p':
-                    label = labels.get(j) or labels.get(str(j))
-                    if label: remapped[len(kept)] = label
-                kept.append(p)
-            d[part] = kept
-        if remapped: d['cuisines'] = remapped
-        else: d.pop('cuisines',None)
-    if deleted or removed['given back']: retire(root, gone, {})
-    clean_links(root, deleted)
-    return removed
+                cuisine = (p[6] if part == 'r' else d.get('cuisines', {}).get(str(j), '')) or ''
+                if chain(p[0], state): why = 'chain'
+                elif not registered(p[0]): continue
+                elif part == 'r' and paperwork(p[0], cuisine, alone=street(p[5]) not in doors): why = 'paperwork'
+                else:
+                    name = tidy_name(p[0]); near = lambda q: abs(q[2] - p[2]) < .0015 and abs(q[3] - p[3]) < .002 or (street(p[5]) and street(q[5]) == street(p[5]))
+                    twin = next((q for q in names.get(key(name), []) if near(q)), None) or next((q for q in doors.get(street(p[5]), []) if words(q[0]) & words(name)), None)
+                    if twin: why = 'listed twice'; instead[j] = pid(city, twin)
+                    elif chain(name, state): why = 'chain'
+                    # Past two, it's a mall or a food hall, where many share one address.
+                    elif part == 'r' and paperwork(p[0], cuisine, 0 < exact[key(p[5])] < 3): why = 'owner of the place at that address'
+                    elif len(key(name)) < 3: why = 'paperwork'
+                    else:
+                        log.append(('renamed', city, p[0], name)); done['renamed'] += 1
+                        catalog.change(city, p, name=name)
+                        if street(p[5]): doors.setdefault(street(p[5]), []).append(p)
+                        names.setdefault(key(name), []).append(p); continue
+                out.add(j); done[why] += 1; log.append((why, city, p[0], cuisine))
+            catalog.take_out(city, part, out, instead)
+    return done, log
 
 if __name__ == '__main__':
-    root = Path(sys.argv[1])
-    index = json.loads((root/'index.json').read_text())
-    states = {s:json.loads((root/(s+'.json')).read_text()) for s in {c[2] for c in index['cities']}}
-    removed = prune(index, {c:d for state in states.values() for c,d in state.items()}, root)
-    print('Removed',sum(n for k,n in removed.items() if k != 'given back'), dict(removed))
-    if removed:
-        for s, data in {**states, 'index':index}.items():
-            (root/(s+'.json')).write_text(json.dumps(data, ensure_ascii=False, separators=(',',':')))
+    catalog = Catalog(sys.argv[1]); done, log = prune(catalog)
+    if 'list' in sys.argv[2:]: print('\n'.join('\t'.join(x) for x in log))
+    else: catalog.save()
+    print(dict(done), file=sys.stderr)

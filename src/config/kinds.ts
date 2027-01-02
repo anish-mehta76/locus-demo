@@ -12,14 +12,8 @@ const T: Record<string, Typical> = {
   cinema: [12, 24, 120, 1], music: [18.5, 25, 100, 2], theater: [18, 23, 110, 3, [1]], comedy: [18.5, 24, 90, 2], 'opera house': [18, 23, 130, 4, [1]],
   books: [10, 20, 35, 0], records: [11, 20, 35, 0], 'music shop': [11, 18, 30, 0, [0]], vintage: [11, 19, 40, 1], market: [9, 17, 45, 1], boutique: [11, 19, 30, 1], gifts: [10, 19, 25, 1], 'department store': [10, 20, 45, 0],
 };
-const LINES: Record<string, string> = {
-  pizza: 'A slice counts as a meal here', tacos: 'Order one more than you think', noodles: 'Hot bowl, quick turn', sushi: 'Sit at the counter if you can', curry: 'Ask how hot is hot', dumplings: 'Bring someone to share with', dinner: 'A proper sit-down', seafood: 'Ask what came in today', steak: 'Come hungry', burger: 'Two hands, no plans after', sandwich: 'Good to go or stay', brunch: 'Better late in the morning', 'soul food': 'Get the sides', veggie: 'You won’t miss the meat',
-  coffee: 'A good place to look at the map', bakery: 'Early is better', dessert: 'There’s always room', bar: 'One drink, maybe two', 'wine bar': 'Let them pick the glass', brewery: 'Get the small pours', club: 'Late, and later',
-  museum: 'An hour or two well spent', gallery: 'Short, free, usually quiet', 'cultural center': 'See what’s on today', aquarium: 'Leave time for the exhibits', zoo: 'Go early, before the naps', landmark: 'Worth the detour', bridge: 'Better from the middle than from the car', 'historic site': 'Somebody’s house, once', stadium: 'Check who’s playing', 'amusement park': 'Rides first, fries after', 'market hall': 'Do a lap before you choose', park: 'Sit down for a minute', garden: 'Slow walking only', trail: 'Decent shoes', beach: 'Bring a towel',
-  walk: 'Comfortable shoes', 'bike ride': 'Rent a bike if you didn’t bring one', 'shopping street': 'Just looking is allowed',
-  cinema: 'For tired feet', music: 'Check who’s on tonight', theater: 'Check what’s playing', comedy: 'Avoid the front row', 'opera house': 'Look up', books: 'You’ll leave with one', records: 'Flip through the new arrivals', 'music shop': 'Ask before you play one', vintage: 'Try the coat on', market: 'Bring a bag', boutique: 'A quick look', gifts: 'For whoever’s feeding the cat', 'department store': 'Start at the top and work down',
-};
+/** A place starts with nothing said about it. Only walks and the demo city have a line of their own. */
 export const details = (kind: string) => {
   const [open, close, minutes, price, closedDays = []] = T[kind] ?? T.landmark;
-  return { open: Math.round(open * 60), close: Math.round(close * 60), minutes, price, closedDays, blurb: `${LINES[kind] ?? 'Have a look'}.` };
+  return { open: Math.round(open * 60), close: Math.round(close * 60), minutes, price, closedDays, blurb: '' };
 };

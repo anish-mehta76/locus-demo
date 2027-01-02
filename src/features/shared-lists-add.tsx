@@ -2,6 +2,7 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { city, cityOfPlace, hood, inCity, place, useCity } from '@/data';
 import { findPlaces, NO_FILTERS } from '@/logic/find';
+import { NAMES_ONLY, searchLoaded } from '@/logic/search';
 import type { Op, SharedItem, SharedList } from '@/logic/shared-lists';
 import { useStore } from '@/store';
 import { canShare } from '@/store/shared-lists';
@@ -18,7 +19,7 @@ function Body({ list, me, act, remove, problem }: { list: SharedList; me: string
   const wants = useStore((s) => s.wants), home = useStore((s) => s.homeHood), [from, setFrom] = useState<'search' | 'wants'>('search');
   const [cityId, setCity] = useState(() => list.cityId ?? (list.items.length ? city(cityOfPlace(list.items[list.items.length - 1].placeId)).id : hood(home).cityId)), [picking, setPicking] = useState(false), [cityQ, setCityQ] = useState(''), [q, setQ] = useState('');
   const { data, failed, retry } = useCity(cityId), asked = useDeferredValue(q), c = city(cityId);
-  const found = useMemo(() => (data ? findPlaces(data.places, { ...NO_FILTERS, q: asked }, asked.trim() ? 'best' : 'known', { scoreOf: () => 6, hoodName: (id) => { const h = hood(id); return `${h.name} ${h.borough ?? ''}`; } }).list.slice(0, asked.trim() ? 15 : 8) : []), [data, asked]);
+  const found = useMemo(() => (data ? asked.trim() ? searchLoaded(data.places, asked).slice(0, 15) : findPlaces(data.places, NO_FILTERS, 'known', { scoreOf: () => 6, ...NAMES_ONLY }).list.slice(0, 8) : []), [data, asked]);
   const saved = wants.flatMap((id) => (canShare(id) ? place(id) ?? [] : [])).sort((a, b) => Number(b.cityId === cityId) - Number(a.cityId === cityId));
   const row = (id: string, withCity: boolean) => {
     const p = place(id)!, it = list.items.find((x) => x.placeId === id), stuck = !!it && it.by !== me && list.owner !== me;

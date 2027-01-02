@@ -1,7 +1,9 @@
 import { cityData, hood, isArea } from '@/data';
 import type { Hood, LatLng, Place, StartPoint } from '@/types';
+import { fixWord, plain, typos } from './find';
 import { tourUrl } from './games';
 import { km } from './geo';
+import { searchLoaded } from './search';
 
 /** Search inside one city, quick enough to run on every letter in New York's 35,000 places. */
 export const clean = (s: string) => (/[^\x00-\x7f]/.test(s) ? s.normalize('NFD').replace(/[\u0300-\u036f’‘]/g, '') : s).replace(/'/g, '').toLowerCase().trim();
@@ -33,13 +35,16 @@ export function warmSearch(cityId: string) {
 export function searchPlaces(cityId: string, q: string, { limit = 6, skip, nameOnly }: { limit?: number; skip?: Set<string>; /** Leave out places that only match by address or kind. */ nameOnly?: boolean } = {}): { list: Place[]; total: number } {
   const key = clean(q).replace(/\s+/g, ' ').replace(/\b(zoos|aquariums)\b/g, (s) => s.slice(0, -1)), places = cityData(cityId)?.places;
   if (!key || !places) return { list: [], total: 0 };
-  const words = key.split(' '), hits: { e: Entry; rank: number }[] = [];
+  // "piza" looks for pizza. A name that only starts with the typo still counts, but less.
+  const words = key.split(' ').map((w) => [w, fixWord(plain(w))].filter((x) => x !== undefined)), right = words.map((w) => w[1] ?? w[0]).join(' '), fixed = right !== key, hits: { e: Entry; rank: number }[] = [];
   for (const e of entriesOf(places)) {
-    const at = e.name.indexOf(key);
-    if (at < 0 && (nameOnly || !words.every((w) => e.text.includes(` ${w}`) /* only from the start of a word, so "sta" isn't "restaurant" */))) continue;
+    const typed = fixed ? e.name.indexOf(key) : -1, at = e.name.indexOf(right);
+    if (at < 0 && typed < 0 && (nameOnly || !words.every((w) => w.some((x) => e.text.includes(` ${x}`)) /* only from the start of a word, so "sta" isn't "restaurant" */))) continue;
     if (skip?.has(e.p.id)) continue;
-    hits.push({ e, rank: (at < 0 ? 0 : e.name === key ? 40 : at === 0 ? 20 : e.name[at - 1] === ' ' ? 12 : 5) + e.p.fame * 3 });
+    hits.push({ e, rank: (typed >= 0 && ` ${e.name} `.includes(` ${key} `) ? 40 : at < 0 ? (fixed && !e.text.includes(` ${right}`) ? -12 : 0) : e.name === right ? 40 : at === 0 ? 20 : e.name[at - 1] === ' ' ? 12 : 5) + e.p.fame * 3 });
   }
+  // Nothing as typed: forgive a letter in a name, and take out "in Boston" when that's where they already are.
+  if (!hits.length && !nameOnly && key.length > 2) { const list = searchLoaded(places, q).filter((p) => !skip?.has(p.id)); return { list: list.slice(0, limit), total: list.length }; }
   hits.sort((a, b) => b.rank - a.rank || a.e.name.length - b.e.name.length || (a.e.name < b.e.name ? -1 : 1));
   return { list: hits.slice(0, limit).map((x) => x.e.p), total: hits.length };
 }
@@ -115,8 +120,8 @@ export function searchPoints(cityId: string, q: string, limit = 7): { list: Foun
   const data = cityData(cityId), key = clean(q);
   if (!data || !key) return { list: [], lost: false };
   const has = (name: string) => { const n = clean(name), i = n.indexOf(key); return i === 0 || (i > 0 && /[^a-z0-9]/.test(n[i - 1])); };
-  const areas = data.hoods.filter((h) => has(h.name)).sort((a, b) => a.name.length - b.name.length || b.count - a.count).slice(0, 3).map((h): Found => ({ point: areaPoint(h), title: h.name, line: areaLine(h), icon: 'area' }));
-  const stations = data.starts.filter((s) => has(s.name)).map((s): Found => ({ point: s, title: s.name, line: 'Starting point', icon: 'station' }));
+  const areas = (data.hoods.some((h) => has(h.name)) ? data.hoods.filter((h) => has(h.name)) : key.length > 5 ? data.hoods.filter((h) => typos(plain(h.name), plain(q), 1) < 9) : []).sort((a, b) => a.name.length - b.name.length || b.count - a.count).slice(0, 3).map((h): Found => ({ point: areaPoint(h), title: h.name, line: areaLine(h), icon: 'area' }));
+  const stations = data.starts.filter((s) => has(s.name)).slice(0, 4).map((s): Found => ({ point: s, title: s.name, line: 'Starting point', icon: 'station' }));
   const doors = findAddress(cityId, q);
   const addresses = (doors ?? []).map(({ p, exact }): Found => ({ point: placePoint(p, true), title: `${exact ? '' : 'Near '}${doorOnly(p.address)}`, line: `${exact ? 'Address' : 'The closest address we know'}, ${hood(p.hoodId).name}`, icon: 'address', place: p }));
   const room = Math.max(3, limit - areas.length - stations.length - addresses.length);

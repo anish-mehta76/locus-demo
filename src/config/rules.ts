@@ -12,8 +12,11 @@ export const ROUTE = {
   maxTravelShare: 0.2,
   maxAreas: 3,
   neighborKm: 5,
+  /** The most places someone can insist on in a day. */
   maxStops: 7,
-  minutesPerStop: 95,
+  /** The most the planner fills a day with. A long evening can add one more. */
+  fullDay: 8,
+  minutesPerStop: 80,
   maxWait: 45,
   beamWidth: 12,
   travelPenaltyPerMin: 1.6,
@@ -31,10 +34,10 @@ export const ROUTE = {
   /** A day with a proper walk, park or beach in it beats one spent entirely indoors. */
   outdoorsBonus: 16,
   /** You can see a movie at home. It takes someone who loves them to spend two hours of a trip on one. */
-  moviePenalty: 22,
+  moviePenalty: 60,
   missedMealPenalty: 90,
   /** Discourages finishing hours before the user asked to. */
-  unusedPenaltyPerMin: 0.35,
+  unusedPenaltyPerMin: 0.7,
 };
 
 /**
@@ -96,6 +99,9 @@ export const CONFIDENCE = { category: 3, kind: 1, some: 2 };
 /** With friends along: how much of the score is everyone's average. The rest is whoever likes it least. */
 export const PARTY_MEAN = 0.6;
 
+/** Minutes to hold for an event. Ticketmaster gives a start time only, so these are typical lengths with the interval in. */
+export const SHOW_MINUTES = { concert: 150, show: 150 } as const;
+
 /** Extra points for a card liked while planning this day. Enough to win a close call, not enough to drag the day across town. */
 export const LIKED_BONUS = 10;
 
@@ -107,6 +113,12 @@ export const TRUST = { low: 0.6, medium: 1.2, high: 2.2 } as const;
 export const BUDGETS = { low: 60, medium: 160, high: 320 } as const;
 export const PRICE_USD = [0, 15, 32, 65, 120];
 /** How widely the planner looks before settling on a day. */
-export const SEARCH = { anchors: 6, neighbors: 2, mealsPerArea: 4, othersPerArea: 2 };
+export const SEARCH = { /** Below this score it isn't for them, however well it fits. A bar is no evening for someone who doesn't drink. */ least: 50, /** Unless an area has fewer than this that are. */ enough: 4, anchors: 6, neighbors: 2, mealsPerArea: 4, othersPerArea: 2, /** Of each sort of evening. */ eveningsPerArea: 2 };
 /** Sample people rate places so the Locals and Friends views can be tried. Turn this off to remove every one of them. */
 export const SAMPLE_PEOPLE = true;
+/** The US map draws cities as shapes only where at least this many sit within `gapKm` of each other in a run. The rest are dots. */
+export const PATCH = { minCities: 6, gapKm: 3 };
+/** Swapping one stop: how many to offer and how far to look, then what being the same sort of place is worth and what each km and each other stop of the same kind costs, in points of score. `look` is how many are tried. */
+export const SWAP = { show: 3, km: 1.5, alike: 15, perKm: 12, repeat: 25, look: 40 };
+/** The chance of rain, in percent, from which an outdoor stop is worth swapping, and how many days ahead a forecast is worth showing. */
+export const RAIN = { likely: 60, daysAhead: 7 };

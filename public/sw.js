@@ -58,7 +58,9 @@ self.addEventListener('fetch', (e) => {
       if (got.ok && !got.redirected) e.waitUntil(keep(r.name, key, got.clone()).catch(ignore));
       return got;
     } catch (error) {
-      const have = await copy();
+      const have = await copy(), at = new URL(request.url);
+      // The page finds its files next to itself, so a deeper address goes to the front door with where it was headed. In a folder only: at the top level the files have full paths.
+      if (have && page && SCOPE.pathname !== '/' && at.pathname !== SCOPE.pathname) return Response.redirect(`${HOME}#/${at.pathname.slice(SCOPE.pathname.length)}${at.search}`);
       if (have) return have;
       throw error;
     }

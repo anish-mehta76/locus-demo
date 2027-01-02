@@ -1,7 +1,7 @@
 import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, Platform, ScrollView, useWindowDimensions, View, type ViewStyle } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
+import { AccessibilityInfo, Platform, ScrollView, View, type ViewStyle } from 'react-native';
+import { useFontScale, useStill } from '@/ui/look';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { place } from '@/data';
 import type { Confidence } from '@/logic/confidence';
@@ -66,7 +66,7 @@ export function hidden(on: boolean) {
 }
 
 function Pages<D extends PagerDay>({ days, done, options, score, noteFor, sure, label, onPick, ways = [], onMore, none, foot, covered, onWay }: Props<D> & { covered: boolean; onWay: (i: number) => void }) {
-  const t = useTheme(), { wide } = useLayout(), inset = useSafeAreaInsets(), still = useReducedMotion(), { fontScale } = useWindowDimensions(), front = useIsFocused();
+  const t = useTheme(), { wide } = useLayout(), inset = useSafeAreaInsets(), still = useStill(), fontScale = useFontScale(), front = useIsFocused();
   const [shown, setShown] = useState<D[]>(days), [at, setAt] = useState(0), [busy, setBusy] = useState(false), [box, setBox] = useState({ w: 0, h: 0 });
   const [ready, setReady] = useState(done), [asked, setAsked] = useState<number | null>(null);
   const [stop, setStop] = useState<{ day: D; i: number } | null>(null), [why, setWhy] = useState<D | null>(null), [map, setMap] = useState<D | null>(null);

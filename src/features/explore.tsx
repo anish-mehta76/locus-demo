@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
+import { useFontScale } from '@/ui/look';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TAG, TAGS } from '@/config/tags';
 import { useHere, whereabouts, WHY_NOT } from '@/data/location';
@@ -162,7 +163,7 @@ export function Explore({ start, pushed = false, locate = false }: { start: Step
       {(on.at === 'open' || on.at === 'areas') && <>
         <Row gap={8} style={{ position: 'absolute', top: (wide ? 0 : inset.top) + 12, left: 12, right: 12, pointerEvents: 'box-none' }}>
           {on.at === 'open' && behind(on) && <View style={[{ borderRadius: 24 }, t.shadow]}><IconButton icon={ChevronLeft} label="Back" fill={t.c.card} onPress={back} /></View>}
-          <Press label={`${spotName}. Change where`} onPress={() => go({ ...ctx, at: 'where' })} style={[{ minHeight: 48, borderRadius: 24, paddingLeft: 18, paddingRight: 14, backgroundColor: t.c.card, flexShrink: 1 }, t.shadow]}><Row gap={6}><T bold lines={1} style={{ flexShrink: 1 }}>{spotName}</T><ChevronDown size={18} color={t.c.ink} strokeWidth={2.4} /></Row></Press>
+          <Press label={`${spotName}. Change where`} onPress={() => go({ ...ctx, at: 'where' })} style={[{ minHeight: 48, borderRadius: 24, paddingLeft: 18, paddingRight: 14, backgroundColor: t.c.card, flexShrink: 1 }, t.shadow, t.edge]}><Row gap={6}><T bold lines={1} style={{ flexShrink: 1 }}>{spotName}</T><ChevronDown size={18} color={t.c.ink} strokeWidth={2.4} /></Row></Press>
         </Row>
         {/* Above the zoom buttons, in the same column. */}
         <View style={[{ position: 'absolute', right: 10, bottom: covered + 128, borderRadius: 24 }, t.shadow]}><IconButton icon={MapPin} label="See what’s near me" fill={t.c.card} onPress={goNear} /></View>
@@ -180,10 +181,10 @@ function useFit(work: () => LatLng[] | undefined) {
   return useMemo(() => (pts?.length ? pts.map(({ lat, lng }) => ({ lat, lng })) : undefined), [key]);
 }
 function Opening({ onSearch, onWant, onElse }: { onSearch: () => void; onWant: (w: Want) => void; onElse: () => void }) {
-  const t = useTheme(), { fontScale } = useWindowDimensions(), big = fontScale > 1.3;
+  const t = useTheme(), fontScale = useFontScale(), big = fontScale > 1.3;
   return (
     <>
-      <Press label="Search a city, neighborhood or place" onPress={onSearch} style={{ minHeight: 54, borderRadius: 18, backgroundColor: t.c.surface, paddingHorizontal: 18 }}><Row gap={12}><Search size={19} color={t.c.muted} strokeWidth={2.4} /><T color={t.c.muted}>Where to?</T></Row></Press>
+      <Press label="Search a city, neighborhood or place" onPress={onSearch} style={[{ minHeight: 54, borderRadius: 18, backgroundColor: t.c.surface, paddingHorizontal: 18 }, t.edge]}><Row gap={12}><Search size={19} color={t.c.muted} strokeWidth={2.4} /><T color={t.c.muted}>Where to?</T></Row></Press>
       <View style={{ flexDirection: 'row', flexWrap: big ? 'wrap' : 'nowrap', justifyContent: 'space-between', rowGap: 10 }}>
         {WANTS.map(({ title, icon, tags }) => { const Icon = TAG_ICON[icon], [bg, fg] = TAG[icon][t.dark ? 'dark' : 'light']; return (
           <Press key={title} label={title} onPress={() => onWant(tags)} style={{ alignItems: 'center', gap: 6, ...(big ? { width: '32%' } : { flex: 1 }) }}>

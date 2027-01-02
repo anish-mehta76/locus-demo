@@ -3,6 +3,7 @@ import { tagOf } from '@/config/tags';
 import { cityData, hood } from '@/data';
 import type { LatLng, Place, TravelMode } from '@/types';
 import type { Game } from './games';
+import { plainFact } from './describe';
 import { km } from './geo';
 import { hoursSource } from './hours';
 import { strongAreas } from './itinerary';
@@ -135,7 +136,7 @@ export function mustIdeas(cityId: string, i: ScoreInput, { day, hoodIds, skip, g
     tags.set(tagOf(p), (tags.get(tagOf(p)) ?? 0) + 1); areas.set(p.hoodId, (areas.get(p.hoodId) ?? 0) + 1);
   }
   const out: MustIdea[] = picks.map((place) => {
-    const said = reasonFor(i, place), plain = said === place.blurb && !place.path, word = wordFor(place);
+    const said = reasonFor(i, place), plain = !place.path && (said === place.blurb || said === plainFact(place, hood(place.hoodId).name)), word = wordFor(place);
     const why = (plain || /locals$/.test(said)) && leans(i, place) && word ? `You seem to like ${word}` : plain && place.fame >= 2 ? 'One of the best-known places here' : said.replace(/\.$/, '');
     // Nobody can promise a show is on.
     return { place, line: hoursSource(place) === 'unknown' && !place.demo ? `${why}. Check what’s on` : why };

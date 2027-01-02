@@ -1,41 +1,25 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { city } from '@/data';
+import { cityIn } from '@/logic/find-city';
 import { LIMITS, type Op } from '@/logic/shared-lists';
 import { useMutuals, useWorld } from '@/store';
 import { canShare, change, refreshLists, startList, undoFor, useMe, useMyLists } from '@/store/shared-lists';
-import { ChevronRight, Users } from '@/ui/icons';
-import { Button, Chip, Col, Input, Muted, Press, Row, Section, Sheet, T } from '@/ui/kit';
-import { useTheme } from '@/ui/theme';
+import { Button, Chip, Col, Input, Muted, Row, Sheet, T } from '@/ui/kit';
 import { CityResults, SearchBox } from './shared';
-import { DatesField, Faces, namesLine, TickRow } from './shared-lists-parts';
+import { DatesField, namesLine, TickRow } from './shared-lists-parts';
 
 const openList = (id: string) => router.push({ pathname: '/shared-list/[id]', params: { id } });
-/** On the Friends page: lists made with other people. */
-export function SharedListsCard() {
-  const t = useTheme(), me = useMe(), { lists, failed } = useMyLists(), [making, setMaking] = useState(false);
-  useFocusEffect(useCallback(() => { void refreshLists(); }, [me])); // eslint-disable-line react-hooks/exhaustive-deps -- again for a different account
-  return (
-    <Section title="Shared lists">
-      {!lists ? (failed ? <Col gap={8} style={{ alignItems: 'flex-start' }}><T>We couldn’t load your shared lists.</T><Button kind="quiet" title="Try again" onPress={() => void refreshLists()} /></Col> : <Muted>Finding your lists…</Muted>)
-        : !lists.length ? <Muted>Plan a trip or a weekend with friends. Everyone adds places, votes and leaves notes, then you sort them into days.</Muted>
-          : <View>{lists.map((l) => (
-            <Press key={l.id} label={`Open ${l.title}, ${l.places.length} ${l.places.length === 1 ? 'place' : 'places'}`} onPress={() => openList(l.id)}>
-              <Row gap={12} style={{ paddingVertical: 10 }}>
-                <View style={{ flex: 1 }}><T v="item" lines={2}>{l.title}</T><Muted lines={2}>{[l.cityId && city(l.cityId).name, `${l.places.length} ${l.places.length === 1 ? 'place' : 'places'}`, namesLine(l.people, me)].filter(Boolean).join('. ')}</Muted></View>
-                <Faces people={l.people} size={32} most={3} /><ChevronRight size={18} color={t.c.muted} />
-              </Row>
-            </Press>))}</View>}
-      <View style={{ alignItems: 'flex-start' }}><Button kind="quiet" icon={Users} title="Start a shared list" onPress={() => setMaking(true)} /></View>
-      <Sheet open={making} onClose={() => setMaking(false)} title="Start a shared list">{making && <StartForm done={(id) => { setMaking(false); openList(id); }} />}</Sheet>
-    </Section>
-  );
+/** Starting one, maybe with somebody already ticked. */
+export function StartList({ open, onClose, with: picked }: { open: boolean; onClose: () => void; with?: string }) {
+  return <Sheet open={open} onClose={onClose} title="Build a list together">{open && <StartForm picked={picked} done={(id) => { onClose(); setTimeout(() => openList(id), 0); }} />}</Sheet>;
 }
-function StartForm({ done }: { done: (id: string) => void }) {
+function StartForm({ done, picked }: { done: (id: string) => void; picked?: string }) {
   const w = useWorld(), real = useMe() !== 'me', friends = useMutuals().flatMap((id) => w.user(id) ?? []);
-  const [title, setTitle] = useState(''), [cityId, setCity] = useState<string | null>(null), [q, setQ] = useState(''), [starts, setStarts] = useState<string | null>(null), [days, setDays] = useState(1), [who, setWho] = useState<string[]>([]);
+  const [title, setTitle] = useState(''), [chosen, setCity] = useState<string | null | undefined>(), [q, setQ] = useState(''), [starts, setStarts] = useState<string | null>(null), [days, setDays] = useState(1), [who, setWho] = useState<string[]>(picked ? [picked] : []);
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
+  // "Chicago weekend" already says where, until they say otherwise.
+  const cityId = chosen === undefined ? cityIn(title)?.id ?? null : chosen;
   const go = () => {
     setBusy(true); setProblem('');
     startList({ title: title.trim(), cityId, starts, days, friends: friends.filter((f) => who.includes(f.id)).map((f) => ({ id: f.id, name: f.name })) })

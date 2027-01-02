@@ -20,7 +20,7 @@ export function Face({ id, name, size = 44 }: { id?: string | null; name: string
   const t = useTheme();
   if (id?.startsWith('u-')) return <Avatar id={id} size={size} />; // a sample friend looks the same everywhere
   const fills = [t.art.hot, t.art.mid, t.art.sun, t.art.near, t.art.far], n = [...(id ?? name ?? '?')].reduce((s, c) => s + c.charCodeAt(0), 0) % 5;
-  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: name ? fills[n] : t.c.surface, alignItems: 'center', justifyContent: 'center' }}><T color={!name ? t.c.muted : n === 2 || n === 4 ? t.art.dark : t.art.light} style={{ fontFamily: t.font.head, fontSize: size * 0.46, lineHeight: size * 0.6 }}>{([...(name ?? '?')][0] ?? '?').toUpperCase()}</T></View>;
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: name ? fills[n] : t.c.surface, alignItems: 'center', justifyContent: 'center' }}><T color={!name ? t.c.muted : n === 3 ? t.art.light : t.art.dark} style={{ fontFamily: t.font.head, fontSize: size * 0.46, lineHeight: size * 0.6 }}>{([...(name ?? '?')][0] ?? '?').toUpperCase()}</T></View>;
 }
 /** Who's here and how far along they are. Never what they said. */
 export function PeopleList({ d }: { d: Decision }) {

@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 const root = new URL('..', import.meta.url).pathname;
 globalThis.require = createRequire(`${root}src/data/state-files.ts`); // the app's loader reads state files with require
 const vite = await createServer({ root, configFile: `${root}vitest.config.mts`, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
-const { CITIES, loadCity } = await vite.ssrLoadModule('/src/data/index.ts');
+const { CITIES, coreCount, loadCity } = await vite.ssrLoadModule('/src/data/index.ts');
 const all = [];
 for (const c of CITIES) all.push(await loadCity(c.id));
 await vite.close();
@@ -27,7 +27,7 @@ function table(name, cols, rows) {
   console.log(`${name}: ${rows.length}`);
 }
 table('cities', ['id', 'name', 'state', 'population', 'lat', 'lng'], all.map(({ city: c }) => [c.id, c.name, c.state, c.population, c.lat, c.lng]));
-table('neighborhoods', ['id', 'city_id', 'name', 'borough', 'lat', 'lng'], all.flatMap((d) => d.hoods.map((h) => [h.id, h.cityId, h.name, h.borough, h.lat, h.lng])));
+table('neighborhoods', ['id', 'city_id', 'name', 'borough', 'lat', 'lng', 'core'], all.flatMap((d) => d.hoods.map((h) => [h.id, h.cityId, h.name, h.borough, h.lat, h.lng, coreCount(h.id)])));
 table('places', ['id', 'neighborhood_id', 'name', 'category', 'kind', 'price', 'opens', 'closes', 'closed_days', 'minutes', 'blurb', 'address', 'lat', 'lng', 'is_demo'],
   all.flatMap((d) => d.places.map((p) => [p.id, p.hoodId, p.name, p.category, p.kind, p.price, p.open, p.close, p.closedDays, p.minutes, p.blurb, p.address, p.lat, p.lng, p.demo])));
 writeFileSync(`${root}supabase/seed.sql`, out.join('\n') + '\n');

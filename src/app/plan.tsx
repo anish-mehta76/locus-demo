@@ -1,10 +1,12 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
-import Animated, { FadeInDown, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { FadeInDown, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useStill } from '@/ui/look';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COMPANY } from '@/config/company';
 import { CITIES, city, hood, hoodsOf, inCity, isArea, place, placesIn, warmCity } from '@/data';
+import { EVENTS } from '@/data/account';
 import { LONG } from '@/features/day-details';
 import { hidden, DayPager, type Way } from '@/features/day-pager';
 import { useOwnScreen } from '@/features/day-view';
@@ -16,7 +18,7 @@ import { GroupPicks } from '@/features/group-picks';
 import { defaultOptions, travelFor } from '@/features/guide';
 import { PartyPicker } from '@/features/party';
 import { PlanCards } from '@/features/plan-cards';
-import { answerGame, useCityLoad, useDays, type Answers, type Question } from '@/features/plan-day';
+import { useCityLoad, useDays, type Answers, type Question } from '@/features/plan-day';
 import { PlanMap, Shrinks, type Asking } from '@/features/plan-map';
 import { BudgetPick, Choice, Marks, MODES, SAY, ScopePick, Sentence, TastePick, TravelPick, WhenBox } from '@/features/plan-parts';
 import { useStages, type Stage } from '@/features/plan-stages';
@@ -24,7 +26,7 @@ import { WhereList, WhereStart } from '@/features/plan-where';
 import { cityCuisines } from '@/logic/cuisine';
 import { dayConfidence } from '@/logic/confidence';
 import { todayIn, weekdayOf } from '@/logic/game-months';
-import { gameId, zoneFor, type Game } from '@/logic/games';
+import { answerGame, gameId, passedOn, zoneFor, type Game } from '@/logic/games';
 import { km } from '@/logic/geo';
 import { strongAreas, type DayOptions } from '@/logic/itinerary';
 import { defaultScope, gameNotes, gamesAhead, type Choice as Suggested } from '@/logic/options';
@@ -56,7 +58,7 @@ function OwnScreen() { useOwnScreen(); return null; }
 export default function Plan() {
   const { to: asked, hood: inHood, around } = useLocalSearchParams<{ to?: string; hood?: string; around?: string }>();
   const linked = CITIES.some((x) => x.id === asked) ? asked : undefined; // a mistyped link starts blank too
-  const s = useStore(), t = useTheme(), { wide, gutter } = useLayout(), inset = useSafeAreaInsets(), still = useReducedMotion(), world = useWorld(), viewLabel = useViewLabel(), typing = useTyping(), evidence = useEvidence();
+  const s = useStore(), t = useTheme(), { wide, gutter } = useLayout(), inset = useSafeAreaInsets(), still = useStill(), world = useWorld(), viewLabel = useViewLabel(), typing = useTyping(), evidence = useEvidence();
   const home = city(hood(s.homeHood).cityId), { stage, go, back } = useStages(linked ? 'say' : 'where');
 
   const fresh = (id: string, only?: string[], must: string[] = NONE): Answers => {
@@ -147,7 +149,7 @@ export default function Plan() {
       o: at.size > 1 && x.o.scope === 'one' ? { ...x.o, scope: hoods.length > 3 ? 'city' : 'near' } : x.o, areas: x.areas?.length && [...at].some((h) => !x.areas!.includes(h)) ? null : x.areas,
     };
   });
-  const swipeNow = () => { put({ swipes: {}, games: {} }); go('swipe'); };
+  const swipeNow = () => { put({ swipes: {}, games: Object.fromEntries(Object.entries(a.games).filter(([, x]) => x.swipe === 'dislike')) }); go('swipe'); };
   const toMap = (what: Asking) => { setAsking(what); setPanel(null); go('map'); };
   const word = (k: WordKey) => {
     if (k === 'day' || k === 'hours' || k === 'game') setPanel('when');
@@ -166,13 +168,13 @@ export default function Plan() {
     where: inCity(c), cityName: c.name, today, date, day: a.tone.day ?? (q === 'when' ? undefined : 'guess'), all: q === 'done' || stage === 'map' || stage === 'day', friends: a.party.flatMap((f) => world.user(f)?.name ?? []), company: o.company, who: a.tone.who, cuisines: o.cuisines ?? NONE, food: a.tone.food, games: added,
     hours: o, hoursTone: a.tone.hours, start: a.from, end: a.to, must: a.must.length, areas: (d.areas ?? NONE).map((h) => hood(h).name), budget: o.budget, budgetTone: a.tone.budget, travel: o.travel, usualTravel: travelFor(id), scope: o.scope, scopeTone: a.tone.scope, mode: a.mode,
   });
-  const ahead = d.checking ? 'Checking for games that day…' : gamesAhead(dealt, d.venues.length > 0 && !!zoneFor(id) && d.failed);
+  const ahead = d.checking ? `Checking for games${EVENTS ? ' and shows' : ''} that day…` : gamesAhead(dealt, d.venues.length > 0 && !!zoneFor(id) && d.failed, EVENTS);
 
   // ---- the days
   const pick = (x: Suggested) => {
     if (keep) Object.entries(a.swipes).forEach(([p, w]) => s.swipe(p, w));
     const single = x.plan.areas.length === 1 && d.scope === 'one';
-    const trip: Trip = { id: `t${Date.now().toString(36)}`, title: `${LONG[o.weekday]} ${single ? `in ${hood(x.plan.areas[0]).name}` : inCity(c)}`, cityId: id, hoodIds: single ? x.plan.areas : [...new Set([...d.chosen, ...x.plan.areas])], mode: a.mode, options: { ...d.options, ...(x.surprise && { surprise: true }) }, startName: a.from?.name, endName: a.to?.name, swipes: a.swipes, view: a.useView ? s.view : undefined, must: a.must, pickedBy: a.pickedBy, later: [], plan: x.plan, ...(a.party.length && { party: a.party }) };
+    const trip: Trip = { id: `t${Date.now().toString(36)}`, title: `${LONG[o.weekday]} ${single ? `in ${hood(x.plan.areas[0]).name}` : inCity(c)}`, cityId: id, hoodIds: single ? x.plan.areas : [...new Set([...d.chosen, ...x.plan.areas])], mode: a.mode, options: { ...d.options, ...(x.surprise && { surprise: true }) }, startName: a.from?.name, endName: a.to?.name, swipes: { ...a.swipes, ...passedOn(a.games) }, view: a.useView ? s.view : undefined, must: a.must, pickedBy: a.pickedBy, later: [], plan: x.plan, ...(a.party.length && { party: a.party }) };
     openDraft(trip);
   };
   const changeWhen = (w: { date: string; weekday: number; start: number; end: number }) => { const moved = w.start !== o.start || w.end !== o.end; setO({ date: w.date, weekday: w.weekday, start: w.start, end: w.end, ...(!moved && w.date !== date && hoursFor(w.date)) }, { day: 'set', ...(moved && { hours: 'set' as const }) }); };

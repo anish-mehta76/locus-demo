@@ -1,5 +1,6 @@
 import { BRAND } from '@/config/brand';
 import { LEGAL } from '@/config/legal';
+import { EVENTS } from '@/data/account';
 import { LIVE_HOURS_ON } from '@/data/live-hours';
 import { LegalPage, type Clause } from '@/features/legal';
 
@@ -14,6 +15,7 @@ const CLAUSES: Clause[] = [
     `Your journal: the visits you write about, with the date, your note, what stood out, who came, whether you’d go back, and any photos you add. The names of people who came are only shown to you.`,
     `Before a photo is saved, including your profile photo, the app makes it smaller and removes the hidden details about where, when and on what it was taken. What’s in the picture itself can still show a place or a person.`,
     `If you decide where to go with a group: what you asked for (budget, areas, moods and anything you ruled out), your swipes on the group’s places, and your favorite.`,
+    `If you ask friends to vote on a day, or vote on theirs: a copy of the day that was sent, and each yes, no and suggestion.`,
     `If you report something someone wrote, we keep a copy of it with your report.`,
     `Taste scores, which we work out from your picks.`,
     `When you saved, swiped or changed something, so older choices count for less.`,
@@ -33,6 +35,9 @@ const CLAUSES: Clause[] = [
     `Street maps come from OpenFreeMap. To draw one, the app asks it for the map squares you’re looking at, so it can see that area, your IP address and your browser type.`,
     `Photos of places come from Wikipedia and Wikimedia Commons. To find one, the app sends the place’s position on the map, and sometimes its name. Wikimedia sees that along with your IP address and browser type. It never gets your own location from us.`,
     `When you plan a day in the US, the app asks ESPN which games are on that day and in the month you’re viewing on the calendar, so ESPN gets the date, the month, the league, your IP address and your browser or device type, but not your location or your preferences.`,
+    ...(EVENTS ? [`When you’re signed in and plan a day in the US, the app also tells our server the city and the date, and our server asks Ticketmaster which concerts and shows are on near the middle of that city, so Ticketmaster sees our server and not you, and we don’t keep a record of who asked.`] : []),
+    `For a saved day in the coming week, the app asks the US National Weather Service if it might rain. It gets the middle of the city on your plan, your IP address and your browser or device type, but not where you are.`,
+    `If you turn on reminders for a day, they’re set on your phone and nothing is sent to us.`,
   ],
   ...(LIVE_HOURS_ON ? [['Live opening hours',
     `A few approved accounts can see today’s hours from Google Maps. When one of them opens a place, the app tells our server which place it is, and our server sends its name and position to Google. Google sees our server, not you. Our server sees your IP address for a moment to stop overuse, and we don’t keep a record of what you looked up. Our server is run by Supabase, which may keep short technical logs.`,
@@ -55,6 +60,7 @@ const CLAUSES: Clause[] = [
     `If you make or join a shared list, everyone on it can see your name, the places you add, your votes and your notes, even if they don’t follow you or your profile is private. Nobody else can see the list. Anyone with an account who has its invite link can join. The owner can make a new link, which stops the old one, and can remove people. If you block someone, neither of you sees the other’s name, votes or notes there.`,
     `If you start or join a group decision, the people in it can see your name and username, and whether you’ve answered, swiped and picked a favorite, even if they don’t follow you or your profile is private. A friend you invite sees your name and username before they answer. Nobody is shown what you asked for or how you swiped. Answers are added together without names to choose the places, and the group may be told the lowest budget or the areas picked if we had to look further. The app of the person who sets up the places receives that total. In a very small group, people may still be able to guess.`,
     `Anyone with an account who has a group decision’s link can join it, unless they’ve been removed, the group is full, or they and whoever started it have blocked each other. If you and someone else in a group have blocked each other, neither of you sees the other’s name.`,
+    `If you ask friends to vote on one of your days, the friends you pick see its name, stops, times and settings like the date, budget and way of getting around, along with your name and username. They don’t see where you start or end. You and everyone you asked can see who voted for what, with names, even if they don’t follow each other. Nobody else can open it. If you stop following each other, or one of you blocks the other, they can’t see it any more.`,
     `Favorites and least favorites from setup, swipes, your answers to “which would you go back to?” and plans you haven’t made public are never shown to other users. Neither are the dates you went somewhere, unless you turn on activity.`,
   ],
   ['Who we share it with',
@@ -66,8 +72,9 @@ const CLAUSES: Clause[] = [
   ],
   ['How long we keep it, and deleting it',
     `We keep your account’s information until you delete it. Take out a tip, plan, list, write-up or photo and it also leaves your account the next time the app saves. A photo that was uploaded but never made it into your journal is removed after about a week. The app can’t remove a single check-in yet, so email us if you want one gone.`,
-    `To empty your account but keep it, open You, then Account, then Start over. That erases your photo, bio, taste, check-ins, ratings, tips, saved places, lists, journal, photos, challenges and plans, takes you out of group decisions, and does the same on your other devices the next time they connect. Your username, followers, who you follow, blocks and shared lists stay. You can leave a shared list from its settings.`,
+    `To empty your account but keep it, open You, then Account, then Start over. That erases your photo, bio, taste, check-ins, ratings, tips, saved places, lists, journal, photos, challenges and plans, ends votes on your days, takes you out of group decisions and votes, and does the same on your other devices the next time they connect. Your username, followers, who you follow, blocks and shared lists stay. You can leave a shared list from its settings.`,
     `Swipes in a group decision are deleted as soon as the group has its results, and answers and favorites once a place is settled. The decision closes after 14 days and is deleted soon after. Leaving one or deleting your account removes your answers and swipes from it. If you started it, someone else in the group takes over, or it’s deleted if nobody is left. Passing one phone around keeps everything on that phone.`,
+    `A day you sent for a vote closes after 30 days and is deleted soon after, or right away if you end it. Leaving a vote or deleting your account removes your votes from it, and deleting your account deletes any day you sent.`,
     `If you leave a shared list or delete your account, your name, votes and notes come off it. Places you added stay. If you owned it, whoever has been on it longest takes over, and a list with nobody left is deleted. A place taken off a shared list can be put back for an hour, then it’s erased the next time someone changes the list.`,
     `To delete everything, open You, then Account, then Delete account. That removes your account and what’s saved in it from our live database right away, and clears that device. Our providers’ backups and logs may hold copies for a limited time before they expire.`,
     `Other devices still signed in to that account clear themselves the next time they connect. One that was signed out by then may keep its own copy until you clear the app’s data there. Signing out also clears a device, but keeps your account. The offline copy of the website and map stays until you clear this site’s data in your browser.`,

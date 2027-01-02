@@ -32,7 +32,8 @@ export const hoodWord = (id: string, n: number) => (isArea(id) ? (n === 1 ? 'tow
 export const inCity = (c: City) => `${c.id === 'long-island-ny' ? 'on' : 'in'} ${c.name}`;
 export const city = (id: string): City => cityById.get(id) ?? cityById.get(moved[id]) ?? cityById.get('new-york-ny')!;
 export const place = (id: string) => places.get(id);
-/** Places a map update took off the list, like chains. Not offered anywhere, but still known by id, so what people saved about them stays. Written by scripts/places/chains.py. */
+/** Places a map update took off the list, like chains. Not offered anywhere, but still known by id, so what people saved about them stays.
+ * These are the first ones. Later ones are in their city's own file, under `x`, so they don't slow down opening the app. */
 const retired = retiredJson as unknown as { places: Record<string, CityFile['p']>; moved: Record<string, string> };
 /** How many places count toward knowing a neighborhood. The extra restaurants don't, or nobody could be an expert where there are a thousand of them. */
 export const coreCount = (hoodId: string) => core.get(hoodId) ?? 0;
@@ -97,7 +98,7 @@ function build(c: City, f: CityFile, demo = false, about?: AboutFile | null): Ci
   }
   hs.forEach((h) => hoods.set(h.id, h));
   hs.forEach((h) => inHood.set(h.id, []));
-  retired.places[c.id]?.forEach((row) => { const p = read(row); places.set(p.id, p); });
+  for (const row of [...(retired.places[c.id] ?? []), ...(f.x ?? []).map((gone): CityFile['p'][number] => [...gone, ''])]) { const p = read(row); places.set(p.id, p); }
   ps.forEach((p) => { places.set(p.id, p); inHood.get(p.hoodId)!.push(p); });
   const data = { city: c, hoods: hs, places: ps, shapes: f.b, parks: f.g, starts: f.s.map(([name, lat, lng], i) => ({ id: `s${i}`, name, lat, lng })) };
   ready.set(c.id, data);

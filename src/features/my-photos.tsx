@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Modal, View } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
+import { useStill } from '@/ui/look';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { loadPhoto, settlePhotos, usePhotoState, type Got } from '@/data/my-photos';
 import { useStore } from '@/store';
@@ -57,7 +57,7 @@ export function UploadLine({ ids }: { ids?: string[] }) {
   return <Row wrap gap={12}><Muted>{which} not uploaded yet.{stuck ? ' We’ll keep trying.' : ''}</Muted>{stuck && <Button kind="plain" title="Try now" onPress={() => void settlePhotos().catch(() => undefined)} />}</Row>;
 }
 function Viewer({ ids, owner, at, onClose }: { ids: string[]; owner?: string; at: number; onClose: () => void }) {
-  const t = useTheme(), inset = useSafeAreaInsets(), still = useReducedMotion(), [now, setNow] = useState(at), i = Math.min(now, ids.length - 1);
+  const t = useTheme(), inset = useSafeAreaInsets(), still = useStill(), [now, setNow] = useState(at), i = Math.min(now, ids.length - 1);
   return (
     <Modal visible animationType={still ? 'none' : 'fade'} onRequestClose={onClose}>
       <View accessibilityViewIsModal style={{ flex: 1, backgroundColor: t.c.bg, paddingTop: inset.top + 8, paddingBottom: Math.max(16, inset.bottom) }}>

@@ -2,7 +2,9 @@ import { Check, CircleHelp, EyeOff, Info, Undo2, Volume2, VolumeX, X } from '@/u
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { interpolate, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, { interpolate, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import { useStill } from '@/ui/look';
 import { scheduleOnRN } from 'react-native-worklets';
 import { hood, placesIn } from '@/data';
 import { describe, summary } from '@/logic/describe';
@@ -22,13 +24,13 @@ const ASK = {
 type Ask = keyof typeof ASK;
 
 export function Deck({ places, ask, onSwipe, onUndo, onDone }: { places: Place[]; ask: Ask; onSwipe: (p: Place, s: Swipe) => void; onUndo: (p: Place) => void; onDone: () => void }) {
-  const t = useTheme(), { height, width } = useWindowDimensions();
+  const t = useTheme(), { height, width } = useWindowDimensions(), inset = useSafeAreaInsets();
   const [i, setI] = useState(0);
   const [fling, setFling] = useState<{ s: Swipe; n: number } | null>(null);
   const busy = useRef(false), [info, setInfo] = useState<Place | null>(null), sound = useStore((s) => s.sound), set = useStore((s) => s.set);
   // How far the top card is toward each answer, so the buttons and the cards behind can lean in with it.
   const lean = useSharedValue({ x: 0, y: 0 }), armed = useCallback(() => feel('tick', sound), [sound]);
-  const say = ASK[ask], cardH = Math.max(270, Math.min(520, height - 416));
+  const say = ASK[ask], cardH = Math.max(270, Math.min(520, height - 416 - inset.top - inset.bottom)); // the buttons have to clear the tab bar
   const send = useCallback((s: Swipe) => { if (busy.current || i >= places.length) return; busy.current = true; setFling({ s, n: i }); }, [i, places.length]);
   const settled = useCallback((s: Swipe) => {
     const last = i + 1 >= places.length;
@@ -67,7 +69,7 @@ export function Deck({ places, ask, onSwipe, onUndo, onDone }: { places: Place[]
 }
 function About({ p }: { p: Place }) {
   const h = hood(p.hoodId), d = describe(p, h, placesIn([p.hoodId]));
-  return <Col gap={14}><Row wrap><TagPill place={p} /><Muted>{factLine(p)}</Muted></Row><T>{d.text}</T>{!!p.more?.highlights && <Col gap={6}><T v="item">Don’t miss</T>{p.more.highlights.map((x) => <T key={x}>{x}</T>)}</Col>}<Col gap={2}><T v="item">Tip</T><T>{d.tip}</T></Col></Col>;
+  return <Col gap={14}><Row wrap><TagPill place={p} /><Muted>{factLine(p)}</Muted></Row><T>{d.text}</T>{!!p.more?.highlights && <Col gap={6}><T v="item">Don’t miss</T>{p.more.highlights.map((x) => <T key={x}>{x}</T>)}</Col>}{!!d.tip && <Col gap={2}><T v="item">Tip</T><T>{d.tip}</T></Col>}</Col>;
 }
 type Lean = SharedValue<{ x: number; y: number }>;
 /** The button for the answer you're heading toward grows as the card gets there. */
@@ -81,7 +83,7 @@ function Labelled({ text, children, lean, side }: { text: string; children: Reac
 }
 
 function Card({ place, depth, height, fling, onSettled, lean, stamps, onArmed, onInfo }: { place: Place; depth: number; height: number; fling: Swipe | null; onSettled: (s: Swipe) => void; lean: Lean; stamps: readonly [string, string, string]; /** The card has gone far enough to count. */ onArmed: () => void; onInfo: () => void }) {
-  const t = useTheme(), still = useReducedMotion(), { width: W } = useWindowDimensions();
+  const t = useTheme(), still = useStill(), { width: W } = useWindowDimensions();
   const x = useSharedValue(0), y = useSharedValue(0), d = useSharedValue(depth);
   const out = Math.min(W, 900);
   useEffect(() => { d.value = still ? depth : withSpring(depth, MOTION.spring); }, [depth, still, d]);
@@ -117,16 +119,16 @@ function Card({ place, depth, height, fling, onSettled, lean, stamps, onArmed, o
   // Stamps swell past full size, then snap to it the moment letting go would count.
   const swell = (k: number) => { 'worklet'; return { opacity: Math.max(0, Math.min(1, (k - 0.18) / 0.82)), transform: [{ scale: interpolate(k, [0, 0.9, 1, 1.4], [0.6, 1, 1.22, 1.12], 'clamp') }] }; };
   const yes = useAnimatedStyle(() => swell(x.value / 110)), no = useAnimatedStyle(() => swell(-x.value / 110)), up = useAnimatedStyle(() => swell(Math.abs(x.value) > 60 ? 0 : -y.value / 110));
-  const h = hood(place.hoodId);
+  const said = summary(place, hood(place.hoodId));
   const stamp = (text: string, color: string, fg: string, side: object, s: object) => <Animated.View style={[{ position: 'absolute', top: 18, backgroundColor: color, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 99, pointerEvents: 'none' }, side, s]}><T v="heading" color={fg}>{text}</T></Animated.View>;
   return (
     <GestureDetector gesture={pan}>
-      <Animated.View accessible={depth === 0} accessibilityLabel={`${place.name}. ${summary(place, h)}`} style={[{ position: 'absolute', left: 0, right: 0, height, borderRadius: 32, overflow: 'hidden', backgroundColor: t.c.card, ...t.shadow }, Platform.OS === 'web' && ({ touchAction: 'none', userSelect: 'none', cursor: 'grab' } as object), style]}>
+      <Animated.View accessible={depth === 0} accessibilityLabel={`${place.name}. ${said || factLine(place)}`} style={[{ position: 'absolute', left: 0, right: 0, height, borderRadius: 32, overflow: 'hidden', backgroundColor: t.c.card, ...t.shadow }, Platform.OS === 'web' && ({ touchAction: 'none', userSelect: 'none', cursor: 'grab' } as object), style]}>
         <View style={{ flex: 1 }}><PlacePhoto place={place} height="100%" /></View>
         <View style={{ padding: 20, gap: 6 }}>
           <Row><TagPill place={place} /></Row>
           <T v="heading" lines={2}>{place.name}</T>
-          <T lines={3}>{summary(place, h)}</T>
+          {!!said && <T lines={3}>{said}</T>}
           <Muted lines={1}>{factLine(place)}{place.demo ? '. Demo place' : ''}</Muted>
         </View>
         {stamp(stamps[0], t.c.great, t.c.onGreat, { left: 16 }, yes)}{stamp(stamps[1], t.c.no, t.c.onNo, { right: 16 }, no)}{stamp(stamps[2], t.c.card, t.c.ink, { alignSelf: 'center' }, up)}

@@ -1,7 +1,8 @@
 import { memo, useRef, useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { useStill } from './look';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { hoodLine, useCity } from '@/data';
 import { around, bordersOf, type Borders, type Box } from '@/data/borders';
@@ -127,7 +128,7 @@ function PageMap(props: Props) {
   );
 }
 function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, active, onPin, onHood, fill, height, names, streets, travel, extras = NO_PINS, onExtra, onPoint, cover, arrive, full = false, inset = NO_INSET, onFull }: Props & { full?: boolean; inset?: Inset; onFull?: () => void }) {
-  const t = useTheme(), still = useReducedMotion(), { data } = useCity(cityId), borders = data && bordersOf(data);
+  const t = useTheme(), still = useStill(), { data } = useCity(cityId), borders = data && bordersOf(data);
   const [w, setW] = useState(0);
   // Close-up views leave room for the buttons along the bottom, and for the name at the top when full size.
   // The made-up city's borders don't line up with real streets.
@@ -385,7 +386,7 @@ function MapView({ cityId, fit, focus, picked, pins = NO_PINS, route, paths, act
 }
 /** The shapes themselves. Zooming only changes the line widths, set once on the groups, so nothing here is redrawn. */
 function Land({ borders, px, fill, onHood, picked, shanghai }: { borders: Borders; px: number; fill?: (h: Hood) => string; onHood?: (id: string) => void; picked?: string; shanghai: boolean }) {
-  const t = useTheme(), coast = t.dark ? '#5D717B' : '#93A8AB', edge = t.dark ? '#46565F' : '#C3D0CF';
+  const t = useTheme(), coast = t.map.coast, edge = t.map.edge;
   // Each borough gets its own coast, so the line between Brooklyn and Queens is heavier than the ones inside them.
   const groups = useMemo(() => [...new Set(borders.shapes.map((s) => s.h.borough))].map((b) => borders.shapes.filter((s) => s.h.borough === b)), [borders]);
   const on = borders.shapes.find((s) => s.h.id === picked);
@@ -433,7 +434,7 @@ function Bunch({ n, x, y, on, onPress }: { n: number; x: number; y: number; on: 
   );
 }
 function PinDot({ pin, x, y, i, on, onPress }: { pin: Pin; x: number; y: number; i: number; on: boolean; onPress?: () => void }) {
-  const t = useTheme(), still = useReducedMotion();
+  const t = useTheme(), still = useStill();
   const k = useSharedValue(still ? 1 : 0);
   useEffect(() => { k.value = still ? 1 : withDelay(Math.min(i, 12) * 60, withTiming(1, { duration: MOTION.base, easing: MOTION.out })); }, [i, k, still]);
   const s = useAnimatedStyle(() => ({ opacity: k.value, transform: [{ scale: 0.6 + 0.4 * k.value }] })), wide = pin.label.length > 3 ? 72 : 44;

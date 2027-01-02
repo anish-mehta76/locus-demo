@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { bookedTour, byVenue, gameId, gameSlots, likedGames, priorityGames, venueSwipe, fits, matchGames, schedule, todayInCity, tourUrl } from '@/logic/games';
+import { answerGame, bookedTour, byVenue, passedIn, passedOn, gameId, gameSlots, likedGames, priorityGames, venueSwipe, fits, matchGames, schedule, todayInCity, tourUrl } from '@/logic/games';
 import { bestOrder, planDay, type DayOptions } from '@/logic/itinerary';
 import { mixMeals } from '@/logic/cuisine';
 import { loadCity } from '@/data';
@@ -84,12 +84,32 @@ it('only includes a game liked in this deck, even when another game uses the sam
   expect(byVenue(likedGames(answers('like'), [other, game]))).toEqual({ park: game });
 });
 
+it('passes on one game and not on the venue, or on what else is played there', () => {
+  const [game] = matches(), next = { ...game, instant: game.instant + 86400000 }, none = { games: {}, swipes: {} };
+  const passed = answerGame(none, [game, next], gameId(game), 'dislike')!;
+  expect(passed.swipes).toEqual({});
+  expect(priorityGames([game, next], [], passed.swipes, 0, new Set(Object.keys(passedOn(passed.games))))).toEqual([next]);
+  // A later plan reads it back from the day it was said on. Days saved before this have only places in them.
+  const days = [{ swipes: { ...passed.swipes, ...passedOn(passed.games) } }, { swipes: { park: 'dislike' as const } }, {}];
+  expect([...passedIn(days)]).toEqual([gameId(game)]);
+  expect(answerGame(none, [], 'somewhere', 'dislike')).toBeNull();
+});
+it('leaves an ordinary answer about the venue alone', () => {
+  const [game] = matches(), a = { games: {}, swipes: { park: 'dislike' as const } };
+  expect(answerGame(a, [game], gameId(game), 'dislike')!.swipes).toEqual({ park: 'dislike' });
+  const yes = answerGame({ games: {}, swipes: {} }, [game], gameId(game), 'like')!;
+  expect(yes.swipes).toEqual({ park: 'like' });
+  expect(answerGame(yes, [game], gameId(game))).toEqual({ games: {}, swipes: {} });
+  // Passing on the venue itself still hides its games, as do swipes saved by older versions.
+  expect(priorityGames([game], [], { park: 'dislike' })).toEqual([]);
+});
+
 it('remembers a venue as liked if either of its games was, and forgets an undone answer', () => {
   const [game] = matches(), other = { ...game, instant: game.instant + 1 };
   const answers = { [gameId(game)]: { game, swipe: 'like' as const }, [gameId(other)]: { game: other, swipe: 'dislike' as const } };
   expect(venueSwipe(answers, 'park')).toBe('like');
   const { [gameId(game)]: _, ...undone } = answers;
-  expect(venueSwipe(undone, 'park')).toBe('dislike');
+  expect(venueSwipe(undone, 'park')).toBeUndefined();
   expect(venueSwipe({}, 'park')).toBeUndefined();
 });
 

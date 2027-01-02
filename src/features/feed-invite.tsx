@@ -21,7 +21,7 @@ const PAINT: Record<ExtraId, string> = { ring: '#D9CCF7', year: '#CDF24E', banne
 export function InviteCard() {
   const t = useTheme(), x = useExtras(), [ask, setAsk] = useState<ExtraId | null>(null), all = EXTRAS.every((e) => x.open(e.id));
   const count = !x.n ? (x.real ? 'A friend counts once you follow each other.' : 'None of your friends are on Locus yet.') : x.real ? `You have ${friendsWord(x.n)} on Locus so far.` : `You have ${friendsWord(x.n).replace(' ', ' sample ')} in this demo.`;
-  if (all) return <Row wrap gap={12} style={{ borderRadius: t.radius, backgroundColor: t.c.surface, padding: 16 }}><Gift size={22} color={t.c.ink} strokeWidth={2.2} /><View style={{ flex: 1, minWidth: 150 }}><T v="item">All your extras are open</T><Muted>{count}</Muted></View><InviteButton kind="quiet" style={{ minHeight: 46, paddingHorizontal: 16, backgroundColor: t.c.accent }} /></Row>;
+  if (all) return <Row wrap gap={12} style={{ borderRadius: t.radius, backgroundColor: t.c.surface, padding: 16 }}><Gift size={22} color={t.c.ink} strokeWidth={2.2} /><View style={{ flex: 1, minWidth: 150 }}><T v="item">All your extras are open</T><Muted>{count}</Muted></View><InviteButton style={{ minHeight: 46, paddingHorizontal: 16 }} /></Row>;
   return (
     <Col gap={10} style={{ borderRadius: t.radius, borderWidth: 1, borderColor: t.c.line, backgroundColor: t.c.card, padding: 14 }}>
       <Col gap={0}><T v="item">Unlock extras as friends join</T><Muted>{count}</Muted></Col>

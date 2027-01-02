@@ -8,9 +8,11 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { ReducedMotionConfig, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND } from '@/config/brand';
+import { place } from '@/data';
+import { onReminder, syncReminders } from '@/data/reminders';
 import { leaveDraft, SaveAsk } from '@/features/draft';
 import { Loading } from '@/features/shared';
 import { OfflineNotice } from '@/features/offline';
@@ -20,7 +22,9 @@ import { startSync } from '@/store/sync';
 import { Compass, Newspaper, Route, User, Users } from '@/ui/icons';
 import { IN_APP, Press, Row, T } from '@/ui/kit';
 import { useFull } from '@/ui/full-screen';
+import { useLook, useStill, useSystemLook } from '@/ui/look';
 import { MOTION } from '@/ui/motion';
+import { Splash } from '@/ui/splash';
 import { useLayout, useTheme } from '@/ui/theme';
 // These read the link that opened the website, so they have to load before the router tidies the address bar.
 import '@/data/invite';
@@ -83,9 +87,21 @@ function useBoot() {
 }
 export default function Layout() {
   const [fonts, error] = useFonts({ Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold, Outfit_600SemiBold });
-  const t = useTheme(), { wide } = useLayout(), path = usePathname(), boot = useBoot(), full = useFull((s) => s.on), inApp = IN_APP.test(path);
-  if (!fonts && !error) return <View style={{ flex: 1, backgroundColor: t.c.bg }} />;
-  if (boot.state !== 'ready') return <View style={{ flex: 1, backgroundColor: t.c.bg, justifyContent: 'center' }}><Loading name="your places" failed={boot.state === 'failed'} retry={boot.run} /></View>;
+  const t = useTheme(), boot = useBoot(), still = useLook((s) => s.still), [looked, setLooked] = useState(() => useLook.persist.hasHydrated());
+  useSystemLook();
+  useEffect(() => { if (useLook.persist.hasHydrated()) setLooked(true); return useLook.persist.onFinishHydration(() => setLooked(true)); }, []);
+  const set = (fonts || !!error) && looked, ready = set && boot.state === 'ready', stuck = set && boot.state === 'failed';
+  return <View style={{ flex: 1, backgroundColor: t.c.bg }}>
+    <ReducedMotionConfig mode={still === undefined ? ReduceMotion.System : still ? ReduceMotion.Always : ReduceMotion.Never} />
+    {ready && <App />}
+    {stuck && <View style={{ flex: 1, justifyContent: 'center' }}><Loading name="your places" failed retry={boot.run} /></View>}
+    {!stuck && <Splash done={ready} />}
+  </View>;
+}
+function App() {
+  const t = useTheme(), still = useStill(), { wide } = useLayout(), path = usePathname(), full = useFull((s) => s.on), inApp = IN_APP.test(path), trips = useStore((s) => s.trips);
+  useEffect(() => syncReminders(trips, place), [trips]);
+  useEffect(() => onReminder((id) => setTimeout(() => router.push({ pathname: '/trip/[id]', params: { id } }), 0)), []);
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.c.bg }}>
       <StatusBar style={t.dark ? 'light' : 'dark'} />
@@ -93,7 +109,7 @@ export default function Layout() {
       <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
         {wide && inApp && !full && <Nav />}
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.c.bg }, animation: 'default' }}>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.c.bg }, animation: still ? 'none' : 'default' }}>
             {TABS.map((x) => <Stack.Screen key={x.href} name={x.href.slice(1)} options={{ animation: 'none' }} />)}
           </Stack>
         </View>

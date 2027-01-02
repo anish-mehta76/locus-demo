@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { useStill } from '@/ui/look';
 import { scheduleOnRN } from 'react-native-worklets';
 import { place } from '@/data';
 import { dateName, hoursFor, HOURS, monthName, moveHour, shortClock, type Hours } from '@/logic/day-hours';
 import { addMonths, daysIn, monthOf, todayIn, weekdayOf } from '@/logic/game-months';
 import { gameId, runsLate, type Game } from '@/logic/games';
 import { ChevronLeft, ChevronRight } from '@/ui/icons';
-import { Col, IconButton, Muted, Press, Row, T } from '@/ui/kit';
+import { Button, Col, IconButton, Muted, Press, Row, T } from '@/ui/kit';
 import { feel, MOTION } from '@/ui/motion';
 import { useTheme } from '@/ui/theme';
+import { useShows } from './plan-day';
 
 const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 /** One month at a time. Days that have gone, where the city is, can't be picked. */
@@ -18,7 +20,7 @@ export function MonthCalendar({ cityId, value, month, onMonth, onPick, games = [
   cityId: string; /** "2027-01-30" */ value?: string; /** "2027-01" */ month: string; onMonth: (month: string) => void; onPick: (date: string) => void;
   /** Home games in this month. Days with one get a dot. */ games?: Game[]; loading?: boolean; /** Leagues that didn't answer. */ failed?: number; /** Months that can be looked at from now. */ ahead?: number;
 }) {
-  const t = useTheme(), still = useReducedMotion(), today = todayIn(cityId), first = monthOf(today), last = addMonths(first, ahead);
+  const t = useTheme(), still = useStill(), today = todayIn(cityId), first = monthOf(today), last = addMonths(first, ahead);
   const on = useMemo(() => { const by = new Map<string, Game[]>(); games.forEach((g) => by.set(g.date, [...(by.get(g.date) ?? []), g])); return by; }, [games]);
   const lead = weekdayOf(`${month}-01`), cells = [...Array<null>(lead).fill(null), ...Array.from({ length: daysIn(month) }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`)];
   const weeks = Array.from({ length: 6 }, (_, w) => Array.from({ length: 7 }, (_, d) => cells[w * 7 + d] ?? null)).filter((w) => w.some(Boolean));
@@ -57,7 +59,7 @@ export function MonthCalendar({ cityId, value, month, onMonth, onPick, games = [
   );
 }
 
-/** A game on the chosen day. When the hours don't reach it, it says what adding it will change. */
+/** A game, concert or show on the chosen day. When the hours don't reach it, it says what adding it will change. */
 export function GameLine({ game, hours, added, onAdd }: { game: Game; hours?: Hours; added?: boolean; onAdd: () => void }) {
   const t = useTheme(), next = hours && hoursFor(hours, game), moves = !added && hours && next && (next.start !== hours.start || next.end !== hours.end);
   // A game may outlast the finish they chose. That's allowed, as long as it's said.
@@ -67,11 +69,11 @@ export function GameLine({ game, hours, added, onAdd }: { game: Game; hours?: Ho
       <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.c.route }} />
       <View style={{ flex: 1 }}>
         <T bold style={{ fontSize: 15, lineHeight: 20 }}>{game.name}</T>
-        <Muted>{shortClock(game.start)}, {place(game.venue)?.name}</Muted>
+        <Muted>{shortClock(game.start)}, {place(game.venue)?.name}{game.url ? '. From Ticketmaster' : ''}</Muted>
         {moves && <Muted>Your day becomes {shortClock(next.start)} to {shortClock(next.end)}.</Muted>}
         {late && <Muted>Ends around {shortClock(game.start + game.minutes)}, after your finish.</Muted>}
       </View>
-      <Press label={`${added ? 'Take out' : 'Add'} ${game.name}`} onPress={onAdd} style={{ paddingHorizontal: 16, borderRadius: t.pill, alignItems: 'center', backgroundColor: added ? t.c.accent : t.dark ? t.c.line : t.c.card }}><T v="small" bold color={added ? t.c.onAccent : t.c.ink}>{added ? 'Added' : 'Add'}</T></Press>
+      <Press label={`${added ? 'Take out' : 'Add'} ${game.name}`} onPress={onAdd} style={{ paddingHorizontal: 16, borderRadius: t.pill, alignItems: 'center', backgroundColor: added ? t.c.accent : t.dark ? t.c.track : t.c.card }}><T v="small" bold color={added ? t.c.onAccent : t.c.ink}>{added ? 'Added' : 'Add'}</T></Press>
     </Row>
   );
 }
@@ -114,7 +116,7 @@ export function HoursSlider({ start, end, onChange }: Hours & { onChange: (h: Ho
     <Col gap={2}>
       <GestureDetector gesture={pan}>
         <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={[{ height: 48, justifyContent: 'center' }, Platform.OS === 'web' && ({ cursor: 'grab', userSelect: 'none' } as object)]}>
-          <View style={{ height: 8, marginHorizontal: KNOB / 2, borderRadius: 4, backgroundColor: t.c.line }} />
+          <View style={{ height: 8, marginHorizontal: KNOB / 2, borderRadius: 4, backgroundColor: t.c.track }} />
           {w > 0 && <>
             <View style={{ position: 'absolute', left: x(h.start) + KNOB / 2, width: x(h.end) - x(h.start), height: 8, backgroundColor: t.c.accent }} />
             {knob('start')}{knob('end')}
@@ -123,6 +125,20 @@ export function HoursSlider({ start, end, onChange }: Hours & { onChange: (h: Ho
       </GestureDetector>
       <Row wrap gap={4} style={{ justifyContent: 'space-between' }}>{buttons('start', 'Start')}{buttons('end', 'Finish')}</Row>
     </Col>
+  );
+}
+
+/** Concerts and shows on the chosen day, a few at a time, best known first. Ones in the day already always show. */
+function ShowLines({ cityId, day, hours, added, onPress }: { cityId: string; day: string; hours: Hours; added: string[]; onPress: (g: Game, on: boolean) => void }) {
+  const got = useShows(cityId, day), [most, setMost] = useState(3);
+  const all = useMemo(() => [...(got?.shows ?? [])].sort((a, b) => (place(b.venue)?.fame ?? 0) - (place(a.venue)?.fame ?? 0)), [got]), list = all.filter((g, i) => i < most || added.includes(gameId(g)));
+  if (!got || (!all.length && !got.failed)) return null;
+  return (
+    <>
+      {list.map((g) => { const on = added.includes(gameId(g)); return <GameLine key={gameId(g)} game={g} hours={hours} added={on} onAdd={() => onPress(g, on)} />; })}
+      {all.length > list.length && <Button kind="plain" title={`More concerts and shows (${all.length - list.length})`} onPress={() => setMost(most + 8)} />}
+      {got.failed && <Muted>Concerts and shows didn’t load.</Muted>}
+    </>
   );
 }
 
@@ -141,6 +157,7 @@ export function WhenPicker({ cityId, date, start, end, onChange, month, onMonth,
     <GestureHandlerRootView style={{ flexGrow: 0, flexShrink: 0, flexBasis: 'auto', gap: 14 }}>
       <MonthCalendar cityId={cityId} value={day} month={month} onMonth={onMonth} onPick={(d) => send({ date: d })} games={games} loading={loading} failed={failed} />
       {!!onGame && theirs.map((g) => { const on = added.includes(gameId(g)); return <GameLine key={gameId(g)} game={g} hours={h} added={on} onAdd={() => press(g, on)} />; })}
+      {!!onGame && <ShowLines key={day} cityId={cityId} day={day} hours={h} added={added} onPress={press} />}
       <HoursSlider start={start} end={end} onChange={send} />
     </GestureHandlerRootView>
   );

@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
-import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import { useStill } from '@/ui/look';
 import { directionsUrl, mapsUrl, openLink } from '@/app/place/[id]';
 import { BRAND } from '@/config/brand';
 import { hood, place } from '@/data';
@@ -59,7 +60,7 @@ function Pick({ p, on, n, onPress }: { p: Place; on: boolean; n?: number; onPres
 
 /** Where they're going. Lands like a stamp the first time, and just says so after that. */
 export function Settled({ d }: { d: Decision }) {
-  const t = useTheme(), p = d.place ? place(d.place) : undefined, [fresh] = useState(() => !useSaved.getState().cheered.includes(d.id)), still = useReducedMotion() || !fresh;
+  const t = useTheme(), p = d.place ? place(d.place) : undefined, [fresh] = useState(() => !useSaved.getState().cheered.includes(d.id)), still = useStill() || !fresh;
   const k = useSharedValue(still ? 1 : 0), flood = useSharedValue(still ? 1 : 0);
   useEffect(() => {
     if (fresh) { cheer(); cheered(d.id); }

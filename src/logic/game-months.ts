@@ -34,13 +34,28 @@ export function todayIn(cityId: string, now = Date.now()) {
   return localTime(now, zoneFor(cityId) ?? (cityId === 'shanghai' ? 'Asia/Shanghai' : Intl.DateTimeFormat().resolvedOptions().timeZone)).date;
 }
 
-/** What to ask one league for. College football answers a month with its next few games, so there it's one question per Saturday. */
-export function asks(league: League, month: string, today: string): string[] {
-  const m = Number(month.slice(5, 7));
-  if (month < monthOf(today) || !SEASON[league].includes(m)) return [];
-  if (league !== 'football/college-football' || m === 12 || m === 1) return [month.replace('-', '')];
-  return Array.from({ length: daysIn(month) }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`).filter((d) => d >= today && weekdayOf(d) === 6).map((d) => d.replace(/-/g, ''));
+const DAY = 864e5, noon = (date: string) => Date.parse(`${date}T12:00:00Z`);
+/** Which week of the college season a date is in. Week 1 ends on Labor Day, and each one after runs Monday to Sunday. */
+export function collegeWeek(date: string) {
+  const first = `${date.slice(0, 4)}-09-01`, labor = noon(first) + ((8 - weekdayOf(first)) % 7) * DAY, days = Math.round((noon(date) - labor) / DAY);
+  return days <= 0 ? 1 : Math.floor(days / 7) + 2;
 }
+/**
+ * What to ask one league for. College football answers a month with whatever it's playing now, so there it's asked by week, which
+ * takes in the Tuesday to Friday games too. The bowls and playoff are one question. Group 90 is every Division I school, not only the ranked ones.
+ */
+export function asks(league: League, month: string, today: string): string[] {
+  const y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7));
+  if (month < monthOf(today) || !SEASON[league].includes(m)) return [];
+  if (league !== 'football/college-football') return [month.replace('-', '')];
+  const bowls = (year: number) => `${year}&seasontype=3`;
+  if (m === 1) return [bowls(y - 1)];
+  // After week 1 nobody plays on a Sunday or Monday, so those alone aren't worth a question. The regular season is over by December 14.
+  const days = Array.from({ length: m === 12 ? 14 : daysIn(month) }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`).filter((d) => d >= today && (collegeWeek(d) === 1 || weekdayOf(d) > 1));
+  return [...[...new Set(days.map(collegeWeek))].map((w) => `${y}&seasontype=2&week=${w}&groups=90`), ...(m === 12 ? [bowls(y)] : [])];
+}
+/** ESPN ignores a limit over 500 for college football and sends 25 games. */
+const MOST = 500;
 
 type Kept = { at: number; rows: Promise<Row[] | null> };
 const kept = new Map<string, Kept>();
@@ -63,7 +78,7 @@ function rowsFor(league: League, dates: string, now: number): Promise<Row[] | nu
   const rows = inTurn(async () => {
     const stop = new AbortController(), id = setTimeout(() => stop.abort(), PATIENCE);
     try {
-      const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${league}/scoreboard?dates=${dates}&limit=1000`, { signal: stop.signal });
+      const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${league}/scoreboard?dates=${dates}&limit=${MOST}`, { signal: stop.signal });
       if (!r.ok) throw Error('No schedule');
       return (((await r.json()) as { events?: Row[] }).events ?? []).map(slim);
     } catch {

@@ -93,7 +93,7 @@ export function PlacePicker({ cityId, role, value, onPick, day, near, hoodIds, s
           {/* Room for four, so nothing jumps when they arrive. */}
           <View style={{ minHeight: ideas ? undefined : 224 }}>{(ideas ?? NONE).map((x) => <Line key={x.point.id} icon={x.icon === 'area' && x.personal ? Sparkles : ICON[x.icon]} dot={x.place} title={x.title} line={x.line} on={value?.id === x.point.id} onPress={() => onPick(x.point)} />)}</View>
         </Col>
-        <View style={{ height: 1, backgroundColor: t.c.line }} />
+        <View style={{ height: 1, backgroundColor: t.c.track }} />
         <Col gap={0}>
           <HereLine cityId={cityId} role={role} on={value?.id === 'here'} onPick={onPick} />
           <Line icon={MapPin} title="Choose on the map" line={value?.id === 'drop' ? value.name : undefined} on={value?.id === 'drop'} onPress={openMap} />

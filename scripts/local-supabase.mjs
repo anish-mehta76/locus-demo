@@ -2,6 +2,7 @@
 // It runs the real migrations in a real Postgres (PGlite) and answers the few requests the app makes.
 //   npm run demo         database + app at http://localhost:8082
 //   npm run demo:reset   the same, starting with an empty database
+// LOCAL_DB_PORT, APP_PORT and LOCAL_DB_DIR (the database's folder) let two run side by side.
 // For testing only: it listens on this computer alone and doesn't check email addresses.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -9,9 +10,10 @@ import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { parseEnv } from 'node:util';
 import { PGlite } from '@electric-sql/pglite';
+import { dailyLimit as eventsLimit, listed, readAsk } from '../supabase/functions/events/events.ts';
 import { dailyLimit, details } from '../supabase/functions/google-details/details.ts';
 
-const root = new URL('..', import.meta.url).pathname, dir = `${root}.local-db`, PORT = Number(process.env.LOCAL_DB_PORT ?? 54321), APP_PORT = process.env.APP_PORT ?? '8082';
+const root = new URL('..', import.meta.url).pathname, dir = process.env.LOCAL_DB_DIR ?? `${root}.local-db`, PORT = Number(process.env.LOCAL_DB_PORT ?? 54321), APP_PORT = process.env.APP_PORT ?? '8082';
 if (process.argv.includes('--reset')) rmSync(dir, { recursive: true, force: true });
 
 const db = await PGlite.create(process.argv.includes('--memory') ? undefined : dir);
@@ -79,6 +81,24 @@ async function google(placeId) {
   return real ? answer : { ...answer, sample: true };
 }
 
+// Concerts and shows. With a Ticketmaster key in supabase/functions/.env this asks for real. Without one it makes a few up at real venues, and every name says so.
+const ACTS = [['Sample concert: The Paper Lanterns', 'KZFzniwnSyZfZ7v7nJ', '20:00:00'], ['Sample show: A Night at the Lighthouse', 'KZFzniwnSyZfZ7v7na', '19:30:00'], ['Sample concert: Juniper and the Tides', 'KZFzniwnSyZfZ7v7nJ', '19:00:00'], ['Sample show: The Late Laughs', 'KZFzniwnSyZfZ7v7na', '21:00:00'], ['Sample concert: Cello at Lunchtime', 'KZFzniwnSyZfZ7v7nJ', '13:00:00']];
+async function events({ city, day }) {
+  const real = env.TICKETMASTER_KEY, max = eventsLimit(env.EVENTS_DAILY_LIMIT);
+  const madeUp = async () => {
+    const { rows } = await db.query(`select p.name, p.kind, p.lat, p.lng, c.name as city, c.state from places p join neighborhoods h on h.id = p.neighborhood_id join cities c on c.id = h.city_id where c.id = $1 and p.kind in ('music', 'theater', 'comedy') order by md5(p.id || $2)`, [city, day]), music = rows.filter((x) => x.kind === 'music'), stage = rows.filter((x) => x.kind !== 'music');
+    return Response.json({ _embedded: { events: ACTS.flatMap(([name, segment, localTime]) => {
+      const v = (name.includes('concert') ? music : stage).shift();
+      return v ? [{ name, dates: { start: { localDate: day, localTime }, status: { code: 'onsale' } }, classifications: [{ primary: true, segment: { id: segment } }], _embedded: { venues: [{ name: v.name, city: { name: v.city }, state: { stateCode: v.state }, location: { latitude: String(v.lat), longitude: String(v.lng) } }] } }] : [];
+    }) } });
+  };
+  const answer = await listed(city, day, {
+    key: real || 'made-up', fetch: real ? fetch : madeUp, start: (c, d) => asServer('select events_start($1, $2, $3) as out', [c, d, max]),
+    remember: async (c, d, shows) => { if (real) await asServer('select events_remember($1, $2, $3) as out', [c, d, JSON.stringify(shows)]); }, // made-up ones are never kept, so adding a key shows real ones at once
+  });
+  return real ? answer : { ...answer, sample: true };
+}
+
 // What the app may call and with which arguments, read from the database itself. Row and function rules still decide the rest.
 const RPC = Object.fromEntries((await db.query(`select p.proname, p.proretset as many, coalesce(p.proargnames[1:p.pronargs], '{}') as args from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')`)).rows.map((r) => [r.proname, r]));
@@ -117,6 +137,12 @@ async function route(req, url, body) {
     if (typeof body.placeId !== 'string') throw fail(400, 'bad-request', 'Which place?');
     return google(body.placeId).catch((e) => { console.error(e.message); throw fail(502, 'failed', 'Google did not answer'); });
   }
+  if (path === '/functions/v1/events') {
+    if (!u) throw fail(401, 'signed-out', 'Not signed in');
+    const ask = readAsk(body);
+    if (!ask) throw fail(400, 'bad-request', 'Which city and date?');
+    return events(ask).catch((e) => { console.error(e.message); throw fail(502, 'failed', 'Ticketmaster did not answer'); });
+  }
   const fn = path.replace('/rest/v1/rpc/', '');
   if (!Object.hasOwn(RPC, fn)) throw fail(404, 'PGRST202', `No function ${fn}`);
   const { args, many } = RPC[fn];
@@ -144,7 +170,7 @@ createServer(async (req, res) => {
 }).listen(PORT, '127.0.0.1', () => console.log(`Local database ready at http://localhost:${PORT}`));
 
 if (process.argv.includes('--app')) {
-  const app = spawn('npx', ['expo', 'start', '--web', '--port', APP_PORT], { cwd: root, stdio: 'inherit', env: { ...process.env, EXPO_PUBLIC_SUPABASE_URL: `http://localhost:${PORT}`, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'local-demo' } });
+  const app = spawn('npx', ['expo', 'start', '--web', '--port', APP_PORT], { cwd: root, stdio: 'inherit', env: { EXPO_PUBLIC_EVENTS: 'on', ...process.env, EXPO_PUBLIC_SUPABASE_URL: `http://localhost:${PORT}`, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'local-demo' } });
   const stop = async () => { app.kill(); await db.close(); process.exit(); };
   app.on('exit', stop); process.on('SIGINT', stop); process.on('SIGTERM', stop);
 }

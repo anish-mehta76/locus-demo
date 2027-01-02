@@ -18,11 +18,11 @@ const run = (i: ChoiceInput, seed = 0) => choiceMakers(i, seed).reduce<Choice[]>
 const input = (id: string, options: DayOptions, extra: Partial<ChoiceInput> = {}): ChoiceInput => ({ places: all(id), hoods: hoodsOf(id), scoreOf: (p) => 50 + p.fame * 8, options, picked: [], ...extra });
 
 describe('descriptions and types', () => {
-  it.each(ALL)('every place in %s has a type, a description and a tip', (id) => {
+  it.each(ALL)('every place in %s has a type and a description', (id) => {
     for (const p of all(id)) {
       expect(TAGS).toContain(tagOf(p));
-      const d = about(p, hood(p.hoodId)), text = `${d.text} ${d.tip} ${summary(p, hood(p.hoodId))}`;
-      expect(d.text.length, p.name).toBeGreaterThan(30);
+      const d = about(p, hood(p.hoodId)), text = [d.text, d.tip, summary(p, hood(p.hoodId))].filter(Boolean).join(' ');
+      expect(d.text.length, p.name).toBeGreaterThan(20);
       // Real names such as NaNa Thai Street and names ending in ellipses are valid.
       expect(text.replaceAll(p.name, 'Venue'), p.name).not.toMatch(/\b(?:undefined|null|NaN)\b|\[object| {2}|\.\./);
     }

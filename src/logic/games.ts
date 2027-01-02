@@ -1,8 +1,10 @@
-import { CITIES } from '@/data';
+import { SHOW_MINUTES } from '@/config/rules';
+import { CITIES, place } from '@/data';
 import { slug } from '@/data/hash';
 import { STATE_NAMES } from '@/data/state-names';
 import zones from '@/data/zones.json';
 import type { Place, Swipe } from '@/types';
+import type { Show } from '../../supabase/functions/events/events';
 import { km } from './geo';
 
 export const leagues = {
@@ -11,7 +13,8 @@ export const leagues = {
 };
 type League = keyof typeof leagues;
 type Window = { start: number; end: number; weekday: number; date?: string };
-export type Game = { tour?: boolean; /** Missing on tours and on days saved before this was kept. */ league?: string; name: string; venue: string; date: string; start: number; minutes: number; instant: number };
+/** Anything with a fixed start: a game, a stadium tour, or with `show` a concert or a show. */
+export type Game = { tour?: boolean; /** Set when it isn't a game. */ show?: 'concert' | 'show'; /** Where its tickets are. */ url?: string; /** Missing on tours and on days saved before this was kept. */ league?: string; name: string; venue: string; date: string; start: number; minutes: number; instant: number };
 type GameRow = {
   name?: string; competitions?: {
     date?: string; timeValid?: boolean; status?: { type?: { name?: string; detail?: string } };
@@ -30,6 +33,9 @@ const ALIASES: Record<string, string> = {
 const PLACED: Record<string, { city: string; state: string }> = { 'Toyota Stadium|Toyota Stadium': { city: 'Frisco', state: 'TX' } };
 /** Some arenas are on our map as music venues. */
 export const canHost = (p: Place) => p.kind === 'stadium' || p.kind === 'music';
+export const canShow = (p: Place) => canHost(p) || p.kind === 'theater' || p.kind === 'comedy' || p.kind === 'opera house';
+/** "this concert", "the game" */
+export const eventWord = (g: Game) => g.show ?? 'game';
 const TOWN_KM = 40;
 /** The schedule writes a state as "MA", as "Massachusetts", or only after the city: "Atlanta, Georgia". */
 export function whereIs(v: { fullName?: string; address?: { city?: string; state?: string } }) {
@@ -100,6 +106,36 @@ export async function schedule(venues: Place[], state: string, date: string, sig
   const results = await Promise.allSettled(requests);
   return { games: results.flatMap(r => r.status === 'fulfilled' ? r.value : []), failed: results.filter(r => r.status === 'rejected').length };
 }
+/** The moment a clock in this zone shows that date and time. Undefined for an hour that's skipped when the clocks change. */
+function instantAt(date: string, start: number, zone: string) {
+  const midnight = Date.parse(date + 'T00:00Z'), probe = midnight + start * 60000, local = localTime(probe, zone);
+  const instant = probe + midnight - Date.parse(local.date + 'T00:00Z') + (start - local.start) * 60000, actual = localTime(instant, zone);
+  return actual.date === date && actual.start === start ? instant : undefined;
+}
+const wordsOf = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f'’.]/g, '').toLowerCase().replace(/theatre/g, 'theater').split(/[^a-z0-9]+/).filter(w => w && !['the', 'of', 'at', 'and'].includes(w));
+const COMMON = new Set(['theater', 'hall', 'music', 'center', 'arena', 'club', 'stadium', 'house', 'auditorium', 'playhouse', 'opera', 'stage', 'live', 'city', 'performing', 'arts', 'comedy', 'amphitheater', 'ballroom', 'room', 'garden', 'park']);
+/** Ours for a listed venue: the same name in the same town, or right there with one name inside the other ("House of Blues Boston"). */
+function showVenue(s: Show, venues: Place[]) {
+  const theirs = wordsOf(ALIASES[s.venue] ?? s.venue), key = theirs.join(''), at = s.lat === undefined || s.lng === undefined ? null : { lat: s.lat, lng: s.lng };
+  const close = venues.filter(canShow).map(p => ({ p, mine: wordsOf(p.name), d: at ? km(at, p) : rightTown(p, { city: s.city, state: s.state }, true) ? 0 : Infinity })).sort((a, b) => a.d - b.d);
+  const same = close.find(x => x.mine.join('') === key && x.d <= 5);
+  return (same ?? (at ? close.find(({ mine, d }) => {
+    const [short, long] = mine.length < theirs.length ? [mine, theirs] : [theirs, mine];
+    return d <= 0.5 && short.some(w => !COMMON.has(w)) && short.every(w => long.includes(w));
+  }) : undefined))?.p;
+}
+/** Concerts and shows on this date at venues we know, in the order they were listed. */
+export function matchShows(rows: Show[], venues: Place[], date: string, now = Date.now()): Game[] {
+  const found = new Map<string, Game>();
+  for (const s of rows) {
+    const venue = s.date === date ? showVenue(s, venues) : undefined, zone = venue && zoneFor(venue.cityId), [h, m] = s.time.split(':').map(Number), start = h * 60 + m;
+    const instant = zone && Number.isFinite(start) ? instantAt(date, start, zone) : undefined;
+    if (!venue || !instant || instant <= now) continue;
+    const g: Game = { show: s.kind, name: s.name, venue: venue.id, date, start, minutes: SHOW_MINUTES[s.kind], instant, ...(s.url && { url: s.url }) };
+    if (!found.has(gameId(g))) found.set(gameId(g), g); // the same night is often listed twice, once for each kind of ticket
+  }
+  return [...found.values()];
+}
 const teams: Record<string,string> = {
   'Citizens Bank Park': 'phillies', 'Citi Field': 'mets', 'Yankee Stadium': 'yankees', 'Fenway Park': 'redsox',
   'Wrigley Field': 'cubs', 'Dodger Stadium': 'dodgers', 'Oracle Park': 'giants', 'T-Mobile Park': 'mariners',
@@ -118,16 +154,11 @@ export function tourUrl(p: Place) {
   return p.kind === 'stadium' && typeof team === 'string' ? 'https://www.mlb.com/' + team + '/ballpark/tours' : undefined;
 }
 
-// Convert the local time on a tour ticket to an instant, rejecting skipped DST times.
 export function bookedTour(p: Place, day: Window, start: number, minutes: number, now = Date.now()): Game | undefined {
   const zone = zoneFor(p.cityId), date = day.date;
   if (!tourUrl(p) || !zone || !date || minutes <= 0 || start < day.start || start + minutes > day.end) return;
-  const midnight = Date.parse(date + 'T00:00Z');
-  const probe = midnight + start * 60000;
-  const local = localTime(probe, zone);
-  const instant = probe + midnight - Date.parse(local.date + 'T00:00Z') + (start - local.start) * 60000;
-  const actual = localTime(instant, zone);
-  if (instant <= now || actual.date !== date || actual.start !== start) return;
+  const instant = instantAt(date, start, zone);
+  if (!instant || instant <= now) return;
   const tour = { tour: true, name: 'Booked stadium tour', venue: p.id, date, start, minutes, instant };
   if (fits(tour, day)) return tour;
 }
@@ -135,11 +166,22 @@ export function bookedTour(p: Place, day: Window, start: number, minutes: number
 /** Answers to game cards. One arena can have two games in a day, so these are kept by game and not by venue. */
 export type GameSwipes = Record<string, { game: Game; swipe: Swipe }>;
 export const gameId = (g: Game) => g.venue + '@' + g.instant;
-/** What the answers say about the venue itself, which is what gets remembered. A yes to either game counts. */
-export function venueSwipe(answers: GameSwipes, venue: string): Swipe | undefined {
-  const said = Object.values(answers).filter(x => x.game.venue === venue).map(x => x.swipe);
-  return (['like', 'dislike', 'unseen'] as const).find(x => said.includes(x));
+/** What the answers say about the venue itself. A yes to something there counts as liking it. Passing on one game says nothing about the next. */
+export function venueSwipe(answers: GameSwipes, venue: string): 'like' | undefined {
+  return Object.values(answers).some(x => x.game.venue === venue && x.swipe === 'like') ? 'like' : undefined;
 }
+/** Records or takes back an answer to a game card. Null when the card isn't a game. What they said about the venue as an ordinary place is left alone. */
+export function answerGame(a: { games: GameSwipes; swipes: Record<string, Swipe> }, games: Game[], id: string, swipe?: Swipe) {
+  const game = a.games[id]?.game ?? games.find(g => gameId(g) === id);
+  if (!game) return null;
+  const { [id]: _, ...rest } = a.games, next: GameSwipes = swipe ? { ...rest, [id]: { game, swipe } } : rest, { [game.venue]: said, ...others } = a.swipes;
+  const now = venueSwipe(next, game.venue) ?? (venueSwipe(a.games, game.venue) ? undefined : said);
+  return { games: next, swipes: now ? { ...others, [game.venue]: now } : others };
+}
+/** Passes, by game. Kept with the day's other swipes, so they're never mistaken for a pass on the venue. */
+export const passedOn = (answers: GameSwipes) => Object.fromEntries(Object.entries(answers).filter(([, x]) => x.swipe === 'dislike').map(([id]) => [id, 'dislike' as const]));
+/** Every game passed on in days made before. */
+export const passedIn = (days: { swipes?: Record<string, Swipe> }[]) => new Set(days.flatMap(d => Object.entries(d.swipes ?? {}).filter(([id, s]) => s === 'dislike' && id.includes('@')).map(([id]) => id)));
 /** The games to build the day around: liked, and still on offer for this date. A day visits a venue once, so the first of two is kept. */
 export function likedGames(answers: GameSwipes, offered: Game[]): Game[] {
   const now = new Set(offered.map(gameId));
@@ -148,13 +190,16 @@ export function likedGames(answers: GameSwipes, offered: Game[]): Game[] {
 export const byVenue = (games: Game[]) => games.reduce<Record<string, Game>>((all, g) => ({ [g.venue]: g, ...all }), {});
 
 const college = (g: Game) => !!g.league?.includes('college');
-/** The games worth a card: venues they've liked, then the big leagues, then the earliest. Respect learned dislikes. */
-export function priorityGames(games: Game[], pinned: string[], history: Record<string, string>, stadiumTaste = 0) {
-  if (stadiumTaste < 0) return [];
-  return games
-    .filter(g => !pinned.includes(g.venue) && history[g.venue] !== 'dislike')
-    .sort((a, b) => Number(history[b.venue] === 'like') - Number(history[a.venue] === 'like') || Number(college(a)) - Number(college(b)) || a.start - b.start)
-    .slice(0, 3);
+const fame = (g: Game) => place(g.venue)?.fame ?? 0;
+/** What's worth a card, three at most. Games: venues they've liked, then the big leagues, then the earliest. Shows: liked venues, then the best known. Respect learned dislikes. */
+export function priorityGames(all: Game[], pinned: string[], history: Record<string, string>, stadiumTaste = 0, passed: ReadonlySet<string> = new Set(), kinds: Record<string, number> = {}) {
+  const open = all.filter(g => !pinned.includes(g.venue) && history[g.venue] !== 'dislike' && !passed.has(gameId(g))), liked = (g: Game) => Number(history[g.venue] === 'like');
+  // One card for a show with two performances, and for each venue.
+  const shows = open.filter(g => g.show && (kinds[place(g.venue)?.kind ?? ''] ?? 0) > -0.45).sort((a, b) => liked(b) - liked(a) || fame(b) - fame(a)).filter((g, i, l) => l.findIndex(x => x.venue === g.venue) === i);
+  const games = stadiumTaste < 0 ? [] : open.filter(g => !g.show)
+    .sort((a, b) => Number(history[b.venue] === 'like') - Number(history[a.venue] === 'like') || Number(college(a)) - Number(college(b)) || a.start - b.start);
+  // With both on, take turns, so neither crowds out the other.
+  return (shows.length ? games.slice(0, 3).flatMap((g, i) => [g, ...shows.slice(i, i + 1)]).concat(shows.slice(games.length)) : games).slice(0, 3);
 }
 
 // Vary the lead-in once per deck, leaving room for two more games in a 12-card deck.

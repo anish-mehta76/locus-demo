@@ -4,6 +4,8 @@ export type CityFile = {
   /** Extra venues and source cuisines for existing rows, kept separate to preserve stable walks. */
   r?: [name: string, kind: number, lat: number, lng: number, hood: number, address: string, cuisine: string][];
   cuisines?: Record<number, string>;
+  /** Rows a map update took out. Only known by id, for people who saved one. Written by scripts/places/catalog.py. */
+  x?: [name: string, kind: number, lat: number, lng: number, hood: number][];
   p: [name: string, kind: number, lat: number, lng: number, hood: number, address: string, fame?: number, hours?: [open: number, close: number, closedDays: number[]]][];
   /** Walks and rides. The path is lat, lng, lat, lng, ... in 1/100,000 degree. */
   w?: [name: string, kind: number, hood: number, minutes: number, km: number, line: string, path: number[], fame: number][];

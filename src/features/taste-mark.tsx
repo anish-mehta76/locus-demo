@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { useStill } from '@/ui/look';
 import Svg, { Path } from 'react-native-svg';
 import { TAG } from '@/config/tags';
 import { TAG_ICON } from '@/features/shared';
@@ -42,7 +43,7 @@ export function TasteMark({ taste, been, loved, size = 300 }: { taste: Taste; be
   );
 }
 function Rise({ i, children }: { i: number; children: React.ReactNode }) {
-  const still = useReducedMotion(), k = useSharedValue(still ? 1 : 0);
+  const still = useStill(), k = useSharedValue(still ? 1 : 0);
   useEffect(() => { k.value = still ? 1 : withDelay(i * 45, withTiming(1, { duration: MOTION.slow * 1.6, easing: MOTION.out })); }, [i, still, k]);
   const style = useAnimatedStyle(() => ({ opacity: Math.min(1, k.value * 1.6), transform: [{ scale: 0.72 + 0.28 * k.value }] }));
   return <Animated.View style={[{ position: 'absolute', top: 0, left: 0 }, style]}>{children}</Animated.View>;

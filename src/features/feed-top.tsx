@@ -10,7 +10,7 @@ import { SearchBox } from './shared';
 
 /** Plan and Explore have their own tabs, so only what has no other quick way in is here. */
 const MORE: { title: string; icon: LucideIcon; to: Href }[] = [
-  { title: 'Near me', icon: MapPin, to: '/nearby' }, { title: 'Decide together', icon: Vote, to: '/decide/new' }, { title: 'Challenges', icon: Flag, to: '/challenges' },
+  { title: 'Near me', icon: MapPin, to: '/nearby' }, { title: 'Pick together', icon: Vote, to: '/decide/new' }, { title: 'Challenges', icon: Flag, to: '/challenges' },
   { title: 'Your lists', icon: ListOrdered, to: '/lists' }, { title: 'Your journal', icon: BookOpen, to: '/journal' },
 ];
 /** Name and search, with everything else behind one button. */

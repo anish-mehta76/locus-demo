@@ -24,7 +24,7 @@ export function OverlapLines({ mine, theirs, name }: { mine: Taste; theirs: Tast
         <View key={c} accessible accessibilityLabel={`${CATEGORY_LABEL[c]}. You ${a}, ${name} ${b}, out of 100`} style={{ gap: 4 }}>
           <T v="small" bold>{CATEGORY_LABEL[c]}</T>
           <View style={{ marginHorizontal: DOT / 2, height: DOT, justifyContent: 'center' }}>
-            <View style={{ height: 4, borderRadius: 2, backgroundColor: t.c.line }} />
+            <View style={{ height: 4, borderRadius: 2, backgroundColor: t.c.track }} />
             <View style={{ position: 'absolute', left: `${low}%`, width: `${Math.abs(a - b)}%`, height: 4, backgroundColor: t.c.levels[2] }} />
             {dot(b, false)}{dot(a, true)}
           </View>

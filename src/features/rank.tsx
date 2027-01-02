@@ -1,7 +1,8 @@
 import { Check, Undo2 } from '@/ui/icons';
 import { useState } from 'react';
 import { View } from 'react-native';
-import Animated, { FadeIn, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming, ZoomIn } from 'react-native-reanimated';
+import { useStill } from '@/ui/look';
 import { scheduleOnRN } from 'react-native-worklets';
 import { categoryOf, city, hood, place } from '@/data';
 import { answer, BUCKETS, isSettled, questionsLeft, rankedAs, rankedWith, rival, scoreOf, settle, startDuel, type Bucket, type Duel } from '@/logic/ranking';
@@ -18,7 +19,7 @@ export function RankSheet({ placeId, open, onClose }: { placeId: string; open: b
   return p ? <Sheet open={open} onClose={onClose} title={p.name}>{open && <Flow p={p} onClose={onClose} />}</Sheet> : null;
 }
 function Flow({ p, onClose }: { p: Place; onClose: () => void }) {
-  const t = useTheme(), still = useReducedMotion(), ranking = useStore((s) => s.ranking), set = useStore((s) => s.set), duels = useStore((s) => s.duels), tip = useStore((s) => s.tips[p.id]), setTip = useStore((s) => s.setTip);
+  const t = useTheme(), still = useStill(), ranking = useStore((s) => s.ranking), set = useStore((s) => s.set), duels = useStore((s) => s.duels), tip = useStore((s) => s.tips[p.id]), setTip = useStore((s) => s.setTip);
   const [trail, setTrail] = useState<Duel[]>([]), [said, setSaid] = useState<(Preference | null)[]>([]), [saved, setSaved] = useState<Bucket | null>(null), [text, setText] = useState(tip ?? '');
   const duel = trail[trail.length - 1];
   const push = (d: Duel, says: Preference | null = null) => {
@@ -77,7 +78,7 @@ function Face({ mood, color }: { mood: Bucket; color: string }) {
 }
 /** Two places side by side. The one not chosen steps back. */
 export function Pair({ a, b, onPick }: { a: Place; b: Place; onPick: (who: 'new' | 'old') => void }) {
-  const still = useReducedMotion(), { width } = useLayout(), won = useSharedValue(0), [picked, setPicked] = useState(false);
+  const still = useStill(), { width } = useLayout(), won = useSharedValue(0), [picked, setPicked] = useState(false);
   const choose = (who: 'new' | 'old') => {
     if (picked) return;
     setPicked(true);

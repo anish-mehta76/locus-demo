@@ -35,6 +35,14 @@ export function sourceNote(p: Place, live?: LiveHours | null) {
     default: return p.demo ? 'This is a made-up place.' : VARIES.includes(p.kind) ? 'It depends on what’s on. Check before you go.' : 'Check before you go.';
   }
 }
+/** Out in the street, so there's no door to find locked. Most landmarks are buildings. */
+const OPEN_AIR = /\b(square|plaza|circle|bridge|promenade|riverwalk|boardwalk|esplanade)\b/i, INDOORS = /\b(museum|building|tower|hall|center|church|library|house)\b/i, SHOWS = ['music', 'theater', 'comedy', 'opera house', 'cinema'];
+export const inTheStreet = (p: Place) => !!p.path || p.kind === 'bridge' || (p.kind === 'landmark' && p.fame > 0 && OPEN_AIR.test(p.name) && !INDOORS.test(p.name));
+/** The short note on a stop whose hours nobody has written down. Nothing when they're listed or live, or there's nothing to open. */
+export function checkNote(p: Place, live?: LiveHours | null): string | undefined {
+  const source = hoursSource(p, live);
+  return source === 'live' || source === 'listed' || inTheStreet(p) ? undefined : SHOWS.includes(p.kind) ? 'Check what’s on' : 'Check hours';
+}
 const time = (m: number) => { const x = ((m % DAY) + DAY) % DAY, h = Math.floor(x / 60); return `${h % 12 || 12}${x % 60 ? `:${String(x % 60).padStart(2, '0')}` : ''} ${h < 12 ? 'am' : 'pm'}`; };
 const allDay = (p: Place) => p.open === 0 && p.close >= DAY;
 

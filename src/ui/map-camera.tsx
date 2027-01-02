@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Modal, Platform, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView, usePanGesture, usePinchGesture, useSimultaneousGestures } from 'react-native-gesture-handler';
-import { useReducedMotion } from 'react-native-reanimated';
+import { useStill } from './look';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import type { Box } from '@/data/borders';
@@ -18,7 +18,7 @@ export const NO_INSET: Inset = { top: 0, bottom: 0 };
 
 /** `home` is the starting view, `whole` the furthest you can pull back, `most` the closest zoom, `bounds` how far you can drag. */
 export function useCamera({ w, height, home, whole, bounds, most, full, first }: { w: number; height: number; home: Look | null; whole: Look | null; bounds?: Box; most: number; full: boolean; /** Where to open instead of `home`, as a zoom over the whole. */ first?: Look }) {
-  const still = useReducedMotion(), [look, setLook] = useState<Look | null>(null), [moving, setMoving] = useState(false);
+  const still = useStill(), [look, setLook] = useState<Look | null>(null), [moving, setMoving] = useState(false);
   // A page left open behind another has no width, so no `home`. Draw nothing then, but keep `look` for coming back.
   const v = home && (look ?? home);
   // Moving between views: zoom at an even pace, and slide so the target stays put on the way in.
@@ -88,7 +88,7 @@ export function useCamera({ w, height, home, whole, bounds, most, full, first }:
 
 /** A map in the page, plus the same map over the whole screen. `title` names what is picked, at the top of the big one. */
 export function Expandable({ title, full, children }: { title?: string; full: (size: { height: number; inset: Inset }, close: (then?: () => void) => void) => ReactNode; children: (open: () => void) => ReactNode }) {
-  const t = useTheme(), inset = useSafeAreaInsets(), { height } = useWindowDimensions(), still = useReducedMotion();
+  const t = useTheme(), inset = useSafeAreaInsets(), { height } = useWindowDimensions(), still = useStill();
   const [open, setOpen] = useState(false);
   // Going to another page freezes this one, so the big map has to be gone first or it stays on top.
   const close = (then?: () => void) => { setOpen(false); if (then) setTimeout(then, 0); };
@@ -120,5 +120,5 @@ export function ZoomButtons({ by, least, row, fill }: { by: (f: number) => void;
 }
 export function Pill({ title, onPress, fill, dark }: { title: string; onPress: () => void; fill?: string; /** The main thing to do here. */ dark?: boolean }) {
   const t = useTheme();
-  return <Press label={title} onPress={onPress} style={{ paddingHorizontal: 16, minHeight: 44, borderRadius: t.pill, backgroundColor: dark ? t.c.action : fill ?? t.c.card, justifyContent: 'center' }}><T v="small" bold color={dark ? t.c.onAction : t.c.ink}>{title}</T></Press>;
+  return <Press label={title} onPress={onPress} style={[{ paddingHorizontal: 16, minHeight: 44, borderRadius: t.pill, backgroundColor: dark ? t.c.action : fill ?? t.c.card, justifyContent: 'center' }, t.edge]}><T v="small" bold color={dark ? t.c.onAction : t.c.ink}>{title}</T></Press>;
 }

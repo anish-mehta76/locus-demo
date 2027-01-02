@@ -86,14 +86,15 @@ export function ExplorePlace({ p }: { p: Place }) {
   const here = () => {
     if (been) return setRanking(true);
     const before = visitedIn(checkins, p.hoodId);
+    const wanted = useStore.getState().wants.includes(p.id);
     checkIn(p.id); cheer();
-    setWin({ place: p, hood: hood(p.hoodId), before, after: visitedIn(useStore.getState().checkins, p.hoodId) });
+    setWin({ place: p, hood: hood(p.hoodId), before, after: visitedIn(useStore.getState().checkins, p.hoodId), wanted });
   };
   return (
     <>
       <PlaceLook key={p.id} p={p} head={<Row gap={12}><Score score={s.score} /><View style={{ flex: 1 }}><T bold>{who}</T><Muted>{s.count} {s.count === 1 ? 'rating' : 'ratings'}</Muted></View></Row>} action={{ title: !been ? 'Been here' : pile ? 'Rank it again' : 'Rank it', icon: been ? ListOrdered : Check, onPress: here }} more="Everything about this place" />
       <TooFew s={s} />
-      <Celebrate win={win} onClose={() => { setWin(null); setRanking(true); }} />
+      <Celebrate win={win} onClose={(rank) => { setWin(null); if (rank) setRanking(true); }} />
       <RankSheet placeId={p.id} open={ranking} onClose={() => setRanking(false)} />
     </>
   );

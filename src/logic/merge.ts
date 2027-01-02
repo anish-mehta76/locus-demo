@@ -63,7 +63,7 @@ function mergeLists(base: Collection[], mine: Collection[], theirs: Collection[]
 }
 /** `base` is what both sides last agreed on. Changes from either side survive; if both changed the same thing, this device wins. */
 export function merge(base: Synced, mine: Synced, theirs: Synced): Synced {
-  const checkins = list(base.checkins, mine.checkins, theirs.checkins), overrides = record(base.overrides as Record<string, number>, mine.overrides as Record<string, number>, theirs.overrides as Record<string, number>);
+  const checkins = list(base.checkins, mine.checkins, theirs.checkins), /** Taken back on either device, so its visits mustn't come back from the other. */ undone = new Set(base.checkins.filter((id) => !checkins.includes(id))), overrides = record(base.overrides as Record<string, number>, mine.overrides as Record<string, number>, theirs.overrides as Record<string, number>);
   return {
     name: value(base.name, mine.name, theirs.name), homeHood: value(base.homeHood, mine.homeHood, theirs.homeHood), privacy: value(base.privacy, mine.privacy, theirs.privacy),
     favorites: value(base.favorites, mine.favorites, theirs.favorites), least: value(base.least, mine.least, theirs.least),
@@ -72,7 +72,7 @@ export function merge(base: Synced, mine: Synced, theirs: Synced): Synced {
     journal: record(base.journal, mine.journal, theirs.journal), lists: mergeLists(base.lists, mine.lists, theirs.lists), challenges: record(base.challenges, mine.challenges, theirs.challenges), activity: value(base.activity, mine.activity, theirs.activity),
     bio: value(base.bio, mine.bio, theirs.bio), photo: value(base.photo, mine.photo, theirs.photo), ring: value(base.ring, mine.ring, theirs.ring), banner: value(base.banner, mine.banner, theirs.banner), mostFriends: Math.max(mine.mostFriends, theirs.mostFriends),
     trips: Object.values(record(keyed(base.trips), keyed(mine.trips), keyed(theirs.trips))),
-    when: latest(mine.when, theirs.when), visits: everyVisit(mine.visits, theirs.visits), duels: everyAnswer(mine.duels, theirs.duels),
+    when: latest(mine.when, theirs.when), visits: Object.fromEntries(Object.entries(everyVisit(mine.visits, theirs.visits)).filter(([id]) => !undone.has(id))), duels: everyAnswer(mine.duels, theirs.duels).filter((x) => !undone.has(x.win) && !undone.has(x.lose)),
     overrideAt: Object.fromEntries(Object.entries(latest(mine.overrideAt as Record<string, number>, theirs.overrideAt as Record<string, number>)).filter(([c]) => c in overrides)),
   };
 }

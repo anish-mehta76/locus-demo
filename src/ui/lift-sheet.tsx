@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, Keyboard, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Keyboard, Platform, ScrollView, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { useFontScale, useStill } from './look';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { dropped, sheetStops } from '@/logic/explore';
@@ -35,7 +36,7 @@ const bare = Platform.OS === 'web' && ({ outlineStyle: 'none' } as object);
  * everything above it belongs to the map. Each drag has a button that does the same: the handle, and the back arrow.
  */
 export function LiftSheet({ id, title, label, onBack, aside, onLift, liftLabel = 'Show more', raise, tall, screen, room = 0, onRest, footer, ownFocus, panel, children }: Props) {
-  const t = useTheme(), inset = useSafeAreaInsets(), still = useReducedMotion(), /** With a keyboard over its lower half, a sheet needs all the height there is. */ typing = useTyping(), { fontScale } = useWindowDimensions();
+  const t = useTheme(), inset = useSafeAreaInsets(), still = useStill(), /** With a keyboard over its lower half, a sheet needs all the height there is. */ typing = useTyping(), fontScale = useFontScale();
   const [head, setHead] = useState(0), [body, setBody] = useState(0), [footed, setFoot] = useState(0), [up, setUp] = useState(false), [was, setWas] = useState({ id, raise });
   if (was.id !== id) { setWas({ id, raise }); setUp(false); } else if (was.raise !== raise) { setWas({ id, raise }); setUp(true); }
   // The tab bar's room goes inside what scrolls, or under the footer when there is one. The keyboard would only half hide the footer, so it waits.

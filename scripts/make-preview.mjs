@@ -24,6 +24,9 @@ mkdirSync(`${out}/data`, { recursive: true });
 for (const f of readdirSync('dist/data')) if (f !== 'index.json') cpSync(`dist/data/${f}`, `${out}/data/${f}`);
 cpSync('dist/sw.js', `${out}/sw.js`); // offline use; it works out its own folder
 for (const f of ['favicon.png', 'icon.png']) cpSync(`assets/images/${f}`, `${out}/${f}`);
+// The logo while the app loads: the same picture, size and place as src/ui/splash.tsx, which takes over from it.
+const logo = JSON.parse(readFileSync('src/ui/logo.json', 'utf8')), [dx, dy, dr] = logo.dot;
+const mark = `<svg width="168" viewBox="${logo.box}" role="img" aria-label="Locus"><path d="${logo.mark}" fill="none" stroke="#0f1720" stroke-width="${logo.width}" stroke-linecap="round"/><circle cx="${dx}" cy="${dy}" r="${dr}" fill="#ff5a36"/><path d="${logo.word}" fill="#0f1720"/></svg>`;
 writeFileSync(`${out}/index.html`, `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -38,31 +41,33 @@ writeFileSync(`${out}/index.html`, `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 html,body{height:100%}body{margin:0;overflow:hidden;background:#fff;color:#0f1720}#root{display:flex;height:100%;flex:1}
-#boot{position:fixed;inset:0;display:grid;place-content:center;text-align:center;font:600 18px/1.4 system-ui,sans-serif}
+#boot{position:fixed;inset:0;display:grid;place-content:center;background:#cdf24e}#boot svg{display:block}
 @media(prefers-color-scheme:dark){body{background:#0e1318;color:#f2f6f6}}:root[data-theme=light] body{background:#fff;color:#0f1720}:root[data-theme=dark] body{background:#0e1318;color:#f2f6f6}
 </style>
 </head>
 <body>
-<div id="boot">Locus<br>Unfolding the map…</div>
+<div id="boot">${mark}</div>
 <div id="root"></div>
 <script>
 {
   window.__dataBase = 'data/';
   // A shared plan arrives after the # of this page's real address (src/features/share-sheet.tsx).
   const plan = () => { try { return /^#plan=[\\w-]+$/.test(location.hash) ? 'http://localhost/shared#' + location.hash.slice(6) : ''; } catch { return ''; } };
-  let url = plan() || 'http://localhost/';
+  // A link straight to a page comes here as #/plan, from 404.html or sw.js. The double slash check keeps it on this site.
+  const page = () => { try { return /^#\\/(?!\\/)/.test(location.hash) ? new URL(location.hash.slice(1), 'http://localhost/').href : ''; } catch { return ''; } };
+  let url = plan() || page() || 'http://localhost/';
   const first = url;
   const saved = (s) => (s && s.__url) || first;
   window.__appUrl = () => url;
+  // Each page shows in the address bar as #/place/..., so it can be bookmarked, sent to someone and reloaded. A shared plan keeps its own address until they move on from it.
+  const bar = () => { const at = new URL(url), page = at.pathname + at.search; return location.pathname + location.search + (page === '/' ? '' : '#' + page); };
   for (const k of ['pushState', 'replaceState']) {
     const real = history[k].bind(history);
     history[k] = (state, title, next) => { if (next) url = new URL(next, url).href; const own = { ...state, __url: url };
-      // Once someone moves on from a shared plan, the address lets go of it, so a reload doesn't bring it back.
-      try { if (location.hash && !url.startsWith('http://localhost/shared')) real(own, '', location.pathname + location.search); else real(own, ''); } catch { /* the frame owns the address bar */ } };
+      try { if (url.startsWith('http://localhost/shared')) real(own, ''); else real(own, '', bar()); } catch { /* the frame owns the address bar */ } };
   }
-  addEventListener('popstate', (e) => { url = saved(e.state); }, true);
-  // Another plan's link pasted into this same tab.
-  addEventListener('hashchange', () => { const next = plan(); if (next && next !== url) location.reload(); });
+  // Going back or forward lands on an entry of our own. Anything else is another link pasted into this same tab, so start again from it, before the router sees it and puts its own address back.
+  addEventListener('popstate', (e) => { const next = !(e.state && e.state.__url) && (plan() || page()); if (next && next !== url) { e.stopImmediatePropagation(); location.reload(); } else url = saved(e.state); }, true);
   new MutationObserver((_, o) => { document.getElementById('boot').remove(); o.disconnect(); }).observe(document.getElementById('root'), { childList: true });
 }
 </script>
@@ -71,7 +76,22 @@ html,body{height:100%}body{margin:0;overflow:hidden;background:#fff;color:#0f172
 </html>
 `);
 // Where invite links lead (src/data/invite.ts). Chat apps read the title from here, since they never see what's after the #. Then it opens the app.
-const site = /site: '([^']+)'/.exec(readFileSync('src/config/brand.ts', 'utf8'))[1];
+const site = /site: '([^']+)'/.exec(readFileSync('src/config/brand.ts', 'utf8'))[1], folder = new URL(site).pathname;
+// GitHub Pages shows this for any address without a file, like /locus-demo/plan. It passes the page on to the app, which has them all. A plan's link keeps its plan.
+writeFileSync(`${out}/404.html`, `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Locus</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<style>body{margin:0;background:#cdf24e}</style>
+<script>{ const at = location.pathname.startsWith('${folder}') ? location.pathname.slice(${folder.length}) : '', was = location.hash;
+location.replace('${folder}' + (was.length > 1 ? (at === 'shared' ? '#plan=' + was.slice(1).replace(/^plan=/, '') : was) : '#/' + at + location.search)); }</script>
+</head>
+<body><a href="${folder}">Open Locus</a></body>
+</html>
+`);
 mkdirSync(`${out}/join`, { recursive: true });
 writeFileSync(`${out}/join/index.html`, `<!DOCTYPE html>
 <html lang="en">

@@ -102,10 +102,10 @@ export function dayToPlan(places: (Place | undefined)[], usual: DayOptions, city
 // SAMPLE FRIENDS. What they'd add and vote for, from their made-up tastes. The same every time, and never a written word about a real place.
 const LIKES = 60;
 export const sampleVotes = (p: Place, friends: User[]) => friends.filter((u) => u.taste[p.category] >= LIKES && hash01(`${u.id}${p.id}vote`) < 0.7).map((u) => u.id);
-export function samplePicks(friends: User[], places: Place[], each = 2, now = Date.now()): SharedItem[] {
+export function samplePicks(friends: User[], places: Place[], each = 3, now = Date.now()): SharedItem[] {
   const out: SharedItem[] = [];
   for (const u of friends) {
-    const best = places.filter((p) => u.taste[p.category] >= LIKES).map((p) => ({ p, s: u.taste[p.category] / 100 + p.fame * 0.2 + hash01(`${u.id}${p.id}list`) })).sort((a, b) => b.s - a.s || a.p.id.localeCompare(b.p.id));
+    const best = places.filter((p) => u.taste[p.category] >= LIKES && !/[()]/.test(p.name)).map((p) => ({ p, s: u.taste[p.category] / 100 + p.fame + (p.hoursKnown && p.more?.web ? 1 : 0) + hash01(`${u.id}${p.id}list`) })).sort((a, b) => b.s - a.s || a.p.id.localeCompare(b.p.id));
     const got: Place[] = [];
     for (const { p } of best) {
       if (got.length === each) break;

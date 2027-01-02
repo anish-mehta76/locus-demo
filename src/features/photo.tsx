@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Image, Linking, Text, View, type DimensionValue } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useStill } from '@/ui/look';
 import { usePhoto, type Photo } from '@/data/photos';
 import type { Place } from '@/types';
 import { Art } from '@/ui/art';
@@ -18,7 +19,7 @@ export function PlacePhoto({ place, height, radius = 0, credit }: { place: Place
   );
 }
 function Fade({ photo, name, credit }: { photo: Photo; name: string; credit: boolean }) {
-  const still = useReducedMotion(), k = useSharedValue(0), shown = useAnimatedStyle(() => ({ opacity: k.value }));
+  const still = useStill(), k = useSharedValue(0), shown = useAnimatedStyle(() => ({ opacity: k.value }));
   return (
     <Animated.View style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }, shown]}>
       <Image source={{ uri: photo.url }} accessibilityLabel={`Photo of ${name}`} resizeMode="cover" onLoad={() => { k.value = still ? 1 : withTiming(1, { duration: MOTION.slow, easing: MOTION.out }); }} style={{ width: '100%', height: '100%' }} />
@@ -42,7 +43,7 @@ export function Credit({ photo }: { photo: Photo }) {
 }
 /** For a picture that opens and closes: the height glides rather than jumps. */
 export function Growing({ height, children }: { height: number; children: React.ReactNode }) {
-  const still = useReducedMotion(), h = useSharedValue(height), style = useAnimatedStyle(() => ({ height: h.value }));
+  const still = useStill(), h = useSharedValue(height), style = useAnimatedStyle(() => ({ height: h.value }));
   useEffect(() => { h.value = still ? height : withTiming(height, { duration: MOTION.slow, easing: MOTION.inOut }); }, [height, still, h]);
   return <Animated.View style={[{ overflow: 'hidden' }, style]}>{children}</Animated.View>;
 }

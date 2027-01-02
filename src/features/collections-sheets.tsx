@@ -2,7 +2,8 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { city, cityData, hood, place, useCity } from '@/data';
 import { add, isFull, LIMITS, suggest } from '@/logic/collections';
-import { findPlaces, NO_FILTERS, plain } from '@/logic/find';
+import { plain } from '@/logic/find';
+import { aroundHere, searchLoaded } from '@/logic/search';
 import { citiesOf } from '@/logic/visits';
 import { citiesInUse, useStore } from '@/store';
 import type { Collection, Place } from '@/types';
@@ -29,8 +30,8 @@ function Finder({ l }: { l: Collection }) {
     if (!plain(asked)) return null;
     const went = new Set(been.placeIds), saved = new Set(want.placeIds);
     // Their own places come first when two match equally well.
-    return findPlaces(all, { ...NO_FILTERS, q: asked }, 'best', { scoreOf: (p) => (went.has(p.id) ? 9 : saved.has(p.id) ? 8 : 5), hoodName: (id) => { const h = hood(id); return `${h.name} ${h.borough ?? ''}`; } }).list;
-  }, [all, asked, been, want]);
+    return searchLoaded(all, asked, { scoreOf: (p) => (went.has(p.id) ? 9 : saved.has(p.id) ? 8 : 5), here: aroundHere(city(home)) });
+  }, [all, asked, been, want, home]);
   const list: Place[] = found ?? (tab === 'been' ? been : want).placeIds.flatMap((id) => place(id) ?? []), full = isFull(l);
   return (
     <Col gap={14}>

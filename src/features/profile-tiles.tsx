@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Pressable, Platform, View } from 'react-native';
-import Animated, { Easing, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import { useStill } from '@/ui/look';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { T } from '@/ui/kit';
 import { tap } from '@/ui/motion';
@@ -68,7 +69,7 @@ export function ProfileTiles({ notes, onOpen }: { notes: Record<TileId, string>;
   return <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -6, rowGap: 12 }}>{(Object.keys(LOOK) as TileId[]).map((id, i) => <View key={id} style={{ width: tablet ? '33.333%' : '50%', paddingHorizontal: 6 }}><Tile id={id} i={i} note={notes[id]} onPress={() => onOpen(id)} /></View>)}</View>;
 }
 function Tile({ id, i, note, onPress }: { id: TileId; i: number; note: string; onPress: () => void }) {
-  const t = useTheme(), still = useReducedMotion(), { title, bg, art: Picture } = LOOK[id], k = useSharedValue(still ? 1 : 0), come = useSharedValue(still ? 1 : 0), down = useSharedValue(0);
+  const t = useTheme(), still = useStill(), { title, bg, art: Picture } = LOOK[id], k = useSharedValue(still ? 1 : 0), come = useSharedValue(still ? 1 : 0), down = useSharedValue(0);
   const play = () => { if (still) return; k.value = 0; k.value = withTiming(1, { duration: 900, easing: Easing.out(Easing.cubic) }); };
   useEffect(() => {
     if (still) { k.value = 1; come.value = 1; return; }

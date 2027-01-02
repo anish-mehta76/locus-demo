@@ -13,11 +13,11 @@ import { OFFLINE } from './decide-bits';
 import { CityResults, Loading, SearchBox } from './shared';
 
 /** Starting one: where, what sort of thing, when, and who with. Only the last needs any thought. */
-export function StartDecision() {
+export function StartDecision({ with: picked }: { /** Someone already chosen, from their card on the Friends page. */ with?: string }) {
   const s = useStore(), w = useWorld(), real = !!s.account, peopleReady = usePeople((x) => x.ready);
   const [cityId, setCity] = useState(s.homeHood.split(':')[0]), [moving, setMoving] = useState(false), [q, setQ] = useState('');
   const [outing, setOuting] = useState<Outing>('any'), [day, setDay] = useState<string | null>(null), [title, setTitle] = useState('');
-  const [how, setHow] = useState<'friends' | 'pass'>('friends'), [who, setWho] = useState<string[]>([]), [names, setNames] = useState<string[]>([s.name && s.name !== 'You' ? s.name : '', '']);
+  const [how, setHow] = useState<'friends' | 'pass'>('friends'), [who, setWho] = useState<string[]>(picked ? [picked] : []), [names, setNames] = useState<string[]>([s.name && s.name !== 'You' ? s.name : '', '']);
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
   const c = city(cityId), { data, failed, retry } = useCity(c.id), friends = useMutuals().flatMap((id) => w.user(id) ?? []);
   const days = useMemo(() => Array.from({ length: 8 }, (_, i) => { const now = new Date(); return isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)); }), []);
@@ -43,7 +43,7 @@ export function StartDecision() {
   const toggle = (id: string) => setWho((x) => (x.includes(id) ? x.filter((y) => y !== id) : x.length < LIMITS.people - 1 ? [...x, id] : x));
   return (
     <Page back footer={<Col gap={8}>{!!(problem || missing) && <Muted center>{problem || missing}</Muted>}<Button title={busy ? 'One moment…' : 'Start'} disabled={busy || !data || !!missing || moving} onPress={() => void go()} /></Col>}>
-      <Col gap={6}><T v="title">Decide together</T><T>Everyone says what they’re after, swipes the same dozen places, and sees where you agree.</T></Col>
+      <Col gap={6}><T v="title">Pick one place</T><T>Everyone swipes the same dozen places. You go where you all said yes.</T></Col>
       <Section title="Who’s deciding?">
         <Segments label="How to decide" value={how} onChange={setHow} options={[{ id: 'friends', title: real ? 'On our own phones' : 'With sample friends' }, { id: 'pass', title: 'Pass the phone' }]} />
         {how === 'pass' ? <Col gap={10}>

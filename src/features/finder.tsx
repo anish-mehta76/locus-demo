@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { MOOD_LABEL, MOODS, TAG, tagOf, TAGS, type Tag } from '@/config/tags';
 import { hood, loadedCities } from '@/data';
-import { filterCount, findPlaces, inSlices, newYorkNow, NO_FILTERS, readyToSearch, SORT_LABEL, SORTS, type Filters, type Sort } from '@/logic/find';
+import { filterCount, findPlaces, inSlices, newYorkNow, NO_FILTERS, readyToSearch, SORT_LABEL, SORTS, type FindContext, type Filters, type Sort } from '@/logic/find';
 import { steady, viewScore } from '@/logic/ratings';
 import { useStore, useWorld } from '@/store';
 import type { Place } from '@/types';
@@ -16,7 +16,7 @@ const toggle = <X,>(list: X[], x: X) => (list.includes(x) ? list.filter((y) => y
 
 const hoodName = (id: string) => { const h = hood(id); return `${h.name} ${h.borough ?? ''}`; };
 /** The state behind a searchable list, kept apart from how it looks so a map can show the same results. */
-export function useFinder(places: Place[], q?: string, /** Kinds chosen somewhere else on the page. */ tags?: Tag[]) {
+export function useFinder(places: Place[], q?: string, /** Kinds chosen somewhere else on the page. */ tags?: Tag[], /** For a search across cities. Keep each value the same between draws. */ { here, lead, strict }: Pick<FindContext, 'here' | 'lead' | 'strict'> = {}) {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS), [sort, setSort] = useState<Sort>('best');
   const world = useWorld(), v = useStore((s) => s.view), checkins = useStore((s) => s.checkins), homeHood = useStore((s) => s.homeHood);
   const f = useDeferredValue(useMemo(() => ({ ...filters, ...(q !== undefined && { q }), ...(tags && { tags }) }), [filters, q, tags])), home = hood(homeHood);
@@ -25,8 +25,8 @@ export function useFinder(places: Place[], q?: string, /** Kinds chosen somewher
   const [settled, settle] = useState(0), scoreNow = (p: Place) => { const x = viewScore(world, p, v), s = x.score === null ? 6 : steady(x.score, x.count); scores.set(p.id, s); return s; };
   const { late, ...found } = useMemo(() => { const late: Place[] = []; let until = 0; return { late, ...findPlaces(places, f, sort, {
     scoreOf: (p) => { const s = scores.get(p.id); if (s !== undefined) return s; until ||= performance.now() + 40; if (performance.now() < until) return scoreNow(p); late.push(p); return 6; },
-    hoodName, been: new Set(checkins), from: home.lat ? home : undefined, now: newYorkNow(),
-  }) }; }, [places, f, sort, world, v, checkins, home, scores, settled]); // eslint-disable-line react-hooks/exhaustive-deps -- scoreNow follows world and view
+    hoodName, been: new Set(checkins), from: home.lat ? home : undefined, now: newYorkNow(), here, lead, strict,
+  }) }; }, [places, f, sort, world, v, checkins, home, scores, settled, here, lead, strict]); // eslint-disable-line react-hooks/exhaustive-deps -- scoreNow follows world and view
   useEffect(() => (late.length ? inSlices(late, scoreNow, () => settle((n) => n + 1)) : undefined), [late]); // eslint-disable-line react-hooks/exhaustive-deps
   // A search box elsewhere on the page can reach every open city, so get those ready before the first word is typed.
   const outside = q !== undefined, open = loadedCities().length;

@@ -2,6 +2,8 @@ import { cuisinesOf, cuisineWeight, likedFood } from './cuisine';
 import { COMPANY, companyLift } from '@/config/company';
 import { FAME, LEARN, PARTY_MEAN, RATINGS, TRUST, WEIGHTS } from '@/config/rules';
 import { CATEGORY_LABEL, type Company, type Mode, type Place, type Swipe, type Taste, type TrustMap } from '@/types';
+import { hood } from '@/data';
+import { plainFact } from './describe';
 import { canSee, steady, viewScore, type ViewChoice, type World } from './ratings';
 
 export type ScoreInput = {
@@ -83,5 +85,5 @@ export function reasonFor(i: ScoreInput, p: Place) {
   if (i.mode !== 'local' && p.fame === 3) return 'One of the ones everybody comes for';
   if (i.company && companyLift(p, i.company) >= 7) return COMPANY[i.company].good;
   const l = viewScore(i.world, p, { view: 'locals' });
-  return l.score !== null ? `${l.score.toFixed(1)} from ${l.count} ${i.world.crowd ? '' : 'sample '}locals` : p.blurb;
+  return l.score !== null ? `${l.score.toFixed(1)} from ${l.count} ${i.world.crowd ? '' : 'sample '}locals` : p.demo && p.blurb ? p.blurb : plainFact(p, hood(p.hoodId).name);
 }

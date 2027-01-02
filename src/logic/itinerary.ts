@@ -1,9 +1,10 @@
 import { fits, runsLate, type Game } from './games';
-import { ARC, COMFORTABLE, MEMORABLE, PACE, UNEXPECTED } from '@/config/arc';
+import { ARC, COMFORTABLE, EVENING, MEMORABLE, PACE, UNEXPECTED } from '@/config/arc';
 import { BUDGETS, MEALS, PRICE_USD, ROUTE, SCOPES, SEARCH } from '@/config/rules';
 import type { Company, Hood, LatLng, Place, TravelMode } from '@/types';
 import { isWalk, walkingRoutes, passingStop, type Pause } from './walks';
 import { estimateTravel, km, type TravelTime } from './geo';
+import { bestTiming, dinnerAt, hasEvening, nightOf, timing } from './timing';
 
 export type DayOptions = {
   start: number; end: number; weekday: number; budget: keyof typeof BUDGETS; travel: TravelMode;
@@ -17,7 +18,7 @@ export type Scope = keyof typeof SCOPES;
 const rulesFor = (o: DayOptions) => SCOPES[o.scope ?? 'near'];
 export type Stop = { game?: Game; placeId: string; arrive: number; leave: number; travelFromPrev: number; resume?: Pause; meal?: 'lunch' | 'dinner' };
 export type Plan = { stops: Stop[]; areas: string[]; travelTotal: number; travelToEnd: number; spend: number };
-export type PlanInput = { places: Place[]; hoods: Hood[]; scoreOf: (p: Place) => number; options: DayOptions; mustInclude?: string[]; travelTime?: TravelTime };
+export type PlanInput = { places: Place[]; hoods: Hood[]; scoreOf: (p: Place) => number; options: DayOptions; mustInclude?: string[]; travelTime?: TravelTime; /** Their own score for a place, when `scoreOf` also leans toward a kind of day. */ tasteOf?: (p: Place) => number };
 
 const SNACKS = ['coffee', 'bakery', 'dessert'];
 export const isMeal = (p: Place) => p.category === 'food' && !SNACKS.includes(p.kind);
@@ -41,10 +42,10 @@ function shape(places: Place[], stops: Stop[], o: DayOptions) {
 /** Points for the ending. Only fair once the day is complete. */
 const ending = (places: Place[], stops: Stop[]) => (places.length >= ARC.minStops && isMemorable(places[places.length - 1], stops[stops.length - 1]) ? ARC.finish : 0);
 /** Breathing room after each stop, for days that shouldn't be rushed. */
-const lingerOf = (o: DayOptions) => (o.company ? PACE[o.company].linger : 0);
+const lingerOf = (o: DayOptions) => PACE[o.company ?? 'solo'].linger;
 const up5 = (n: number) => Math.ceil(n / 5) * 5;
 
-type State = { t: number; at?: LatLng; stops: Stop[]; places: Place[]; areas: string[]; travel: number; wait: number; spend: number };
+type State = { t: number; at?: LatLng; stops: Stop[]; places: Place[]; areas: string[]; travel: number; wait: number; spend: number; /** How well each stop's time suits it, added up. */ fit: number };
 const budgetOf = (o: DayOptions) => BUDGETS[o.budget];
 const travelCap = (o: DayOptions) => (o.end - o.start) * rulesFor(o).maxTravelShare;
 
@@ -77,7 +78,7 @@ function schedule(s: State, p: Place, o: DayOptions, tt: TravelTime, resume?: Pa
     const had = s.stops.map((x) => x.meal);
     const slot = (['lunch', 'dinner'] as const).find((m) => !had.includes(m) && at <= MEALS[m].to && at >= MEALS[m].from - (m === 'dinner' ? patience : ROUTE.maxWait));
     if (!slot) return null;
-    at = Math.max(at, MEALS[slot].from);
+    at = Math.max(at, slot === 'dinner' ? dinnerAt(depart + linger + go, o, ROUTE.maxWait) : MEALS[slot].from);
     meal = slot;
   }
   const wait = at - depart - linger - go;
@@ -92,12 +93,14 @@ function schedule(s: State, p: Place, o: DayOptions, tt: TravelTime, resume?: Pa
   if ((!game && leave > p.close) || (finishAt + home > o.end && !isGame(p, o)) || travel + home > travelCap(o) || spend > budgetOf(o)) return null;
   const prior = resume ? [...s.stops.slice(0, -1), { ...s.stops[s.stops.length - 1], leave: depart }] : s.stops;
   return {
-    t: finishAt, at: exit, travel, spend, wait: s.wait + wait, places: [...s.places, p],
+    t: finishAt, at: exit, travel, spend, wait: s.wait + wait, fit: s.fit + (game ? 0 : timing(p, at, o, meal === 'dinner')), places: [...s.places, p],
     stops: [...prior, { game, placeId: p.id, arrive: at, leave, travelFromPrev: go, meal, resume }],
     areas: p.hoodId === area ? s.areas : [...s.areas, p.hoodId],
   };
 }
-const begin = (o: DayOptions): State => ({ t: o.start, at: o.startPoint, stops: [], places: [], areas: [], travel: 0, wait: 0, spend: 0 });
+const begin = (o: DayOptions): State => ({ t: o.start, at: o.startPoint, stops: [], places: [], areas: [], travel: 0, wait: 0, spend: 0, fit: 0 });
+/** Minutes left over at the end of the day, less a few nobody minds. */
+const unused = (s: State, o: DayOptions, tt: TravelTime) => Math.max(0, o.end - s.t - (o.endPoint && s.at ? tt(s.at, o.endPoint, o.travel) : 0) - 45);
 const finish = (s: State, o: DayOptions, tt: TravelTime): Plan => {
   const travelToEnd = o.endPoint && s.at ? tt(s.at, o.endPoint, o.travel) : 0;
   return { stops: s.stops, areas: s.areas, spend: s.spend, travelToEnd, travelTotal: s.travel + travelToEnd };
@@ -119,7 +122,7 @@ function value(s: State, score: Map<string, number>, o: DayOptions, must: string
     else if (leg.travelFromPrev <= ROUTE.easyLegMinutes) v += (ROUTE.easyLegMinutes + 1 - leg.travelFromPrev) * (isWalk(s.places[i - 1]) || isWalk(s.places[i]) ? 2 : 1);
     else v -= (leg.travelFromPrev - ROUTE.easyLegMinutes) * ROUTE.longLegPenaltyPerMin;
   }
-  v += shape(s.places, s.stops, o);
+  v += shape(s.places, s.stops, o) + s.fit;
   if (s.places.some(isOutdoors)) v += ROUTE.outdoorsBonus;
   v -= (seen.movies ?? 0) * ROUTE.moviePenalty;
   for (const m of mealsNeeded(o)) if (s.t > MEALS[m].to && !s.stops.some((x) => x.meal === m)) v -= ROUTE.missedMealPenalty;
@@ -164,7 +167,7 @@ function within(hoods: Hood[], o: DayOptions, tt: TravelTime) {
   const near = hoods.filter((h) => cost(h) <= travelCap(o) * 0.6);
   return near.length ? near : [...hoods].sort((a, b) => cost(a) - cost(b)).slice(0, 4);
 }
-export const stopTarget = (o: DayOptions) => Math.max(2, Math.min(ROUTE.maxStops, Math.round((o.end - o.start) / (o.company ? PACE[o.company].minutesPerStop : ROUTE.minutesPerStop))));
+export const stopTarget = (o: DayOptions) => Math.max(2, Math.min(ROUTE.fullDay, Math.round((o.end - o.start) / (o.company ? PACE[o.company].minutesPerStop : ROUTE.minutesPerStop))));
 
 /** Games in the day's options that could be part of it. Being there means someone said yes to them. */
 export const gamesIn = (places: Place[], o: DayOptions) => Object.values(o.games ?? {}).filter(g => fits(g, o) && places.some(p => p.id === g.venue)).sort((a, b) => a.start - b.start);
@@ -182,9 +185,10 @@ export function planDay(input: PlanInput): Plan | null {
  * Picks areas first, then fills each one before moving on. For each area sequence it keeps the
  * best partial days at every step (a beam search), so it weighs whole days, not single places.
  */
-function dayWith({ places, hoods, scoreOf, options: o, mustInclude = [], travelTime: tt = estimateTravel }: PlanInput): Plan | null {
+function dayWith({ places, hoods, scoreOf, tasteOf = scoreOf, options: o, mustInclude = [], travelTime: tt = estimateTravel }: PlanInput): Plan | null {
   places = places.filter(p => p.kind !== 'stadium' || mustInclude.includes(p.id) || o.games?.[p.id]);
   const score = new Map(places.map((p) => [p.id, scoreOf(p) + (o.surprise ? (isUnexpected(p) ? ARC.surprise : 0) - ARC.known * p.fame : 0)]));
+  const taste = new Map<Place, boolean>(), suits = (p: Place) => { let v = taste.get(p); if (v === undefined) taste.set(p, (v = tasteOf(p) >= SEARCH.least)); return v; };
   const required = places.filter(p => mustInclude.includes(p.id));
   if (mustInclude.length > ROUTE.maxStops || mustInclude.some(id => !required.some(p => p.id === id))) return null;
   const target = Math.max(stopTarget(o), mustInclude.length), num = new Map(places.map((p, i) => [p, i]));
@@ -200,14 +204,25 @@ function dayWith({ places, hoods, scoreOf, options: o, mustInclude = [], travelT
     byArea.get(p.hoodId)!.push(p);
   }
   for (const h of hoods) {
-    const kept: Record<string, number> = {};
-    const mine = (byArea.get(h.id) ?? []).sort((a, b) => score.get(b.id)! - score.get(a.id)!).filter((p) => {
-      const k = isMeal(p) ? 'meal' : isSnack(p) ? 'snack' : p.category;
-      return mustInclude.includes(p.id) || (kept[k] = (kept[k] ?? 0) + 1) <= (k === 'meal' ? SEARCH.mealsPerArea : SEARCH.othersPerArea);
+    const kept: Record<string, number> = {}, here = byArea.get(h.id) ?? [], picky = here.filter((p) => !isMeal(p) && suits(p)).length >= SEARCH.enough;
+    const mine = here.sort((a, b) => score.get(b.id)! - score.get(a.id)!).filter((p) => {
+      // On a small budget, the cheap places to eat get a list of their own, or there'd be nowhere to afford dinner.
+      const k = isMeal(p) ? (o.budget === 'low' && p.price < 2 ? 'cheap meal' : 'meal') : isSnack(p) ? 'snack' : p.category;
+      return mustInclude.includes(p.id) || ((!picky || suits(p)) && (kept[k] = (kept[k] ?? 0) + 1) <= (isMeal(p) ? SEARCH.mealsPerArea : SEARCH.othersPerArea));
     });
     pool.set(h.id, mine);
     strength.set(h.id, mine.map((p) => score.get(p.id)!).sort((a, b) => b - a).slice(0, target).reduce((a, b) => a + b, 0));
   }
+  // After dinner there's its own short list: the best of each sort of evening in the area.
+  const late = hasEvening(o), evenings = new Map<string, Place[]>();
+  const evening = (area: string) => {
+    if (!evenings.has(area)) {
+      const kept: Record<string, number> = {}, worth = (p: Place) => score.get(p.id)! * ROUTE.scoreWeight + timing(p, EVENING.dinner, o);
+      evenings.set(area, (byArea.get(area) ?? []).filter((p) => nightOf(p) && suits(p) && p.close > EVENING.dinner && !p.closedDays.includes(o.weekday)).sort((a, b) => worth(b) - worth(a))
+        .filter((p) => (kept[nightOf(p)!] = (kept[nightOf(p)!] ?? 0) + 1) <= SEARCH.eveningsPerArea));
+    }
+    return evenings.get(area)!;
+  };
   // Look beyond the usual category shortlist for places a walk passes.
   const along = new Map<Place, Map<string, Place[]>>();
   const nearby = (walk: Place, area: string) => {
@@ -226,24 +241,31 @@ function dayWith({ places, hoods, scoreOf, options: o, mustInclude = [], travelT
     if ([...mustHoods].some((h) => !seq.some((x) => x.id === h))) continue;
     const order = seq.map((h) => h.id);
     let beam: { s: State; v: number }[] = [{ s: begin(o), v: 0 }];
-    for (let depth = 0; depth < target && beam.length; depth++) {
+    for (let depth = 0; depth < target + EVENING.extra && beam.length; depth++) {
       const next = new Map<string, { s: State; v: number }>();
       for (const { s } of beam) {
         const owed = mealsNeeded(o).filter((m) => !s.stops.some((x) => x.meal === m)).length;
         const ahead = required.filter(p => isGame(p, o) && !s.places.includes(p)).length;
-        const mealsOnly = target - s.places.length <= owed + ahead; // keep room for meals and games still to come
+        // Once dinner's done, what's left is the evening.
+        const dined = s.stops.findIndex((x) => x.meal === 'dinner'), night = late && dined >= 0;
+        if (night ? s.stops.length - 1 - dined >= EVENING.most : depth >= target && !owed) continue;
+        // Short stops can use up the day's number by mid-afternoon. One more gets them to dinner.
+        const early = owed === 1 && !ahead && mealsNeeded(o).includes('dinner') && s.stops.some((x) => x.meal === 'lunch' || o.start > MEALS.lunch.to - 45) && s.t < MEALS.dinner.from - (depth < target - 1 ? 60 : 120) && depth < target;
+        // Keep room for the meals, games and evening still to come, and money for them.
+        const mealsOnly = !night && !early && target - s.places.length <= owed + ahead + (late && !ahead ? 1 : 0), unit = PRICE_USD[o.budget === 'low' ? 1 : 2], keep = (owed + (late && !night ? 1 : 0)) * unit;
         const i = s.areas.length ? order.indexOf(s.areas[s.areas.length - 1]) : -1;
-        const open = [...(i >= 0 ? pool.get(order[i])! : []), ...(order[i + 1] ? pool.get(order[i + 1])! : [])];
+        const from = night ? evening : (area: string) => pool.get(area)!, open = [...(i >= 0 ? from(order[i]) : []), ...(order[i + 1] ? from(order[i + 1]) : []), ...(night ? required : [])];
         const last = s.places[s.places.length - 1];
-        if (last && isWalk(last)) {
+        if (!night && last && isWalk(last)) {
           open.push(...nearby(last, order[i]));
           if (order[i + 1]) open.push(...nearby(last, order[i + 1]));
         }
         for (const p of open) {
           if (!mustInclude.includes(p.id)) {
             if (mealsOnly && !isMeal(p)) continue;
-            if (isTreat(p) && s.places.filter(isTreat).length >= ROUTE.maxTreats) continue;
-            if (isSnack(p) ? s.places.some(isSnack) : !isMeal(p) && s.places.filter((x) => x.category === p.category).length >= ROUTE.maxPerCategory) continue;
+            if (s.spend + PRICE_USD[p.price] + keep - (isMeal(p) && owed ? unit : 0) > budgetOf(o)) continue;
+            if (!night && isTreat(p) && s.places.filter(isTreat).length >= ROUTE.maxTreats) continue;
+            if (night ? s.places.some((x, k) => k > dined && nightOf(x) === nightOf(p)) : isSnack(p) ? s.places.some(isSnack) : !isMeal(p) && s.places.filter((x) => x.category === p.category).length >= ROUTE.maxPerCategory) continue;
             if (mustInclude.length && target - depth <= required.filter(x => !s.places.includes(x)).length) continue;
           }
           if (i >= 0 && p.hoodId !== order[i] && required.some(x => x.hoodId === order[i] && !s.places.includes(x))) continue;
@@ -267,7 +289,7 @@ function dayWith({ places, hoods, scoreOf, options: o, mustInclude = [], travelT
       for (const b of beam) {
         if (mustInclude.some(id => !b.s.stops.some(stop => stop.placeId === id))) continue;
         const missed = mealsNeeded(o).filter((m) => !b.s.stops.some((x) => x.meal === m)).length;
-        const v = b.v + ending(b.s.places, b.s.stops) - missed * ROUTE.missedMealPenalty - Math.max(0, o.end - b.s.t - 45) * ROUTE.unusedPenaltyPerMin;
+        const v = b.v + ending(b.s.places, b.s.stops) - missed * ROUTE.missedMealPenalty - unused(b.s, o, tt) * ROUTE.unusedPenaltyPerMin;
         if (!best || v > best.v) best = { s: b.s, v };
       }
     }
@@ -281,12 +303,15 @@ export function bestOrder(stops: Place[], o: DayOptions, tt: TravelTime = estima
   let best: { s: State; cost: number } | null = null;
   const need = mealsNeeded(o), perMin = rulesFor(o).travelPenaltyPerMin;
   // The most shape these stops could still add, so hopeless orders are dropped early.
-  const opens = o.start <= ARC.morningStart && stops.some((p) => COMFORTABLE.has(p.kind)) ? ARC.open : 0, rest = (o.surprise && stops.some(isUnexpected) ? ARC.explore : 0) + ARC.finish;
+  const opens = o.start <= ARC.morningStart && stops.some((p) => COMFORTABLE.has(p.kind)) ? ARC.open : 0, rest = (o.surprise && stops.some(isUnexpected) ? ARC.explore : 0) + ARC.finish + stops.reduce((n, p) => n + bestTiming(p), 0);
+  const costOf = (s: State) => finish(s, o, tt).travelTotal + s.wait * 0.3 + need.filter((m) => !s.stops.some((x) => x.meal === m)).length * 500 - (s.fit + shape(s.places, s.stops, o) + ending(s.places, s.stops)) / perMin;
+  // The order they came in is usually close to the best, and starting from it rules most others out early.
+  const given = stops.reduce<State | null>((s, p) => s && visit(s, p, o, tt), begin(o));
+  if (given) best = { s: given, cost: costOf(given) };
   const walk = (s: State) => {
-    if (best && s.travel - ((s.places.length && !COMFORTABLE.has(s.places[0].kind) ? 0 : opens) + rest) / perMin >= best.cost) return;
+    if (best && s.travel + s.wait * 0.3 - ((s.places.length && !COMFORTABLE.has(s.places[0].kind) ? 0 : opens) + rest) / perMin >= best.cost) return;
     if (s.places.length === stops.length) {
-      const missed = need.filter((m) => !s.stops.some((x) => x.meal === m)).length;
-      const cost = finish(s, o, tt).travelTotal + s.wait * 0.3 + missed * 500 - (shape(s.places, s.stops, o) + ending(s.places, s.stops)) / perMin;
+      const cost = costOf(s);
       if (!best || cost < best.cost) best = { s, cost };
       return;
     }
@@ -304,6 +329,11 @@ export function bestOrder(stops: Place[], o: DayOptions, tt: TravelTime = estima
 
 /** Lays stops out in exactly this order, whatever it takes. Used once someone arranges the day themselves; `problems` says what doesn't work. */
 export function layOut(stops: Place[], o: DayOptions, stays: Record<string, number> = {}, tt: TravelTime = estimateTravel): Plan {
+  const plan = inOrder(stops, o, stays, tt, ROUTE.maxWait);
+  // Holding dinner for a better time is only worth it if the rest of the evening still fits.
+  return plan.stops.length && plan.stops[plan.stops.length - 1].leave > o.end ? inOrder(stops, o, stays, tt, 0) : plan;
+}
+function inOrder(stops: Place[], o: DayOptions, stays: Record<string, number>, tt: TravelTime, hold: number): Plan {
   let t = o.start, at = o.startPoint, travel = 0;
   const out: Stop[] = [];
   for (const p of stops) {
@@ -316,8 +346,12 @@ export function layOut(stops: Place[], o: DayOptions, stays: Record<string, numb
     if (game) arrive = Math.max(arrive, game.start);
     if (!game && arrive < p.open && p.open - arrive <= 60 && !p.closedDays.includes(o.weekday)) arrive = up5(p.open);
     // Nobody wants dinner at half past three. Leave a gap to wander instead.
-    for (const [m, wait] of [['lunch', 60], ['dinner', 120]] as const) if (isMeal(p) && arrive < MEALS[m].from && MEALS[m].from - arrive <= wait && !out.some((x) => x.meal === m)) { arrive = MEALS[m].from; break; }
-    const meal = isMeal(p) ? (['lunch', 'dinner'] as const).find((m) => arrive >= MEALS[m].from - 30 && arrive <= MEALS[m].to + 45 && !out.some((x) => x.meal === m)) : undefined;
+    const ate = (m: Stop['meal']) => out.some((x) => x.meal === m), ready = t + go + (previous && !resume ? lingerOf(o) : 0);
+    if (!game && isMeal(p)) {
+      if (arrive < MEALS.lunch.from && MEALS.lunch.from - arrive <= 60 && !ate('lunch')) arrive = MEALS.lunch.from;
+      else if (arrive >= MEALS.dinner.from - 120 && arrive <= MEALS.dinner.to && !ate('dinner')) arrive = Math.max(arrive, dinnerAt(ready, o, hold));
+    }
+    const meal = isMeal(p) ? (['lunch', 'dinner'] as const).find((m) => arrive >= MEALS[m].from - 30 && arrive <= MEALS[m].to + 45 && !ate(m)) : undefined;
     t = arrive + (game?.minutes ?? stays[p.id] ?? p.minutes); at = leavesAt(p); travel += go;
     out.push({ game, placeId: p.id, arrive, leave: t, travelFromPrev: go, meal, resume });
     if (resume) { t += resume.remaining + resume.back; at = leavesAt(previous); travel += resume.back; }

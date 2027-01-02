@@ -33,7 +33,7 @@ export function choiceMakers(i: ChoiceInput, seed = 0): ((earlier: Choice[]) => 
     const used = new Map<string, number>();
     earlier.forEach((c) => c.plan.stops.forEach((s) => used.set(s.placeId, (used.get(s.placeId) ?? 0) + 1)));
     const ids = new Set(hoods.map((h) => h.id));
-    const plan = planDay({ hoods, places: i.places.filter((p) => ids.has(p.hoodId) && (!needsTicket(p) || i.must?.includes(p.id) || !!o.games?.[p.id])), options: th.surprise ? { ...o, surprise: true } : o, mustInclude: i.must, scoreOf: (p) => base(p) + (th.lift?.[tagOf(p)] ?? 0) + (th.fame ?? 0) * p.fame - (fixed.has(p.id) ? 0 : (used.get(p.id) ?? 0) * 30) });
+    const plan = planDay({ hoods, places: i.places.filter((p) => ids.has(p.hoodId) && (!needsTicket(p) || i.must?.includes(p.id) || !!o.games?.[p.id])), options: th.surprise ? { ...o, surprise: true } : o, mustInclude: i.must, tasteOf: base, scoreOf: (p) => base(p) + (th.lift?.[tagOf(p)] ?? 0) + (th.fame ?? 0) * p.fame - (fixed.has(p.id) ? 0 : (used.get(p.id) ?? 0) * 30) });
     if (plan && i.must?.some((m) => !plan.stops.some((s) => s.placeId === m))) return null;
     if (plan && th.surprise && plan.stops.filter((s) => isUnexpected(i.places.find((p) => p.id === s.placeId)!)).length < ARC.minSurprises) return null;
     // A near copy of a day already on the list is not a choice.
@@ -55,16 +55,16 @@ export function defaultScope(kmFromHome: number, hoodCount: number): NonNullable
 
 const weekday = (date: string) => new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
 const late = (g: Game, o: DayOptions) => runsLate(g, o) ? `, past your ${clock(o.end)} finish` : '';
-/** A game as a card to swipe. It has its own id, because one arena can have two games in a day. */
+/** A game, concert or show as a card to swipe. It has its own id, because one arena can have two games in a day. */
 export const gameCard = (g: Game, venue: Place, o: DayOptions): Place => ({
-  ...venue, id: gameId(g), name: g.name, category: 'landmarks', kind: 'stadium', minutes: g.minutes,
+  ...venue, id: gameId(g), name: g.name, ...(!g.show ? { category: 'landmarks', kind: 'stadium' } : { category: 'stage', kind: g.show === 'concert' ? 'music' : 'theater' }), minutes: g.minutes,
   more: { about: `${clock(g.start)} at ${venue.name.replace(/\./g, '')}, ${weekday(g.date)}. Ends around ${clock(g.start + g.minutes)}${late(g, o)}. Times are local. Tickets are separate, so check them first.` },
 });
 /** What to say before the swiping starts, so nobody has to find out that games are in there. */
-export function gamesAhead(games: Game[], failed: boolean) {
+export function gamesAhead(games: Game[], failed: boolean, /** Concerts and shows are switched on. */ shows = false) {
   const [first] = games;
-  if (!first) return failed ? 'Some game schedules didn’t load, so a game could be missing.' : '';
-  return games.length === 1 ? `${first.name} is on that day at ${clock(first.start)}. Start swiping to add it.` : `${games.length} games are on that day, including ${first.name} at ${clock(first.start)}. Start swiping to add one.`;
+  if (!first) return failed ? (shows ? 'Some schedules didn’t load, so a game or show could be missing.' : 'Some game schedules didn’t load, so a game could be missing.') : '';
+  return games.length === 1 ? `${first.name} is on that day at ${clock(first.start)}. Start swiping to add it.` : `${games.length} ${!games.some(g => g.show) ? 'games' : games.every(g => g.show) ? 'shows' : 'games and shows'} are on that day, including ${first.name} at ${clock(first.start)}. Start swiping to add one.`;
 }
 /** What saying yes to a game did to the days on offer: a later finish, or no room for it. */
 export function gameNotes(liked: Game[], plans: Plan[], done: boolean, o: DayOptions): string[] {

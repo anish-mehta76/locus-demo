@@ -69,7 +69,7 @@ export function mixOf(answers: Answer[]): Mix {
 export const GAVE = ['none', 'few', 'some', 'near', 'city', 'price', 'any', 'kind', 'dear'] as const;
 export type Gave = (typeof GAVE)[number];
 export type Dealt = { ids: string[]; gave: Gave[] };
-export const DECK = { size: 12, enough: 8, least: 2, nearKm: 3, carry: 4 };
+export const DECK = { size: 12, enough: 8, least: 2, nearKm: 3, wishKm: 6, carry: 4 };
 const nameKey = (p: Place) => p.name.toLowerCase().replace(/[^a-z0-9]+/g, '');
 type Dealing = {
   places: Place[]; hoods: Hood[]; outing: Outing; mix: Mix; scoreOf: (p: Place) => number; seed: string;
@@ -83,6 +83,8 @@ type Dealing = {
 export function dealPlaces({ places, hoods, outing, mix, scoreOf, seed, weekday, seen = [], again = [] }: Dealing): Dealt {
   const nos = mix.nos.flatMap((x) => optionOf(outing, x) ?? []), wants = Object.entries(mix.wants).flatMap(([id, weight]) => { const o = optionOf(outing, id); return o ? [{ ...o, weight }] : []; });
   const chosen = hoods.filter((h) => mix.areas[h.id]), anywhere = !chosen.length, close = new Set(hoods.filter((h) => chosen.some((c) => km(c, h) <= DECK.nearKm)).map((h) => h.id));
+  // One person's wish can pull the group a bit further out, but not to the other end of town.
+  const reach = new Set(hoods.filter((h) => chosen.some((c) => km(c, h) <= DECK.wishKm)).map((h) => h.id));
   const skip = new Set(seen.filter((x) => !again.includes(x)));
   type Card = { p: Place; area: 0 | 1 | 2; over: number; kind: 0 | 1 | 2 };
   const cards: Card[] = places.filter((p) => p.kind !== 'stadium' && !skip.has(p.id) && !nos.some((n) => n.test(p)) && (weekday === undefined || !p.closedDays.includes(weekday))).map((p) => ({
@@ -97,7 +99,7 @@ export function dealPlaces({ places, hoods, outing, mix, scoreOf, seed, weekday,
   // Someone's wish may exist only a little further off. Look for it there rather than leave them with nothing, but never past the budget.
   const inPool = new Set(pool), unmet = wants.filter((w) => !pool.some((c) => w.test(c.p)));
   for (const w of unmet) {
-    const more = cards.filter((c) => !inPool.has(c) && c.over === 0 && c.kind === 0 && w.test(c.p)), nearest = Math.min(...more.map((c) => c.area));
+    const more = cards.filter((c) => !inPool.has(c) && c.over === 0 && c.kind === 0 && (c.area < 2 || reach.has(c.p.hoodId)) && w.test(c.p)), nearest = Math.min(...more.map((c) => c.area));
     more.filter((c) => c.area === nearest).map((c) => ({ c, v: scoreOf(c.p) })).sort((a, b) => b.v - a.v || a.c.p.id.localeCompare(b.c.p.id)).slice(0, 2).forEach(({ c }) => inPool.add(c));
   }
   const worth = new Map([...inPool].map((c) => [c, scoreOf(c.p) * 0.5 + ((mix.areas[c.p.hoodId] ?? 0) / Math.max(1, mix.people)) * 10 - (c.area + c.over + c.kind) * 14 + (again.includes(c.p.id) ? 60 : 0) + hash01(seed + c.p.id) * 4]));
@@ -126,7 +128,7 @@ export function dealPlaces({ places, hoods, outing, mix, scoreOf, seed, weekday,
     for (const c of chains.get(nameKey(best!.p))!) inPool.delete(c); // one of a chain is plenty
   }
   const has = (f: (c: Card) => boolean, g: Gave): Gave[] => (out.some(f) ? [g] : []);
-  const gave = [...has((c) => c.area === 1, 'near'), ...has((c) => c.area === 2, 'city'), ...has((c) => c.over === 1, 'price'), ...has((c) => c.over > 1, 'any'), ...has((c) => c.kind > 0, 'kind'),
+  const gave = [...has((c) => c.area === 1 || (c.area === 2 && reach.has(c.p.hoodId)), 'near'), ...has((c) => c.area === 2 && !reach.has(c.p.hoodId), 'city'), ...has((c) => c.over === 1, 'price'), ...has((c) => c.over > 1, 'any'), ...has((c) => c.kind > 0, 'kind'),
     ...(wants.some((w) => !out.some((c) => w.test(c.p)) && cards.some((c) => c.over > 0 && c.kind === 0 && w.test(c.p))) ? ['dear' as const] : [])];
   return { ids: out.map((c) => c.p.id), gave: gave.length ? [strict.length ? (enough(strict) ? 'some' : 'few') : 'none', ...gave] : [] };
 }
@@ -135,7 +137,8 @@ export const joined = (list: string[]) => (list.length < 2 ? list[0] ?? '' : `${
 /** "Nothing at $$ or less in Astoria, so we looked a little further." */
 export function gaveLine(gave: Gave[], outing: Outing, limits: { budget?: number | null; areas?: string[] }, hoodName: (id: string) => string): string | null {
   const [how, ...rest] = gave, what = rest.filter((x) => x !== 'dear'), dear = rest.includes('dear') ? 'Some of what you asked for costs more than the lowest budget, so we left it out.' : null;
-  if (!what.length) return dear;
+  // A couple from just outside, when there was plenty inside, is nothing to stop anyone for.
+  if (!what.length || (how === 'some' && what.every((x) => x === 'near'))) return dear;
   const areas = limits.areas ?? [], where = !areas.length ? '' : areas.length > 2 ? ' in the areas you picked' : ` in ${or(areas.map(hoodName))}`, b = limits.budget, capped = b !== null && b !== undefined;
   const cost = !capped ? '' : b === 0 ? ' for free' : ` at ${'$'.repeat(b)} or less`;
   const start = how === 'none' ? `${OUTING[outing].none}${cost}${where || (cost ? '' : ' here to suit everyone')}` : how === 'some' ? `Not everything you asked for is${where || ' here'}`

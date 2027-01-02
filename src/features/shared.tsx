@@ -2,11 +2,14 @@ import { router } from 'expo-router';
 import { Fish, PawPrint, Bike, ChevronRight, Clapperboard, Coffee, FerrisWheel, Footprints, Landmark, MapPin, Mountain, Search, ShoppingBag, Ticket, Trees, Utensils, Wine, type LucideIcon } from '@/ui/icons';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Image, View } from 'react-native';
-import Animated, { LinearTransition, useReducedMotion } from 'react-native-reanimated';
+import Animated, { LinearTransition } from 'react-native-reanimated';
+import { useStill } from '@/ui/look';
 import Svg, { Path } from 'react-native-svg';
-import { city, hood, hoodWord, searchCities, stateName, townFor } from '@/data';
+import { city, hood, hoodWord, stateName, townFor } from '@/data';
 import { TAG, tagOf, type Tag } from '@/config/tags';
 import { summary, whatItIs } from '@/logic/describe';
+import { plain } from '@/logic/find';
+import { cityChoices, cityTitle, findCities } from '@/logic/find-city';
 import { miles } from '@/logic/geo';
 import { canSee, rank, viewScore, type ViewScore } from '@/logic/ratings';
 import { statusFor } from '@/logic/status';
@@ -47,7 +50,7 @@ export function Avatar({ id, size = 44 }: { id: string; size?: number }) {
   const t = useTheme(), them = usePerson(id)?.name, mine = useStore((s) => (id === 'me' ? s.name : '')), own = useStore((s) => (id === 'me' ? s.photo : '')), photo = useFace(id) || own, name = them || mine || '?';
   const fills = [t.art.hot, t.art.mid, t.art.sun, t.art.near, t.art.far], n = [...id].reduce((s, c) => s + c.charCodeAt(0), 0) % 5;
   if (photo) return <Image source={{ uri: `data:image/jpeg;base64,${photo}` }} accessibilityIgnoresInvertColors resizeMode="cover" style={{ width: size, height: size, borderRadius: size / 2 }} />;
-  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: fills[n], alignItems: 'center', justifyContent: 'center' }}><T color={n === 2 || n === 4 ? t.art.dark : t.art.light} style={{ fontFamily: t.font.head, fontSize: size * 0.46, lineHeight: size * 0.6 }}>{name[0].toUpperCase()}</T></View>;
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: fills[n], alignItems: 'center', justifyContent: 'center' }}><T color={n === 3 ? t.art.light : t.art.dark} style={{ fontFamily: t.font.head, fontSize: size * 0.46, lineHeight: size * 0.6 }}>{name[0].toUpperCase()}</T></View>;
 }
 export function TooFew({ s }: { s: ViewScore }) {
   const v = useStore((x) => x.view), set = useStore((x) => x.set), label = useViewLabel();
@@ -68,12 +71,12 @@ export function TagPill({ place, tag = tagOf(place!) }: { place?: Place; tag?: T
 }
 export const openPlace = (id: string) => router.push({ pathname: '/place/[id]', params: { id } });
 export function PlaceRow({ place, score, n, onPress, right, note, full, withCity, slim }: { place: Place; score?: ViewScore; n?: number; onPress?: () => void; right?: ReactNode; note?: string; /** Say what it's like, not only what it is. */ full?: boolean; withCity?: boolean; /** Leaves out the colored tag, where the line above it says enough. */ slim?: boolean }) {
-  const t = useTheme(), been = useStore((s) => s.checkins.includes(place.id));
+  const t = useTheme(), been = useStore((s) => s.checkins.includes(place.id)), said = full ? summary(place, hood(place.hoodId)) : '';
   return (
     <Press label={`${place.name}, ${factLine(place)}`} onPress={onPress ?? (() => openPlace(place.id))}>
-      <Row gap={12} style={{ paddingVertical: 8, alignItems: full ? 'flex-start' : 'center' }}>
+      <Row gap={12} style={{ paddingVertical: 8, alignItems: said ? 'flex-start' : 'center' }}>
         <KindDot category={place.category} kind={place.kind} />
-        <View style={{ flex: 1 }}><T v="item" lines={2}>{n ? <T v="item" color={t.c.muted}>{n}  </T> : null}{place.name}</T><Muted lines={2}>{note ?? `${factLine(place, withCity)}${been ? '. Been here' : ''}`}</Muted>{full && <T v="small" lines={2} style={{ marginTop: 2 }}>{summary(place, hood(place.hoodId))}</T>}{!slim && <View style={{ marginTop: 5 }}><TagPill place={place} /></View>}</View>
+        <View style={{ flex: 1 }}><T v="item" lines={2}>{n ? <T v="item" color={t.c.muted}>{n}  </T> : null}{place.name}</T><Muted lines={2}>{note ?? `${factLine(place, withCity)}${been ? '. Been here' : ''}`}</Muted>{!!said && <T v="small" lines={2} style={{ marginTop: 2 }}>{said}</T>}{!slim && <View style={{ marginTop: 5 }}><TagPill place={place} /></View>}</View>
         {right ?? (score && <Score score={score.score} count={score.count} />)}
       </Row>
     </Press>
@@ -81,7 +84,7 @@ export function PlaceRow({ place, score, n, onPress, right, note, full, withCity
 }
 /** Ranked by the selected view. Rows slide to their new spots when the view changes. */
 export function RankedList({ places, limit = 5, start }: { places: Place[]; limit?: number; start?: ReactNode }) {
-  const world = useWorld(), v = useStore((s) => s.view), still = useReducedMotion(), label = useViewLabel(), t = useTheme();
+  const world = useWorld(), v = useStore((s) => s.view), still = useStill(), label = useViewLabel(), t = useTheme();
   const rows = useMemo(() => rank(world, places, v).filter((r) => r.score !== null).slice(0, limit), [world, places, v, limit]);
   if (!rows.length) return <T color={t.c.muted}>{v.view === 'person' ? `${label} hasn’t rated anything here yet.` : 'Nobody in this view has rated these yet.'} Try Locals or Everyone.</T>;
   return <View>{start}{rows.map((r, i) => <Animated.View key={r.place.id} layout={still ? undefined : LinearTransition.duration(MOTION.slow)}><PlaceRow n={i + 1} place={r.place} score={r} /></Animated.View>)}</View>;
@@ -133,23 +136,31 @@ export function SearchBox({ label, value, onChange, placeholder }: { label: stri
   const t = useTheme();
   return <View style={{ justifyContent: 'center' }}><Input label={label} placeholder={placeholder} value={value} onChangeText={onChange} autoCorrect={false} style={{ paddingLeft: 48 }} /><View style={{ position: 'absolute', left: 18, pointerEvents: 'none' }}><Search size={19} color={t.c.muted} strokeWidth={2.4} /></View></View>;
 }
-export const cityLine = (c: City) => `${c.id === 'shanghai' ? 'China' : stateName(c.state)}. ${c.hoodCount} ${hoodWord(c.id, c.hoodCount)}, ${c.placeCount.toLocaleString('en-US')} places`;
+export const cityLine = (c: City) => c.id === 'shanghai' ? `China. A demo city, with made-up places` : `${stateName(c.state)}. ${c.hoodCount} ${hoodWord(c.id, c.hoodCount)}, ${c.placeCount.toLocaleString('en-US')} places`;
 export function CityRow({ c, onPress, note }: { c: City; onPress: () => void; note?: string }) {
   const t = useTheme();
   return <Press label={`${c.name}, ${stateName(c.state)}`} onPress={onPress}><Row gap={14} style={{ minHeight: 60 }}><View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: t.c.surface, alignItems: 'center', justifyContent: 'center' }}><MapPin size={19} color={t.c.ink} strokeWidth={2.2} /></View><View style={{ flex: 1 }}><T v="item" lines={1}>{c.name}</T><Muted lines={1}>{note ?? cityLine(c)}</Muted></View><ChevronRight size={18} color={t.c.muted} /></Row></Press>;
 }
-/** Type to find any city. Shows nothing until there's something to match. */
-export function CityResults({ q, onPick, quiet }: { q: string; onPick: (c: City, town?: string) => void; /** Something else on the page has results, so finding no city isn't worth mentioning. */ quiet?: boolean }) {
-  const found = useMemo(() => searchCities(q), [q]);
-  if (!q.trim()) return null;
-  if (!found.length) return quiet ? null : <T>Nothing called “{q.trim()}” here yet. We keep the top spots in each neighborhood, so try the area or a bigger city.</T>;
+/** Type to find any city. Before that: their own, ones they've used lately, and popular ones, so nobody has to think of a name. */
+export function CityResults({ q, onPick, quiet, list }: { q: string; onPick: (c: City, town?: string) => void; /** Something else on the page has results, so finding no city isn't worth mentioning. */ quiet?: boolean; /** Already worked out somewhere else on the page. */ list?: City[] }) {
+  const found = useMemo(() => list ?? findCities(q), [q, list]);
+  if (!q.trim()) return <CityStart onPick={onPick} />;
+  if (!found.length) return quiet ? null : <T>Nothing called “{q.trim()}” here yet. Try the area or a bigger city close by.</T>;
   return <View>{found.map((c) => { const town = townFor(q, c); return <CityRow key={c.id} c={c} note={town ? `${town} is in here, with ${c.hoodCount - 1} other towns` : undefined} onPress={() => onPick(c, town)} />; })}</View>;
+}
+/** Their own city, then the latest ones they've planned in or been to, then popular ones. */
+export function useCityChoices(limit?: number) {
+  const s = useStore(), own = s.onboarded ? homeCity(s.homeHood).id : undefined, latest = [s.draft?.cityId, ...s.trips.map((x) => x.cityId), ...[...s.checkins].reverse().map((x) => x.split('~')[0])].filter((x): x is string => !!x).map((x) => city(x).id).join();
+  return useMemo(() => cityChoices(own, latest.split(',').filter(Boolean), limit), [own, latest, limit]);
+}
+function CityStart({ onPick }: { onPick: (c: City) => void }) {
+  return <Row wrap style={{ paddingTop: 10 }}>{useCityChoices().map((c) => <Chip key={c.id} role="button" title={cityTitle(c)} onPress={() => onPick(c)} />)}</Row>;
 }
 /** A city can have hundreds of neighborhoods, so: borough first where there is one, then search, then the busiest. */
 export function HoodPicker({ hoods, picked, onPick, role = 'radio', limit = 18 }: { hoods: Hood[]; picked: string[]; onPick: (id: string) => void; role?: 'radio' | 'checkbox' | 'button'; limit?: number }) {
   const boroughs = useMemo(() => [...new Set(hoods.flatMap((h) => h.borough ?? []))].sort(), [hoods]);
   const [b, setB] = useState<string | null>(null), [q, setQ] = useState(''), [all, setAll] = useState(false);
-  const match = hoods.filter((h) => (!b || h.borough === b) && h.name.toLowerCase().includes(q.trim().toLowerCase())).sort((x, y) => Number(picked.includes(y.id)) - Number(picked.includes(x.id)) || (b || q ? x.name.localeCompare(y.name) : y.count - x.count));
+  const match = hoods.filter((h) => (!b || h.borough === b) && plain(h.name).includes(plain(q))).sort((x, y) => Number(picked.includes(y.id)) - Number(picked.includes(x.id)) || (b || q ? x.name.localeCompare(y.name) : y.count - x.count));
   const shown = all ? match : match.slice(0, limit);
   return (
     <Col gap={12}>

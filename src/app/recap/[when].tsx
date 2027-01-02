@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { Easing, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { Easing, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { useStill } from '@/ui/look';
 import { BRAND } from '@/config/brand';
 import { city, hood } from '@/data';
 import { sitePage } from '@/data/opened';
@@ -31,7 +32,7 @@ export default function RecapPage() {
   return <Full r={r} />;
 }
 function Hero({ when, line }: { when: When; line: string }) {
-  const { tablet } = useLayout(), t = useTheme(), still = useReducedMotion(), k = useSharedValue(still ? 1 : 0), s = sceneFor(when.month), fg = s.fg ?? INK, size = tablet ? 270 : 214;
+  const { tablet } = useLayout(), t = useTheme(), still = useStill(), k = useSharedValue(still ? 1 : 0), s = sceneFor(when.month), fg = s.fg ?? INK, size = tablet ? 270 : 214;
   useEffect(() => { if (still) k.value = 1; else k.value = withDelay(200, withTiming(1, { duration: 1300, easing: Easing.out(Easing.cubic) })); }, [still, k]);
   return (
     <View style={{ borderRadius: t.radius + 4, overflow: 'hidden', backgroundColor: s.bg, minHeight: tablet ? 270 : 330, padding: tablet ? 28 : 20 }}>
